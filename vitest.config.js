@@ -13,6 +13,8 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/**/*.test.js', 'tests/**/*.test.jsx'],
+    maxWorkers: 2,
+    minWorkers: 1,
     coverage: {
       provider: 'v8',
       include: ['src/helpers/**', 'src/database/questBoardRepository.js'],

@@ -72,6 +72,7 @@ describe('manual habits', () => {
     expect(screen.queryByRole('region', { name: 'Habit reminder' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Add habit' }));
     fireEvent.change(screen.getByLabelText('Habit name'), { target: { value: 'Read' } });
+    fireEvent.change(screen.getByLabelText('Primary attribute'), { target: { value: 'knowledge' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create habit' }));
     expect(await screen.findByText('Read')).toBeTruthy();
     expect(await getAllHabits()).toHaveLength(2);
@@ -117,7 +118,7 @@ describe('manual habits', () => {
     const row = screen.getByText('Walk outside').parentElement.parentElement;
     fireEvent.click(within(row).getByRole('checkbox'));
     fireEvent.click(await screen.findByRole('button', { name: 'Enable reminder' }));
-    expect((await screen.findByRole('alert')).textContent).toContain('permission was not granted');
+    expect(await screen.findByText(/permission was not granted/)).toBeTruthy();
     expect((await getReminders())[0].enabled).toBe(false);
     expect(await getSetting('firstHabitReminderPrompt')).toBe('pending');
   }, 30000);

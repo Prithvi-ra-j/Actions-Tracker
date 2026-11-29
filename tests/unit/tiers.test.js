@@ -5,10 +5,10 @@
  *
  * Tier boundaries (from statsEngine.js THRESHOLDS):
  *   body:   Conditioning(0), Athletic(30), Beast(60), Elite(80)
- *   discipline: Inconsistent(0), Forming Habits(25), Disciplined(55), Iron Will(80)
+ *   discipline: Beginning(0), Forming Habits(25), Disciplined(55), Iron Will(80)
  *   knowledge:  Reader(0), Student(25), Scholar(55), Polymath(80)
  *   social:     Observant(0), Reflective(25), Discerning(55), Sage(80)
- *   creativity: Dormant(0), Exploring(25), Craftsman(55), Artist(80)
+ *   creativity: Beginning(0), Exploring(25), Craftsman(55), Artist(80)
  *   strategy:   Student(0), Tactician(25), Strategist(55), Grand Strategist(80)
  *
  * Source: src/helpers/statsEngine.js
@@ -47,8 +47,8 @@ describe('getThresholdTitle', () => {
 
   describe('discipline', () => {
     const cases = [
-      tier('discipline',  0, 'Inconsistent'),
-      tier('discipline', 24, 'Inconsistent'),
+      tier('discipline',  0, 'Beginning'),
+      tier('discipline', 24, 'Beginning'),
       tier('discipline', 25, 'Forming Habits'),
       tier('discipline', 54, 'Forming Habits'),
       tier('discipline', 55, 'Disciplined'),
@@ -101,8 +101,8 @@ describe('getThresholdTitle', () => {
 
   describe('creativity', () => {
     const cases = [
-      tier('creativity',  0, 'Dormant'),
-      tier('creativity', 24, 'Dormant'),
+      tier('creativity',  0, 'Beginning'),
+      tier('creativity', 24, 'Beginning'),
       tier('creativity', 25, 'Exploring'),
       tier('creativity', 54, 'Exploring'),
       tier('creativity', 55, 'Craftsman'),

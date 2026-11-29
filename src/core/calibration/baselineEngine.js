@@ -153,7 +153,7 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
       const z = (recent * 7 / observedDays - baseline) / spread;
       momentum = recent === 0 && baseline > 0 ? 'Resting' : z >= 1 ? 'Building' : z <= -1 ? 'Resting' : 'Steady';
     }
-    return {
+    return [axis, {
       axis, status, activeDays, activeWeeks, baseline, spread, recent, momentum, updatingHabits,
       paused: !!control.paused, calibrationSince: control.since || null,
       recorded: items.length,
@@ -164,7 +164,7 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
       days: new Set(items.map(item => item.date)).size,
       recentItems: [...items].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5)
         .map(item => ({ date: item.date, name: item.name, weight: item.weight })),
-    };
+    }];
   }));
   const recentOccurrences = occurrences.filter(occ => {
     const date = occ.scheduledFor?.split('T')[0];

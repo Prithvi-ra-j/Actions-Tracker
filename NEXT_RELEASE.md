@@ -26,7 +26,7 @@ This is the release checklist. A green web build does not satisfy the Android ar
 | Planned | Food & Fitness | In-app food logging and analysis, and workout logging and tracking are work in progress. External NutriLift sync has been removed. |
 | Implementation gap | Ved correction/recovery details, experiment/result cards, audit-specific view, offline/provider recovery, and long-thread scrolling | Still need dedicated acceptance tests and visual review. |
 | Verification gap | Cross-app visual/accessibility pass | The goal sheet and Settings focus restoration received browser checks at 390px. Broader 360/390/432px coverage, reduced motion, 130% text scale, and Android TalkBack remain unverified. |
-| Release blocker | Publishing workflow Node version | The release workflow specifies Node 20 while the package requires Node 22 or newer; resolve and verify before publishing. |
+| Verification gap | Publishing workflow Node version | Updated to Node 22 in the current worktree; verify it in the release candidate before publishing. |
 
 ## Automated checks
 

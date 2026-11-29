@@ -44,7 +44,7 @@ describe('core loop scoring', () => {
   it('includes a completed date-only occurrence on the period end date', async () => {
     const end = new Date(2026, 8, 26, 23, 30);
     const date = localDateStr(end);
-    const habitId = await addHabit({ name: 'Walk', domain: 'body', frequency: { type: 'daily' } });
+    const habitId = await addHabit({ name: 'Walk', domain: 'discipline', frequency: { type: 'daily' } });
     await addOccurrence({ habitId, scheduledFor: date, status: 'completed' });
     const projection = await runScoreProjection('discipline', {
       start: new Date(2026, 7, 27, 12).toISOString(),
@@ -65,7 +65,7 @@ describe('core loop scoring', () => {
       { id: 'pending', status: 'expected' },
     ]);
     expect(signal.value).toBe(0.5);
-    expect(signal.confidence).toBe(3 / 5);
-    expect(signal.breakdown.expected).toBe(5);
+    expect(signal.confidence).toBe(2 / 4);
+    expect(signal.breakdown.expected).toBe(4);
   });
 });

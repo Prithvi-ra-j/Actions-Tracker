@@ -12,8 +12,8 @@ describe('occurrence grace window', () => {
   });
 
   it('returns the required user prompts for each grace state', () => {
-    expect(getGracePrompt('expected', 'grace_day_one')).toContain('You still have today');
-    expect(getGracePrompt('expected', 'grace_day_two')).toContain('Tomorrow is the day that matters');
+    expect(getGracePrompt('expected', 'grace_day_one')).toContain('You can still complete it');
+    expect(getGracePrompt('expected', 'grace_day_two')).toContain('still available');
     expect(getGracePrompt('unknown', 'grace_expired')).toContain('What is getting in the way');
     expect(getGracePrompt('completed', 'grace_expired')).toBeNull();
   });

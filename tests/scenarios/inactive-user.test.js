@@ -6,8 +6,7 @@
  *
  * Expected behavior:
  *   - All stats start at 0 (no data)
- *   - Adding an onboarding assessment gives a non-zero starting point
- *   - After 30+ real logs, onboarding fully decays and computed stat takes over
+ *   - An onboarding assessment alone does not produce an activity score
  *   - Strategy with no books remains at 0 (paused, no books)
  *   - Nothing throws, nothing is NaN
  */
@@ -56,19 +55,10 @@ describe('Inactive user scenario', () => {
 
     const stats = computeAllStats(onboardingLogs, AXIS_CONFIGS_DEFAULT, [], TODAY);
 
-    it('all stats are non-zero (onboarding provides baseline)', () => {
+    it('does not treat self-assessments as recorded activity', () => {
       for (const [axis, val] of Object.entries(stats)) {
-        expect(val, `${axis} should be non-zero with onboarding`).toBeGreaterThan(0);
+        expect(val, `${axis} should have no activity score`).toBe(0);
       }
-    });
-
-    it('body stat approaches 40 (the onboarding value)', () => {
-      // With 0 real logs, w=1, final=onboardingValue=40
-      expect(stats.body).toBeCloseTo(40, 0);
-    });
-
-    it('knowledge stat approaches 50', () => {
-      expect(stats.knowledge).toBeCloseTo(50, 0);
     });
   });
 

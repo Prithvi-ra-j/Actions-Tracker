@@ -194,7 +194,7 @@ export function computeImpact(proposal, currentState) {
 
     case 'complete_onboarding':
       impact.affectedDomains.push(...(Array.isArray(payload.focusAxes) ? payload.focusAxes : []));
-      impact.scoringImpact = 'Seeds the starting score from Ved baseline assessments; those baseline values fade as real activity accumulates. It does not create habits, quests, or a schedule.';
+      impact.scoringImpact = 'Records Ved baseline assessments as a low-confidence prior; they are not blended into the activity score. It does not create habits, quests, or a schedule.';
       impact.identityAlignment = 'Stores the user-defined identity and desired direction.';
       impact.routineImpact = 'No routine is invented during onboarding; Ved designs execution later through conversation.';
       impact.dependencies = ['User review and approval of the onboarding summary and baseline assessments.'];

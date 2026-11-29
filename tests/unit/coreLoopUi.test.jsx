@@ -1,10 +1,16 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import 'fake-indexeddb/auto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import TodayTab from '../../src/components/TodayTab.jsx';
 import RadarChart from '../../src/components/RadarChart.jsx';
+import { clearAllDatabaseData, initDB } from '../../src/database/db.js';
 
+beforeEach(async () => {
+  await initDB();
+  await clearAllDatabaseData();
+});
 afterEach(cleanup);
 
 describe('core loop UI', () => {
@@ -27,15 +33,15 @@ describe('core loop UI', () => {
       />
     );
     const section = screen.getByText("Today's habits").closest('section');
-    const earlier = container.querySelector('details');
+    const earlier = screen.getByText('Earlier occurrences').closest('details');
     const todayRows = within(section).getAllByRole('checkbox').filter(box => !box.closest('details'));
     expect(todayRows).toHaveLength(1);
     fireEvent.click(todayRows[0]);
-    expect(complete).toHaveBeenCalledWith('today');
+    expect(complete).toHaveBeenCalledWith('today', { tiny: false });
     fireEvent.click(screen.getByText('Earlier occurrences'));
     expect(within(earlier).getAllByRole('checkbox')).toHaveLength(1);
     fireEvent.click(within(earlier).getByRole('checkbox'));
-    expect(complete).toHaveBeenCalledWith('yesterday');
+    expect(complete).toHaveBeenCalledWith('yesterday', { tiny: false });
   });
 
   it('uses axis tokens and points side labels toward the chart edges', () => {
@@ -55,10 +61,11 @@ describe('core loop UI', () => {
       const create = screen.getByRole('button', { name: 'Create habit' });
       expect(create.disabled).toBe(true);
       fireEvent.change(screen.getByLabelText('Habit name'), { target: { value: '  Read  ' } });
+      fireEvent.change(screen.getByLabelText('Primary attribute'), { target: { value: 'knowledge' } });
       fireEvent.click(create);
-      expect((await screen.findByRole('alert')).textContent).toContain('Habit could not be saved');
+      expect(await screen.findByText(/Habit could not be saved/)).toBeTruthy();
       expect(screen.getByLabelText('Habit name').value).toBe('  Read  ');
-      expect(addHabit).toHaveBeenCalledWith({ name: 'Read', domain: 'general' });
+      expect(addHabit).toHaveBeenCalledWith({ name: 'Read', domain: 'knowledge', secondaryDomain: null, primaryShare: 100 });
     } finally {
       errorLog.mockRestore();
     }

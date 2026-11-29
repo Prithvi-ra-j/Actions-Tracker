@@ -9,6 +9,9 @@ export default defineConfig({
     // update checker. Do not derive the displayed version from package.json.
     __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
   build: {
     outDir: 'dist',
   },

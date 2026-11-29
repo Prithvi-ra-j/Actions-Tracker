@@ -102,18 +102,17 @@ describe('UI Journeys', () => {
     expect(await screen.findByRole('heading', { name: 'Stats' })).toBeTruthy();
   });
 
-  it('updates discipline in Stats after completing a habit without logs', async () => {
+  it('records a completed habit in Stats while discipline is calibrating', async () => {
     await addHabit({ name: 'Walk today', domain: 'body', frequency: { type: 'daily' } });
     render(<App />);
     await waitForApp();
     const row = screen.getByText('Walk today').parentElement.parentElement;
     fireEvent.click(within(row).getByRole('checkbox'));
+    await waitFor(() => expect(within(row).getByRole('checkbox').getAttribute('aria-checked')).toBe('true'));
     fireEvent.click(screen.getByRole('button', { name: 'Stats' }));
 
-    await waitFor(() => {
-      expect(screen.getByRole('img', { name: 'Character stats radar chart', hidden: true })
-        .querySelector('desc').textContent).toContain('Discipline: 99');
-    });
+    expect(await screen.findByText(/Walk today: 1 recorded completions/)).toBeTruthy();
+    expect(screen.getByText(/Learning your follow-through/)).toBeTruthy();
   });
 
   it('saves Today evidence to IndexedDB with its selected axis and type', async () => {
@@ -130,7 +129,7 @@ describe('UI Journeys', () => {
       target: { value: 'Ran 5 km and felt strong.' },
     });
     fireEvent.change(screen.getByLabelText('Note type'), { target: { value: 'result' } });
-    fireEvent.change(screen.getByLabelText('Note area'), { target: { value: 'discipline' } });
+    fireEvent.change(screen.getByLabelText('Primary attribute'), { target: { value: 'discipline' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
 
     await waitFor(async () => {
@@ -501,8 +500,8 @@ describe('UI Journeys', () => {
           actionType: 'create_plan',
           payload: {
             steps: [
-              { actionType: 'add_quest', payload: { title: 'Selected plan step', domain: 'body', metric: { type: 'manual' } } },
-              { actionType: 'add_quest', payload: { title: 'Excluded plan step', domain: 'body', metric: { type: 'manual' } } },
+              { actionType: 'add_goal', payload: { label: 'Selected plan step', title: 'Selected plan step' } },
+              { actionType: 'add_goal', payload: { label: 'Excluded plan step', title: 'Excluded plan step' } },
             ],
           },
           impact,
@@ -519,10 +518,9 @@ describe('UI Journeys', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Apply' }));
 
     await waitFor(async () => {
-      const { getAllQuests } = await import('../../src/database/questBoardRepository.js');
-      const quests = await getAllQuests();
-      expect(quests.some(quest => quest.title === 'Selected plan step')).toBe(true);
-      expect(quests.some(quest => quest.title === 'Excluded plan step')).toBe(false);
+      const goals = await getAllGoals();
+      expect(goals.some(goal => goal.label === 'Selected plan step')).toBe(true);
+      expect(goals.some(goal => goal.label === 'Excluded plan step')).toBe(false);
     });
   });
 });

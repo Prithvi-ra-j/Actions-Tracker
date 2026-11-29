@@ -135,48 +135,42 @@ describe('calcAxisStat', () => {
     });
   });
 
-  describe('onboarding blend', () => {
-    it('uses onboarding value when there are no real logs', () => {
+  describe('onboarding assessment', () => {
+    it('does not turn a self-assessment into an activity score', () => {
       const onboardingLog = {
         ...makeLog(daysAgo(60)),
         type: 'onboarding_assessment',
         value: 70, // self-assessed at 70
         axis: 'discipline',
       };
-      // No real logs → w = 1 → final = onboardingValue = 70
       const result = calcAxisStat('discipline', [onboardingLog], standardConfig, [], TODAY);
-      expect(result).toBeCloseTo(70, 0);
+      expect(result).toBe(0);
     });
 
-    it('ignores onboarding value when 30+ real logs exist (fully decayed)', () => {
+    it('does not add the assessment to scores with 30 real logs', () => {
       const onboardingLog = {
         ...makeLog(daysAgo(60)),
         type: 'onboarding_assessment',
         value: 99, // extremely high self-assessment
         axis: 'discipline',
       };
-      // 30 real logs → w = 0 → onboarding fully decayed
       const realLogs = Array.from({ length: 30 }, (_, i) => makeLog(daysAgo(i)));
       const logs = [onboardingLog, ...realLogs];
       const result = calcAxisStat('discipline', logs, standardConfig, [], TODAY);
-      // Should be computed stat, NOT 99
-      expect(result).toBeLessThan(90); // with no quests and moderate activity, stat is modest
+      expect(result).toBe(calcAxisStat('discipline', realLogs, standardConfig, [], TODAY));
     });
 
-    it('blends partially when realLogCount < 30', () => {
+    it('does not blend the assessment with fewer than 30 real logs', () => {
       const onboardingLog = {
         ...makeLog(daysAgo(60)),
         type: 'onboarding_assessment',
         value: 80,
         axis: 'discipline',
       };
-      // 15 real logs → w = max(0, 1 − 15/30) = 0.5
       const realLogs = Array.from({ length: 15 }, (_, i) => makeLog(daysAgo(i)));
       const logs = [onboardingLog, ...realLogs];
       const result = calcAxisStat('discipline', logs, standardConfig, [], TODAY);
-      // Should be somewhere between computed (low, no quests) and 80
-      expect(result).toBeGreaterThan(0);
-      expect(result).toBeLessThanOrEqual(80);
+      expect(result).toBe(calcAxisStat('discipline', realLogs, standardConfig, [], TODAY));
     });
   });
 });

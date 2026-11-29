@@ -63,7 +63,7 @@ test('renders and navigates at the narrow mobile viewport', async ({ page, testL
       ['Goals', 'goals'],
       ['Audits', 'audits'],
     ]) {
-      await page.getByRole('button', { name: tab }).click();
+      await page.getByRole('button', { name: tab, exact: true }).click();
       await expect(page.locator(`#page-${pageId}`)).toBeVisible();
       const dimensions = await page.evaluate(() => ({
         viewport: document.documentElement.clientWidth,
