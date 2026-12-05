@@ -50,6 +50,7 @@ async function createVersionTwelveDatabase() {
     request.onupgradeneeded = () => {
       const database = request.result;
       database.createObjectStore('facts', { keyPath: 'id' });
+      database.createObjectStore('gymSessions', { keyPath: 'id' });
       database.createObjectStore('syncState', { keyPath: 'connectorId' });
       database.createObjectStore('nutriLiftProjections', { keyPath: 'id' });
     };
@@ -57,7 +58,7 @@ async function createVersionTwelveDatabase() {
     request.onsuccess = () => {
       const database = request.result;
       const transaction = database.transaction(
-        ['facts', 'syncState', 'nutriLiftProjections'],
+        ['facts', 'gymSessions', 'syncState', 'nutriLiftProjections'],
         'readwrite',
       );
       const facts = transaction.objectStore('facts');
@@ -89,7 +90,7 @@ describe('IndexedDB schema upgrade', () => {
 
     await initDB();
 
-    expect(getDB().version).toBe(13);
+    expect(getDB().version).toBe(14);
     expect(await getAllLogs()).toEqual([
       { id: 'legacy-log', axis: 'body', date: '2025-01-01', type: 'manual_evidence' },
     ]);
@@ -98,6 +99,10 @@ describe('IndexedDB schema upgrade', () => {
     ]);
     expect(getDB().objectStoreNames.contains('proposalExecutions')).toBe(true);
     expect(getDB().transaction('facts', 'readonly').objectStore('facts').indexNames.contains('type_localDate')).toBe(true);
+    expect(getDB().objectStoreNames.contains('foodEntries')).toBe(true);
+    expect(getDB().objectStoreNames.contains('workoutPlans')).toBe(true);
+    expect(getDB().transaction('foodEntries', 'readonly').objectStore('foodEntries').indexNames.contains('date')).toBe(true);
+    expect(getDB().transaction('gymSessions', 'readonly').objectStore('gymSessions').indexNames.contains('date')).toBe(true);
   });
 
   it('removes connector stores and imported integration facts when upgrading v12 data', async () => {
@@ -107,7 +112,7 @@ describe('IndexedDB schema upgrade', () => {
 
     await initDB();
 
-    expect(getDB().version).toBe(13);
+    expect(getDB().version).toBe(14);
     expect(getDB().objectStoreNames.contains('syncState')).toBe(false);
     expect(getDB().objectStoreNames.contains('nutriLiftProjections')).toBe(false);
     expect(await getAllFacts()).toEqual([
@@ -118,6 +123,8 @@ describe('IndexedDB schema upgrade', () => {
     const backup = JSON.parse(await exportDatabase());
     expect(backup).not.toHaveProperty('syncState');
     expect(backup).not.toHaveProperty('nutriLiftProjections');
+    expect(backup).toHaveProperty('foodEntries');
+    expect(backup).toHaveProperty('workoutPlans');
 
     const importResult = await importDatabase(JSON.stringify({
       facts: [

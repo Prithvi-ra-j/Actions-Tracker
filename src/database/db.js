@@ -6,7 +6,7 @@
  *   Android (prod)  → Android WebView IndexedDB, stored in the app's
  *                     private data directory — persistent, offline, private.
  *
- * Four object stores:
+ * Core object stores:
  *   goals       — goal target checkbox states, keyed by "gi-ti"
  *   milestones  — milestone task checkbox states, keyed by "m-mi-ti"
  *   settings    — arbitrary key/value pairs
@@ -15,7 +15,7 @@
 import { APP_VERSION, SCHEMA_VERSION } from '../version.js';
 
 const DB_NAME = 'actions-tracker';
-const DB_VERSION = 13;
+const DB_VERSION = 14;
 
 /** @type {IDBDatabase|null} */
 let _db = null;
@@ -94,7 +94,20 @@ export function initDB() {
         db.createObjectStore('books', { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains('gymSessions')) {
-        db.createObjectStore('gymSessions', { keyPath: 'id' });
+        const gymSessionsStore = db.createObjectStore('gymSessions', { keyPath: 'id' });
+        gymSessionsStore.createIndex('date', 'date', { unique: false });
+      } else {
+        const gymSessionsStore = event.target.transaction.objectStore('gymSessions');
+        if (!gymSessionsStore.indexNames.contains('date')) {
+          gymSessionsStore.createIndex('date', 'date', { unique: false });
+        }
+      }
+      if (!db.objectStoreNames.contains('foodEntries')) {
+        const foodEntriesStore = db.createObjectStore('foodEntries', { keyPath: 'id' });
+        foodEntriesStore.createIndex('date', 'date', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('workoutPlans')) {
+        db.createObjectStore('workoutPlans', { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains('questBoard')) {
         db.createObjectStore('questBoard', { keyPath: 'id' });
@@ -450,7 +463,7 @@ export function clearAllDatabaseData() {
 // All stores included in export/import — add new stores here as they are created.
 const ALL_STORES = [
   'goals', 'milestones', 'settings',
-  'logs', 'axis_config', 'books', 'gymSessions',
+  'logs', 'axis_config', 'books', 'gymSessions', 'foodEntries', 'workoutPlans',
   'questBoard', 'statSnapshots',
   'facts', 'lifeObjects',             // v1.1
   'selfModel',                        // v2.1

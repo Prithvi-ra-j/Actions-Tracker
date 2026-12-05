@@ -63,7 +63,7 @@ There is **no router**. Navigation is a `tab` state in [App.jsx](src/App.jsx) re
 
 ## 2. Data model
 
-IndexedDB database `actions-tracker`, `DB_VERSION = 13` [R: db.js]. The header comment in db.js says "Four object stores" and is stale [R].
+IndexedDB database `actions-tracker`, `DB_VERSION = 14` [R: db.js].
 
 ### Stores
 
@@ -75,7 +75,9 @@ IndexedDB database `actions-tracker`, `DB_VERSION = 13` [R: db.js]. The header c
 | `logs` | `id`; idx `date`, `axis` | `{id, axis, type, value, date, meta, createdAt}` | Yes | `addLog` (see §3) |
 | `axis_config` | `axis` | `{axis, expectedPerWeek, paused, hasConsistencyTerm}` (defaults: body 4, discipline 7, knowledge 7, social null, creativity 1, strategy 7 paused) [R] | Yes | `initAxisConfigs`, `updateAxisConfig` |
 | `books` | `id` | `{id, title, totalPages, category, pagesRead, status, dateStarted, dateFinished}` [R] | Yes | `addBook` (only from the dead UI/props) |
-| `gymSessions` | `id` | `type:'gym_session'` log + session record (gymSessionsRepository.js, [U] fields) | Yes | **Nothing** calls `addGymSession` [G] |
+| `gymSessions` | `id`; idx `date` | User-entered workout session with exercises, duration and notes | Yes | `bodyTrackingRepository.saveWorkoutSession` (also writes a Body log and fact); `gymSessionsRepository.addGymSession` delegates here |
+| `foodEntries` | `id`; idx `date` | Manually entered meal and nutrition values | Yes | `bodyTrackingRepository.addFoodEntry` |
+| `workoutPlans` | `id` (`weekly`) | User-authored seven-day routine | Yes | `bodyTrackingRepository.saveWeeklyWorkoutPlan` |
 | `questBoard` | `id` | `{id, axis, title, targetValue, currentValue, unit, done, metric?, weight?}` [R] | Yes | `addQuest` (Jarvis `add_quest`); `syncQuestProgress` |
 | `statSnapshots` | `id`; idx `date` | `{id, date, modelVersion:'1.0', stats, axisDetails}` [R] | Yes | `checkAndWriteWeeklySnapshot` |
 | `facts` | `id`; idx `objectId`, `type`, `localDate`, `type_localDate`, `objectId_type_localDate` | See below | Yes | Jarvis `actionExecutor` and manual evidence logging [G] |
@@ -137,7 +139,7 @@ Inconsistency [R]: App.jsx builds its evaluations map from `f.type === 'evaluati
 | **Evidence (record)** | `evidence` | Nobody writes it | n/a. Evidence "records" are computed on the fly, not persisted. |
 | **Experiment** | `experiments` | Jarvis `suggest_experiment` | Social engine via facts [U] |
 | **Memory** | `memories` | Jarvis `propose_memory` | AI context only |
-| **Gym session** | `gymSessions` | Nobody | Quest `q-body-sessions` counts logs `type:'gym_session'`; no production code writes that log type outside the unused repo [G] |
+| **Gym session** | `gymSessions` | Body tracker | Writes a `gym_session` Body log and `body.training.session` fact; Body score projection consumes the fact |
 | **Decision / Creative work / Observation** | own stores | Nobody | Nothing |
 | **Milestone** | `milestones` | Dead handler only | Nothing |
 

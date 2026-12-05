@@ -6,6 +6,7 @@ const GoalsTab = lazy(() => import('./GoalsTab.jsx'));
 const LearnTab = lazy(() => import('./LearnTab.jsx'));
 const JarvisTab = lazy(() => import('./JarvisTab.jsx'));
 const AuditsTab = lazy(() => import('./AuditsTab.jsx'));
+const BodyTab = lazy(() => import('./BodyTab.jsx'));
 
 const PAGE_LABELS = {
   daily: 'Today',
@@ -14,6 +15,7 @@ const PAGE_LABELS = {
   learn: 'Learn',
   jarvis: 'Ved',
   audits: 'Audits',
+  body: 'Body tracker',
 };
 
 function AppPage({ id, currentTab, visitedTabs, children, style }) {
@@ -30,6 +32,7 @@ function AppPage({ id, currentTab, visitedTabs, children, style }) {
 
 export default function AppPages({
   currentTab,
+  pageTab = currentTab,
   t,
   dark,
   today,
@@ -56,6 +59,8 @@ export default function AppPages({
   onOccurrenceReason,
   onGoToGoals,
   onGoToToday,
+  onOpenBody,
+  onCloseBody,
   onOpenJarvis,
   vedConfigured,
   onQuestsChanged,
@@ -70,12 +75,12 @@ export default function AppPages({
   const [visitedTabs, setVisitedTabs] = useState(() => new Set([currentTab]));
 
   useEffect(() => {
-    setVisitedTabs(previous => new Set([...previous, currentTab]));
-  }, [currentTab]);
+    setVisitedTabs(previous => new Set([...previous, pageTab]));
+  }, [pageTab]);
 
   return (
     <>
-      <AppPage id="daily" currentTab={currentTab} visitedTabs={visitedTabs}>
+      <AppPage id="daily" currentTab={pageTab} visitedTabs={visitedTabs}>
         <TodayTab
           t={t}
           today={today}
@@ -91,14 +96,18 @@ export default function AppPages({
           onOccurrenceReason={onOccurrenceReason}
           completionFeedback={completionFeedback}
           onGoToGoals={onGoToGoals}
+          onOpenBody={onOpenBody}
           onOpenJarvis={vedConfigured ? context => onOpenJarvis(context || { page: 'today' }) : undefined}
         />
       </AppPage>
-      <AppPage id="stats" currentTab={currentTab} visitedTabs={visitedTabs}>
+      <AppPage id="body" currentTab={pageTab} visitedTabs={visitedTabs}>
+        <BodyTab onClose={onCloseBody} onRefreshScores={onRefreshScores} />
+      </AppPage>
+      <AppPage id="stats" currentTab={pageTab} visitedTabs={visitedTabs}>
         <StatsTab
           t={t}
           today={today}
-          isActive={currentTab === 'stats'}
+          isActive={pageTab === 'stats'}
           todayOccurrences={todayOccurrences}
           dark={dark}
           stats={stats}
@@ -113,7 +122,7 @@ export default function AppPages({
           onOpenJarvis={vedConfigured ? context => onOpenJarvis(context || { page: 'stats' }) : undefined}
         />
       </AppPage>
-      <AppPage id="goals" currentTab={currentTab} visitedTabs={visitedTabs}>
+      <AppPage id="goals" currentTab={pageTab} visitedTabs={visitedTabs}>
         <GoalsTab
           t={t}
           dark={dark}
@@ -122,7 +131,7 @@ export default function AppPages({
           onOpenJarvis={vedConfigured ? context => onOpenJarvis(context || { page: 'goals' }) : undefined}
         />
       </AppPage>
-      <AppPage id="learn" currentTab={currentTab} visitedTabs={visitedTabs}>
+      <AppPage id="learn" currentTab={pageTab} visitedTabs={visitedTabs}>
         <LearnTab
           t={t}
           books={books}
@@ -138,27 +147,27 @@ export default function AppPages({
       </AppPage>
       <AppPage
         id="jarvis"
-        currentTab={currentTab}
+        currentTab={pageTab}
         visitedTabs={visitedTabs}
         style={{
-          display: currentTab === 'jarvis' ? 'flex' : undefined,
-          height: currentTab === 'jarvis' ? '100%' : undefined,
-          minHeight: currentTab === 'jarvis' ? 0 : undefined,
-          flexDirection: currentTab === 'jarvis' ? 'column' : undefined,
+          display: pageTab === 'jarvis' ? 'flex' : undefined,
+          height: pageTab === 'jarvis' ? '100%' : undefined,
+          minHeight: pageTab === 'jarvis' ? 0 : undefined,
+          flexDirection: pageTab === 'jarvis' ? 'column' : undefined,
         }}
       >
         <JarvisTab
           t={t}
-          isActive={currentTab === 'jarvis'}
+          isActive={pageTab === 'jarvis'}
           onQuestsChanged={onQuestsChanged}
           jarvisContext={jarvisContext}
           onClearContext={onClearJarvisContext}
         />
       </AppPage>
-      <AppPage id="audits" currentTab={currentTab} visitedTabs={visitedTabs}>
+      <AppPage id="audits" currentTab={pageTab} visitedTabs={visitedTabs}>
         <AuditsTab
           t={t}
-          isActive={currentTab === 'audits'}
+          isActive={pageTab === 'audits'}
           onOpenJarvis={context => onOpenJarvis(context || { page: 'audits' })}
         />
       </AppPage>

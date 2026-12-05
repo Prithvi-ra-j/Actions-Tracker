@@ -82,6 +82,7 @@ export default function App() {
 
   // ── UI state ───────────────────────────────────────────────────────────────
   const [tab,          setTab]          = useState('daily');
+  const [bodyOpen, setBodyOpen] = useState(false);
   const [dark, setDark] = useState(() => {
     return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
@@ -536,7 +537,12 @@ export default function App() {
 
   function handleTabChange(id) {
     setTab(id);
+    setBodyOpen(false);
     setShowSettings(false);
+  }
+
+  function handleOpenBody() {
+    setBodyOpen(true);
   }
 
   function handleOpenJarvis(context = { page: tab }) {
@@ -560,6 +566,7 @@ export default function App() {
   }
 
   const getHeaderTitle = () => {
+    if (bodyOpen) return 'Body';
     switch (tab) {
       case 'daily': return 'Today';
       case 'stats': return 'Stats';
@@ -572,6 +579,7 @@ export default function App() {
   };
 
   const getHeaderSubline = () => {
+    if (bodyOpen) return 'Food, nutrition & training';
     if (tab === 'daily') return localDateStr();
     if (tab === 'stats') return 'Your growth';
     if (tab === 'goals') return `${lifeGoals.length} active`;
@@ -643,6 +651,7 @@ export default function App() {
       ) : (
         <AppShell
           currentTab={tab}
+          pageTab={bodyOpen ? 'body' : tab}
           onTabChange={handleTabChange}
           onOpenJarvis={handleOpenJarvis}
           vedConfigured={vedConfigured}
@@ -698,6 +707,8 @@ export default function App() {
             onOccurrenceReason={handleOccurrenceReason}
             onGoToGoals={() => handleTabChange('goals')}
             onGoToToday={() => handleTabChange('daily')}
+            onOpenBody={handleOpenBody}
+            onCloseBody={() => setBodyOpen(false)}
             onOpenJarvis={handleOpenJarvis}
             vedConfigured={vedConfigured}
             onQuestsChanged={refreshAfterJarvisAction}

@@ -152,6 +152,7 @@ export default function TodayTab({
   onUpdateHabit,
   onRestDay,
   onOpenJarvis,
+  onOpenBody,
 }) {
   const [selectedHabit, setSelectedHabit] = useState(null);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -289,6 +290,29 @@ export default function TodayTab({
         style={{ marginBottom: '12px', alignSelf: 'flex-start' }}>
         {tinyMode ? 'Use regular versions today' : 'Use tiny versions today'}
       </button>}
+
+      {onOpenBody && (
+        <section aria-label="Food and workout tracking" style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '14px',
+          flexWrap: 'wrap',
+          padding: '16px',
+          marginBottom: '18px',
+          background: 'var(--s1)',
+          border: '1px solid var(--hairline)',
+          borderRadius: 'var(--r-container)',
+        }}>
+          <div style={{ minWidth: '180px', flex: 1 }}>
+            <h2 style={{ margin: 0, fontSize: '16px' }}>Food &amp; training</h2>
+            <p style={{ margin: '5px 0 0', color: 'var(--mu)', fontSize: '13px', lineHeight: 1.5 }}>
+              Log meals, track nutrition, and keep your own weekly workout routine.
+            </p>
+          </div>
+          <Button type="button" onClick={onOpenBody}>Open Body tracker</Button>
+        </section>
+      )}
 
       <DailyReading today={today} />
 

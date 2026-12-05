@@ -1,27 +1,9 @@
-import { dbGet, dbPut, dbGetAll } from './db.js';
-import { addLog } from './logsRepository.js';
+import { dbGet, dbGetAll } from './db.js';
+import { saveWorkoutSession } from './bodyTrackingRepository.js';
 
 export async function addGymSession(session) {
-  // session: { date, exercises: [{ name, sets, reps, weight }], notes, isBenchmarkAttempt? }
-  const id = crypto.randomUUID();
-  const newSession = { id, ...session };
-  await dbPut('gymSessions', newSession);
-
-  // Write a gym_session log — this is what the Body axis reads for Consistency and Volume
-  await addLog({
-    axis: 'body',
-    type: 'gym_session',
-    value: 1,
-    date: session.date,
-    meta: {
-      sessionId: id,
-      exercises: session.exercises,
-      notes: session.notes ?? '',
-      isBenchmarkAttempt: session.isBenchmarkAttempt ?? false,
-    }
-  });
-
-  return id;
+  const savedSession = await saveWorkoutSession(session);
+  return savedSession.id;
 }
 
 export async function getGymSession(id) {

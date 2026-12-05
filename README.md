@@ -70,9 +70,11 @@ No AI key? No problem. You can skip the assistant setup and use the core local t
 
 If you do use Ved, it needs an internet connection. Your prompts and selected context are sent to the configured AI provider, directly or through an optional gateway.
 
-## Coming to the party later
+## Food & training
 
-We're planning a home for **food logging and analysis**, plus **workout logging and tracking**, right inside the app. These features are not available yet.
+Open **Body tracker** from Today to log foods by meal, serving, calories, protein, carbohydrates, fat, fiber, and sodium. Daily totals and recent-food repeat actions make routine logging quicker. Nutrition targets are optional and entered by you; the app does not prescribe them.
+
+Create your own seven-day workout routine, leave rest days blank, and log completed sessions with exercises, sets, reps, optional weights, duration, and notes. Completed workouts are saved locally and included in Body activity scoring. Food entries and nutrition totals stay in the local tracker and are not medical advice or an automatic health assessment. No food service, Health Connect, or NutriLift sync is used.
 
 ## Your data, your device
 
