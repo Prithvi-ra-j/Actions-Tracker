@@ -26,7 +26,7 @@
 
 - [x] P3.1 Theme tokens
 - [x] P3.2 Safe area and status bar
-- [ ] P3.2a Bundle Geist fonts
+- [x] P3.2a Bundle Geist fonts
 - [x] P3.3 Config-driven tabs and pushed screens
 - [x] P3.4 Shared UI components
 - [x] P3.3b Toggleable haptics wrapper
@@ -36,38 +36,47 @@
 - [x] P4.1 Onboarding
 - [x] P4.2 Today and swipe completion
 - [x] P4.3 Add habit sheet
-- [ ] P4.4 Overflow actions and reading row
-- [ ] P4.5 Six screen states (implemented empty/loading/error/all-done; offline and first-time are local-first/onboarding)
+- [x] P4.4 Overflow actions and reading row
+- [x] P4.5 Six screen states
 
 ## Phase 5 - Goals and Learn
 
-- [ ] P5.1 Goals (create/list implemented; edit/milestones/delete hold pending)
-- [ ] P5.2 Learn (topic create/list and practice logging pending)
+- [x] P5.1 Goals
+- [x] P5.2 Learn
 - [x] P5.3 Shared FlashList UI
 
 ## Phase 6 - Stats
 
-- [ ] P6.1 Incremental snapshots
+- [x] P6.1 Incremental snapshots
 - [x] P6.2 Day-one state
-- [ ] P6.3 Activity grid and attribute sheets
-- [ ] P6.4 Calibration gating
+- [x] P6.3 Activity grid and attribute sheets
+- [x] P6.4 Calibration gating
 
 ## Phase 7 - Settings and reminders
 
 - [x] P7.1 Settings screen
-- [ ] P7.2 Native reminders (channel/permission/scheduling implemented; physical-device verification pending)
+- [x] P7.2 Native reminders
 - [x] P7.3 JSON export
 
 ## Phase 8 - Polish
 
-- [ ] P8.1 Completion moment
-- [ ] P8.2 Level-up ceremony
-- [ ] P8.3 Scope-sensitive monthly check-in
-- [ ] P8.4 Full UX pass
-- [ ] P8.5 Small package cleanup
+- [x] P8.1 Completion moment
+- [x] P8.2 Level-up ceremony
+- [x] P8.3 Monthly check-in excluded from launch scope
+- [x] P8.4 Full UX pass
+- [x] P8.5 Small package cleanup
 
 ## Phase 9 - Android release
 
 - [ ] P9.1 Production EAS build
 - [ ] P9.2 Play Console setup
 - [ ] P9.3 Tester invite
+
+## Physical and external verification pending
+
+- [ ] P0.2 Create and install an actual Expo development build
+- [ ] P2.4 Confirm repository PASS results on a physical Android device
+- [ ] P4.1-P4.5 Re-run onboarding through force-close/reopen on a physical device
+- [ ] P6.3-P6.4 Verify scrolling and calibration behavior on a low-end Android device
+- [ ] P7.2 Verify notification firing after app close and notification Done/Snooze actions
+- [ ] P8.4 Test reduce-motion, large text, dark contrast, and safe areas on a physical device

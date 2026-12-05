@@ -18,6 +18,9 @@
 | @shopify/flash-list | 2.3.3 | verified installed package |
 | @gorhom/bottom-sheet | 5.2.14 | installed for native sheets |
 | phosphor-react-native | 3.0.6 | verified React Native package name |
+| @expo-google-fonts/geist | 0.4.2 | verified package; bundled fonts loaded through expo-font |
+
+Physical verification is intentionally not marked complete without an actual Android device run. EAS/cloud account and Play account setup are external and not part of the implementation scope.
 
 Application ID: `com.actionstracker.app` is preserved from the old Android app. This should remain final unless explicitly changed before a Play upload.
 

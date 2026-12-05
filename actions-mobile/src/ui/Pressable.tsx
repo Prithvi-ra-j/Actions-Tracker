@@ -10,6 +10,7 @@ export function Pressable({
   accessibilityRole = 'button',
   disabled = false,
   haptic = true,
+  accessibilityState,
 }: {
   children: ReactNode;
   onPress?: () => void;
@@ -18,6 +19,7 @@ export function Pressable({
   accessibilityRole?: 'button' | 'tab';
   disabled?: boolean;
   haptic?: boolean;
+  accessibilityState?: { disabled?: boolean; selected?: boolean; checked?: boolean; expanded?: boolean };
 }) {
   const [pressed, setPressed] = useState(false);
 
@@ -25,7 +27,7 @@ export function Pressable({
     <RNPressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
+      accessibilityState={{ ...accessibilityState, disabled }}
       disabled={disabled}
       onPressIn={() => {
         setPressed(true);

@@ -18,12 +18,15 @@ export type GoalRecord = DocumentRecord & {
   title: string;
   domain: string;
   status: 'active' | 'paused' | 'completed';
+  targets?: { id: string; text: string; completed: boolean }[];
 };
 
 export type LearningRecord = DocumentRecord & {
   title: string;
   topic: string;
   status: 'active' | 'archived';
+  practiceCount?: number;
+  lastPracticedAt?: string;
 };
 
 export type SettingRecord = DocumentRecord & {

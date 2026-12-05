@@ -19,6 +19,10 @@ export async function prepareHabitReminders() {
       vibrationPattern: [0, 250, 250, 250],
     });
   }
+  await Notifications.setNotificationCategoryAsync('habit-reminder', [
+    { identifier: 'DONE', buttonTitle: 'Done' },
+    { identifier: 'SNOOZE', buttonTitle: 'Snooze 10 min' },
+  ]);
   const permission = await Notifications.requestPermissionsAsync();
   return permission.status === 'granted';
 }

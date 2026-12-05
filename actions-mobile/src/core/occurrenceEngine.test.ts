@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createOccurrenceRecord, getGraceState, isHabitDue } from './occurrenceEngine';
+import { isDateEligible } from './calibration';
 
 describe('occurrenceEngine', () => {
   it('only schedules weekly habits on configured weekdays', () => {
@@ -23,5 +24,10 @@ describe('occurrenceEngine', () => {
       scheduledFor: '2026-12-05',
       status: 'expected',
     });
+  });
+
+  it('excludes rest days and calibration pauses', () => {
+    expect(isDateEligible({}, '2026-12-05', new Set(['2026-12-05']))).toBe(false);
+    expect(isDateEligible({ pauses: [{ start: '2026-12-01', end: '2026-12-31' }] }, '2026-12-05', new Set())).toBe(false);
   });
 });
