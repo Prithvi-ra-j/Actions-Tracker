@@ -64,7 +64,7 @@ export const FACT_TYPES = Object.freeze({
   EXPERIMENT_RESULT:  'social.experiment.result',
 
   // ── Body events ──────────────────────────────────────────────────────────────
-  // value: step count, meta: { source: 'health_connect' | 'manual' }
+  // value: step count, captured manually by the user
   BODY_STEPS:         'body.activity.steps',
 
   // meta: { sessionType, durationMinutes, muscleGroups }

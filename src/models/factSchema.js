@@ -28,10 +28,6 @@ const SCHEMA_VERSION = 1;
 export const FACT_SOURCE_TYPES = Object.freeze([
   'manual',
   'voice',
-  'health_connect',
-  'fitness',
-  'finance',
-  'chess',
   'book',
   'system',
 ]);
@@ -54,9 +50,6 @@ export const FACT_SOURCE_TYPES = Object.freeze([
  *   },
  *   source: {
  *     type:             string,      — one of FACT_SOURCE_TYPES
- *     connectorId?:     string,
- *     externalId?:      string,
- *     externalVersion?: string,
  *   },
  *   occurredAt?:    string,          — ISO 8601 (defaults to now)
  *   correctionOf?:  string,          — ID of the fact this corrects
@@ -89,10 +82,7 @@ export function buildFact(id, fields) {
     meta:           fields.meta           ?? {},
     context:        fields.context        ?? {},
     source: {
-      type:             fields.source.type,
-      connectorId:      fields.source.connectorId     ?? null,
-      externalId:       fields.source.externalId      ?? null,
-      externalVersion:  fields.source.externalVersion ?? null,
+      type: fields.source.type,
     },
     occurredAt:     occurredAtDate.toISOString(),
     recordedAt:     now.toISOString(),

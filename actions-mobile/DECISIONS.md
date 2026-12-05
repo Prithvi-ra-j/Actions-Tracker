@@ -43,4 +43,4 @@ Launch stores:
 `settings`, `appMeta`, `axis_config`, `habits`, `habitOccurrences`, `logs`, `goals`, `milestones`, `learnings`, `evidence`, `facts`, `statSnapshots`, `lifeObjects`, `relations`, `books`, `gymSessions`.
 
 Deferred:
-`jarvisConversations`, `proposalExecutions`, `memories`, `audits`, `insights`, `syncState`, `nutriLiftProjections`, `decisions`, `experiments`, `creativeWorks`, `observations`, `selfModel`, `telemetry`.
+`jarvisConversations`, `proposalExecutions`, `memories`, `audits`, `insights`, `decisions`, `experiments`, `creativeWorks`, `observations`, `selfModel`, `telemetry`.

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { closeDB, getDB, initDB } from '../../src/database/db.js';
+import { closeDB, exportDatabase, getDB, importDatabase, initDB } from '../../src/database/db.js';
 import { getAllFacts } from '../../src/database/factsRepository.js';
 import { getAllLogs } from '../../src/database/logsRepository.js';
 
@@ -44,20 +44,51 @@ async function createVersionElevenDatabase() {
   });
 }
 
+async function createVersionTwelveDatabase() {
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open(DATABASE_NAME, 12);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      database.createObjectStore('facts', { keyPath: 'id' });
+      database.createObjectStore('syncState', { keyPath: 'connectorId' });
+      database.createObjectStore('nutriLiftProjections', { keyPath: 'id' });
+    };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const database = request.result;
+      const transaction = database.transaction(
+        ['facts', 'syncState', 'nutriLiftProjections'],
+        'readwrite',
+      );
+      const facts = transaction.objectStore('facts');
+      facts.put({ id: 'health-fact', source: { type: 'integration', integrationId: 'health_connect' } });
+      facts.put({ id: 'nutrition-fact', source: { type: 'integration', integrationId: 'nutrilift' } });
+      facts.put({ id: 'manual-fact', source: { type: 'manual' } });
+      transaction.objectStore('syncState').put({ connectorId: 'health_connect', cursor: 'old-cursor' });
+      transaction.objectStore('nutriLiftProjections').put({ id: 'projection-1', value: { calories: 500 } });
+      transaction.oncomplete = () => {
+        database.close();
+        resolve();
+      };
+      transaction.onerror = () => reject(transaction.error);
+    };
+  });
+}
+
 describe('IndexedDB schema upgrade', () => {
   afterEach(async () => {
     closeDB();
     await deleteDatabase();
   });
 
-  it('preserves existing records and adds v12 stores/indexes when opening v11 data', async () => {
+  it('preserves existing records and adds current stores/indexes when opening v11 data', async () => {
     closeDB();
     await deleteDatabase();
     await createVersionElevenDatabase();
 
     await initDB();
 
-    expect(getDB().version).toBe(12);
+    expect(getDB().version).toBe(13);
     expect(await getAllLogs()).toEqual([
       { id: 'legacy-log', axis: 'body', date: '2025-01-01', type: 'manual_evidence' },
     ]);
@@ -66,5 +97,37 @@ describe('IndexedDB schema upgrade', () => {
     ]);
     expect(getDB().objectStoreNames.contains('proposalExecutions')).toBe(true);
     expect(getDB().transaction('facts', 'readonly').objectStore('facts').indexNames.contains('type_localDate')).toBe(true);
+  });
+
+  it('removes connector stores and imported integration facts when upgrading v12 data', async () => {
+    closeDB();
+    await deleteDatabase();
+    await createVersionTwelveDatabase();
+
+    await initDB();
+
+    expect(getDB().version).toBe(13);
+    expect(getDB().objectStoreNames.contains('syncState')).toBe(false);
+    expect(getDB().objectStoreNames.contains('nutriLiftProjections')).toBe(false);
+    expect(await getAllFacts()).toEqual([
+      { id: 'manual-fact', source: { type: 'manual' } },
+    ]);
+
+    const backup = JSON.parse(await exportDatabase());
+    expect(backup).not.toHaveProperty('syncState');
+    expect(backup).not.toHaveProperty('nutriLiftProjections');
+
+    const importResult = await importDatabase(JSON.stringify({
+      facts: [
+        { id: 'restored-health-fact', source: { type: 'integration', integrationId: 'health_connect' } },
+        { id: 'restored-manual-fact', source: { type: 'manual' } },
+      ],
+      syncState: [{ connectorId: 'health_connect' }],
+      nutriLiftProjections: [{ id: 'projection-2' }],
+    }));
+    expect(importResult.counts.facts).toBe(1);
+    expect(await getAllFacts()).toEqual([
+      { id: 'restored-manual-fact', source: { type: 'manual' } },
+    ]);
   });
 });

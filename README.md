@@ -72,9 +72,7 @@ If you do use Ved, it needs an internet connection. Your prompts and selected co
 
 ## Coming to the party later
 
-We're planning a home for **food logging and analysis**, plus **workout logging and tracking**, right inside the app. For now, Food & Fitness is a work-in-progress page in Settings—not a finished feature.
-
-The old external NutriLift sync has been removed. Previously imported data remains in local backups.
+We're planning a home for **food logging and analysis**, plus **workout logging and tracking**, right inside the app. These features are not available yet.
 
 ## Your data, your device
 

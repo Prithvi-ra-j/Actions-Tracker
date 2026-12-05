@@ -32,9 +32,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        # Health Connect 0.7 declares a Capacitor 5 peer while this app uses
-        # Capacitor 6; use the tested compatibility override (matches android-build.yml).
-        run: npm install --legacy-peer-deps
+        run: npm ci
 
       - name: Determine Android version
         id: version

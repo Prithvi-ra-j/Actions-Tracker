@@ -39,7 +39,7 @@ There is **no router**. Navigation is a `tab` state in [App.jsx](src/App.jsx) re
 | Goals | [GoalsTab.jsx](src/components/GoalsTab.jsx) | Goal list/create/edit/pause. [R: structure; README/NEXT_RELEASE say lifecycle] | Yes, bottom tab. |
 | Audits | [AuditsTab.jsx](src/components/AuditsTab.jsx) | Findings from the AI monthly audit, with ignore/restore. [R: structure] | Yes, bottom tab. |
 | Jarvis | [JarvisTab.jsx](src/components/JarvisTab.jsx) (1370 lines) | AI chat with slash commands (`COMMANDS`, line 53), proposals with approve/undo. [R: partial] | **Not in the bottom bar.** Reached via the floating "Ask Jarvis" pill in AppShell, via `onOpenJarvis` buttons in other tabs, and automatically after onboarding. [R] |
-| Settings | [SettingsTab.jsx](src/components/SettingsTab.jsx) | Provider settings, export/import JSON, storage, saved memories, Health Connect, planned in-app Food & Fitness, diagnostics, version. | Yes, gear icon in the header (not shown on the Jarvis tab). |
+| Settings | [SettingsTab.jsx](src/components/SettingsTab.jsx) | Provider settings, export/import JSON, storage, saved memories, diagnostics, version. | Yes, gear icon in the header (not shown on the Jarvis tab). |
 | Level-up ceremony | [LevelUpCeremony.jsx](src/components/LevelUpCeremony.jsx) | Overlay when an axis title threshold is crossed. [R: wiring in App.jsx] | Auto overlay. |
 | Completion feedback | [CompletionFeedback.jsx](src/components/CompletionFeedback.jsx) | Toast/overlay after completing an occurrence. [R: wiring] | Auto. |
 | Proof/Fear check-in | [ProofFearCheckin.jsx](src/components/ProofFearCheckin.jsx) | Monthly modal, due 30 days after first real activity, then every 30 days. Writes a `proof_check_in` log. [R: App.jsx 460-480, ProofFearCheckin.jsx:41-43] | Auto overlay. |
@@ -63,7 +63,7 @@ There is **no router**. Navigation is a `tab` state in [App.jsx](src/App.jsx) re
 
 ## 2. Data model
 
-IndexedDB database `actions-tracker`, `DB_VERSION = 12` [R: db.js:15]. 32 object stores created in `onupgradeneeded` [R: db.js:44-241]. The header comment in db.js says "Four object stores" and is stale [R].
+IndexedDB database `actions-tracker`, `DB_VERSION = 13` [R: db.js]. The header comment in db.js says "Four object stores" and is stale [R].
 
 ### Stores
 
@@ -78,7 +78,7 @@ IndexedDB database `actions-tracker`, `DB_VERSION = 12` [R: db.js:15]. 32 object
 | `gymSessions` | `id` | `type:'gym_session'` log + session record (gymSessionsRepository.js, [U] fields) | Yes | **Nothing** calls `addGymSession` [G] |
 | `questBoard` | `id` | `{id, axis, title, targetValue, currentValue, unit, done, metric?, weight?}` [R] | Yes | `addQuest` (Jarvis `add_quest`); `syncQuestProgress` |
 | `statSnapshots` | `id`; idx `date` | `{id, date, modelVersion:'1.0', stats, axisDetails}` [R] | Yes | `checkAndWriteWeeklySnapshot` |
-| `facts` | `id`; idx `objectId`, `type`, `localDate`, `type_localDate`, `objectId_type_localDate` | See below | Yes | `syncManager` and Jarvis `actionExecutor` only [G] |
+| `facts` | `id`; idx `objectId`, `type`, `localDate`, `type_localDate`, `objectId_type_localDate` | See below | Yes | Jarvis `actionExecutor` and manual evidence logging [G] |
 | `lifeObjects` | `id`; idx `type`, `status` | **Goals live here** (`type:'goal'`) via `createGoal`; also legacy habit/task/routine objects from migration [R] | Yes | `addGoal`, migration |
 | `selfModel` | `id` ('primary') | `{identity{name,oneLiner,roles,values,strengths,constraints,principles}, currentState, desiredSelf{vision,dimensions}, gaps, priors, onboardingCompletedAt, onboardingVersion, setupState}` [R] | Yes | Jarvis onboarding |
 | `telemetry` | `id`; idx `date`, `type` | `saveTelemetryEvent(type, date, payload)`, error logs [R: signatures] | **No** | App boot, errorLogger |
@@ -88,11 +88,9 @@ IndexedDB database `actions-tracker`, `DB_VERSION = 12` [R: db.js:15]. 32 object
 | `evidence` | `id`; idx `domain`, `createdAt` | Schema `{id, domain, signal, value, unit, confidence 0-1, timeWindow, supportingFactIds, methodology, createdAt}` [R] | Yes | **Never written.** `addEvidence` is imported by scoreEngine.js:19 but never called anywhere [G] |
 | `relations` | `id`; idx `fromId`, `toId` | `{id, fromId, toId, type∈{supports,derived_from,related_to,caused_by,contradicts,applied_in,contributes_to}, confidence}` [R: partial] | Yes | `addLearning` **and** App `handleAddLearning` (duplicate, see §3) |
 | `memories` | `id`; idx `status`, `type` | `{id, type, content, confidence, status('proposed' default), supportingFactIds, source, tags, lastReviewedAt, createdAt, updatedAt}` [R] | Yes | Jarvis `propose_memory` |
-| `syncState` | `connectorId` | cursor/failure state per connector [U: fields not read] | **No** | syncManager [S] |
 | `audits` | `id`; idx `periodStart` | `{id, period{start,end}, domains, evidenceCoverage, scoreChanges, wins, failures, contradictions, patterns, risks, recommendations, findingStates, nextPeriodFocus, supportingEvidenceIds, analysisVersion, contextVersion, promptVersion, modelId, createdAt}` [R] | Yes | `auditEngine.addAudit` |
 | `insights` | `id` | [U: fields not read] | Yes | `analysisScheduler.addInsight` |
 | `appMeta`, `migrationRegistry` | `key` / `version` | [U] | **No** | `appMetaRepository` has no non-test importer [G] |
-| `nutriLiftProjections` | `id` | Legacy imported NutriLift projections, retained for backup compatibility | **No** | No new writes |
 | `proposalExecutions` | `idempotencyKey`; idx `proposalId` | Idempotency ledger for Jarvis proposals [S] | **No** | actionExecutor [S] |
 | `jarvisConversations` | `id`; idx `updatedAt` | Persisted chats [U: fields] | Yes | JarvisTab |
 | `decisions` | `id`; idx `createdAt` | [U] | Yes | **Nothing** (repo has no importer) [G] |
@@ -100,12 +98,12 @@ IndexedDB database `actions-tracker`, `DB_VERSION = 12` [R: db.js:15]. 32 object
 | `creativeWorks`, `observations` | `id` | [U] | Yes | **Nothing** (repos have no importer) [G] |
 | `routineConfig` | `id` | Routine engine config [U] | Yes | `routineRepository`, Jarvis `adjust_routine` |
 
-**Backup gap [R]:** `USER_DATA_STORES` in [backupService.js:6-12](src/database/backupService.js) omits `settings`, `telemetry`, `syncState`, `appMeta`, `migrationRegistry`, `nutriLiftProjections`, `proposalExecutions`. The auto-backup/restore path therefore does not preserve settings (e.g. `lastStatTitles`, Jarvis toggles). Whether manual `exportDatabase()` (db.js:~425) uses a different list is [U]: db.js:425 shows a separate list that I did not read in full.
+**Backup gap [R]:** `USER_DATA_STORES` in [backupService.js:6-12](src/database/backupService.js) omits `settings`, `telemetry`, `appMeta`, `migrationRegistry`, and `proposalExecutions`. The auto-backup/restore path therefore does not preserve settings (e.g. `lastStatTitles`, Jarvis toggles). Whether manual `exportDatabase()` (db.js:~425) uses a different list is [U]: db.js:425 shows a separate list that I did not read in full.
 
 ### Fact schema [R: models/factSchema.js]
 
-`{id, schemaVersion:1, type, objectId, value, meta, context{energy,mood,stress,location,sleep}, source{type,connectorId,externalId,externalVersion}, occurredAt, recordedAt, localDate, timezone, correctionOf, supersedes}`.
-Allowed `source.type`: manual, voice, health_connect, fitness, finance, chess, book, system.
+`{id, schemaVersion:1, type, objectId, value, meta, context{energy,mood,stress,location,sleep}, source{type}, occurredAt, recordedAt, localDate, timezone, correctionOf, supersedes}`.
+Allowed `source.type`: manual, voice, book, system.
 
 ### Fact types [R: core/facts/factTypes.js]
 
@@ -135,7 +133,7 @@ Inconsistency [R]: App.jsx builds its evaluations map from `f.type === 'evaluati
 | **Goal** | `lifeObjects` (`type:'goal'`) | GoalsTab (`addGoal`), Jarvis `add_goal` | Not read by `statsEngine` [U]; `doneTargets` in App.jsx is computed but unused |
 | **Book** | `books` | `addBook`, but only reachable from dead UI | `book_finished` logs → quest derivation `q-knowledge-books`, `q-strategy-reading` (legacy ids) |
 | **Learning** | `learnings` | LearnTab, Jarvis `add_learning` | `knowledgeEngine` via `scoreEngine` [S]; `learning_practice` log |
-| **Fact** | `facts` | `syncManager` (Health Connect steps) and Jarvis (`log_evidence`); previously imported NutriLift facts are retained | `evidenceBuilder` → domain engines → `scoreEngine` [S] |
+| **Fact** | `facts` | Manual evidence logging and Jarvis (`log_evidence`) | `evidenceBuilder` → domain engines → `scoreEngine` [S] |
 | **Evidence (record)** | `evidence` | Nobody writes it | n/a. Evidence "records" are computed on the fly, not persisted. |
 | **Experiment** | `experiments` | Jarvis `suggest_experiment` | Social engine via facts [U] |
 | **Memory** | `memories` | Jarvis `propose_memory` | AI context only |
@@ -191,8 +189,6 @@ Hard-coded duplicates [S]: default axis config in both `axisConfigRepository.js`
 
 | Integration | Direction / data | Credentials | Status |
 |---|---|---|---|
-| **Health Connect** ([HealthConnectConnector.js](src/core/sync/connectors/HealthConnectConnector.js)) | Device → app only. Reads `Steps` (count, start/end, metadata id, unit) into `body.activity.steps` facts. No write permissions requested. [S] | Android permission | Registered in App.jsx; no Settings sync control. Native-only (null on web). **Never tested on a device** (NEXT_RELEASE.md) [R]. |
-| **NutriLift** | External sync removed; existing imported facts and projections are retained. | None | In-app Food & Fitness is planned, not implemented. |
 | **Supabase (other)** | Client/auth helpers only; no other tables or writes found. [S] | Anon key in the browser bundle (normal for anon keys; RLS must protect data [U]) | Partial |
 | **Jarvis / AI provider** ([llmClient.js](src/core/ai/llmClient.js), [jarvisEngine.js](src/core/ai/jarvisEngine.js), [contextBuilder.js](src/core/ai/contextBuilder.js)) | App → provider. POSTs system prompt, conversation history, built context, user message, model, temperature, token limit. Context includes self model, score snapshot, active goals/habits, routine config, experiments, semantic memories and **recent evidence facts** (so health/steps and journal-type content can be sent) [S]. Provider response → proposals. | OpenAI-compatible endpoint (default Groq). API key in `secureStorage` (native secure plugin, local fallback on web). base URL / model / gateway in IndexedDB `settings`. [S] | Fully wired in the UI. Settings toggles `jarvisSendPageContext`, `jarvisSaveMemories` exist [R]; whether they filter the payload is [U]. |
 | **Server gateway** ([api/jarvis.js](api/jarvis.js), 80 lines) | App → your server → provider. Forwards arbitrary `messages` using server-side `AI_PROVIDER_API_KEY` / `GROQ_API_KEY`. [S] | Server env | Optional. **No authentication is visible in the handler** [S]: if deployed publicly it would proxy anyone's prompts on your key. Deployment exposure is [U]. |
@@ -274,7 +270,7 @@ Config [R]: `vitest.config.js` uses `environment: 'node'` and the include list `
 
 | Suite | Files (approx. test count by regex) | Covers |
 |---|---|---|
-| `tests/unit` | Varies | Stat engine, tiers, volume, momentum, quest derivation, consistency; Jarvis engine/gateway/action contracts/schemas/AI context boundaries; LLM client; actionExecutor on IndexedDB; backup/restore; Health Connect, sync manager; occurrence grace, routine engine; date/timezone; banners |
+| `tests/unit` | Varies | Stat engine, tiers, volume, momentum, quest derivation, consistency; Jarvis engine/gateway/action contracts/schemas/AI context boundaries; LLM client; actionExecutor on IndexedDB; backup/restore; occurrence grace, routine engine; date/timezone; banners |
 | `tests/scenarios` | 6 | Persona simulations (checkbox gamer, ideal, inactive, strategy reader); `ui-journeys.test.jsx` (~21 tests: goals, learn, audits, backup import, provider settings); Jarvis approval/undo |
 | `tests/properties` | 4 | Property-based (fast-check): bounds, determinism, independence, monotonicity |
 | `tests/adversarial`, `tests/sensitivity` | 4 + 4 | Score gaming and weight/window sensitivity |
@@ -291,6 +287,6 @@ Config [R]: `vitest.config.js` uses `environment: 'node'` and the include list `
 - No test found that proves a habit completion changes a displayed stat end to end. `completeOccurrence` writes no log or fact (§3).
 - No test of the "metric type not fed by `syncQuestProgress`" case (§3.7).
 - Settings omitted from backup (§2) — `databaseBackup*.test.js` read only by name.
-- Health Connect, live Supabase, TalkBack and in-place Android upgrade are untested by design (NEXT_RELEASE.md).
+- Live Supabase, TalkBack and in-place Android upgrade are untested by design (NEXT_RELEASE.md).
 - `JarvisTab.jsx` (1,370 lines) has jarvis approval/undo and ui-journey coverage; slash commands/long threads are listed as implementation gaps in NEXT_RELEASE.md [R].
 - Android native tests are the Capacitor template examples only (`ExampleUnitTest.java`) [U].

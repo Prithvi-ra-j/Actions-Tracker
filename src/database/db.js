@@ -15,10 +15,30 @@
 import { APP_VERSION, SCHEMA_VERSION } from '../version.js';
 
 const DB_NAME = 'actions-tracker';
-const DB_VERSION = 12;
+const DB_VERSION = 13;
 
 /** @type {IDBDatabase|null} */
 let _db = null;
+
+function isRemovedIntegrationFact(fact) {
+  const sourceIdentifiers = [
+    fact?.source?.type,
+    fact?.source?.integrationId,
+    fact?.source?.connectorId,
+    fact?.integrationId,
+    fact?.connectorId,
+    fact?.provider,
+    fact?.meta?.integrationId,
+    fact?.meta?.source,
+    fact?.meta?.provider,
+  ];
+
+  return sourceIdentifiers.some(identifier => {
+    if (typeof identifier !== 'string') return false;
+    const normalized = identifier.toLowerCase().replace(/[^a-z0-9]/g, '');
+    return normalized.includes('healthconnect') || normalized.includes('nutrilift');
+  });
+}
 
 // ─── Initialization ────────────────────────────────────────────────────────────
 
@@ -157,11 +177,6 @@ export function initDB() {
         memStore.createIndex('type',   'type',   { unique: false });
       }
 
-      // §36 Sync state — cursor + failure semantics per connector
-      if (!db.objectStoreNames.contains('syncState')) {
-        db.createObjectStore('syncState', { keyPath: 'connectorId' });
-      }
-
       // §32 Monthly audit records
       if (!db.objectStoreNames.contains('audits')) {
         const auditStore = db.createObjectStore('audits', { keyPath: 'id' });
@@ -181,10 +196,7 @@ export function initDB() {
         db.createObjectStore('migrationRegistry', { keyPath: 'version' });
       }
 
-      // DB v12 — cross-app source projections + idempotency ledger
-      if (!db.objectStoreNames.contains('nutriLiftProjections')) {
-        db.createObjectStore('nutriLiftProjections', { keyPath: 'id' });
-      }
+      // DB v12 — idempotency ledger
       if (!db.objectStoreNames.contains('proposalExecutions')) {
         const proposalStore = db.createObjectStore('proposalExecutions', { keyPath: 'idempotencyKey' });
         proposalStore.createIndex('proposalId', 'proposalId', { unique: false });
@@ -216,6 +228,23 @@ export function initDB() {
       // Step 3: Routine Engine Config
       if (!db.objectStoreNames.contains('routineConfig')) {
         db.createObjectStore('routineConfig', { keyPath: 'id' });
+      }
+
+      if (event.oldVersion < 13) {
+        for (const storeName of ['syncState', 'nutriLiftProjections']) {
+          if (db.objectStoreNames.contains(storeName)) db.deleteObjectStore(storeName);
+        }
+
+        if (db.objectStoreNames.contains('facts')) {
+          const facts = event.target.transaction.objectStore('facts');
+          const cursorRequest = facts.openCursor();
+          cursorRequest.onsuccess = () => {
+            const cursor = cursorRequest.result;
+            if (!cursor) return;
+            if (isRemovedIntegrationFact(cursor.value)) cursor.delete();
+            cursor.continue();
+          };
+        }
       }
 
       // §44 Compound indexes on facts for common access patterns.
@@ -434,13 +463,12 @@ const ALL_STORES = [
   'evidence',                         // §11 Evidence model
   'relations',                        // §58 Cross-entity relations
   'memories',                         // §28 Memory model
-  'syncState',                        // §36 Connector sync state
   'audits',                           // §32 Monthly audits
   'insights',                         // Phase 13 insights
   // DB v10 — Architecture Phase 2
   'decisions', 'experiments', 'creativeWorks', 'observations',
   'jarvisConversations',
-  'nutriLiftProjections', 'proposalExecutions',
+  'proposalExecutions',
   // Step 3 — Routine Engine
   'routineConfig'
 ];
@@ -522,6 +550,9 @@ export async function importDatabase(jsonString) {
 
   // Strip _meta — it's informational, not a store
   const { _meta: _ignored, ...data } = parsed;
+  if (Array.isArray(data.facts)) {
+    data.facts = data.facts.filter(fact => !isRemovedIntegrationFact(fact));
+  }
 
   // ─── 3. Dry-run count ────────────────────────────────────────────
   // Only import stores that currently exist in the DB schema.

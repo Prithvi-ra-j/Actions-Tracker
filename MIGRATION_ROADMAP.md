@@ -21,7 +21,7 @@ You are an AI coding agent. Follow this document **phase by phase, in order**. R
 ## 1. Context (facts from the old repo)
 
 - Old app: "Actions Tracker" v1.5.0, React 18 + Vite 5 + **IndexedDB** + **Capacitor 6**, plain JS/JSX, Android only (`com.actionstracker.app`), Node 22+.
-- Old production deps: Capacitor core/android/app/filesystem/haptics/local-notifications/status-bar, `capacitor-health-connect`, `capacitor-secure-storage-plugin`, `@phosphor-icons/react`, `@supabase/supabase-js`, `geist`, `zod`, React.
+- Old production deps: Capacitor core/android/app/filesystem/haptics/local-notifications/status-bar, `capacitor-secure-storage-plugin`, `@phosphor-icons/react`, `@supabase/supabase-js`, `geist`, `zod`, React.
 - Old database: `actions-tracker`, version 12, **32 object stores, 31 non-unique secondary indexes** (declared in `src/database/db.js`). A store existing does not mean an active feature.
 - No custom native Android code (`MainActivity.java` is an empty `BridgeActivity` subclass). Native behavior comes only from the plugins above.
 - Old navigation is React state (no router). Old tabs: Today, Stats, Learn, Goals, Audits. Settings opened from the header gear. Ved (AI chat) is a separate mode.
@@ -36,8 +36,7 @@ Onboarding, Today, Goals, Learn, Stats, Settings (preferences, reminders, appear
 
 ### Later (do NOT build now; keep the code structure ready for them)
 - **Ved** (AI chat, proposals) and **Audits**
-- **Health Connect** (will be added later directly in this app)
-- **NutriLift merge** (nutrition + training will live inside this app, in one place): design navigation so tabs/domains are **config-driven**, never hardcode "5 tabs" in layout logic
+- In-app Food & Fitness: keep navigation config-driven rather than hardcoding tab counts.
 - Free/pro entitlements, iOS, Supabase integration
 
 ### Explicitly out
@@ -83,7 +82,6 @@ actions-mobile/
 | `@capacitor/local-notifications` | `expo-notifications` | Phase 7; check current docs for Android permissions and channels |
 | `@capacitor/filesystem` (backup) | `expo-file-system` + sharing | optional, Phase 7 |
 | `capacitor-secure-storage-plugin` | `expo-secure-store` | only when Ved returns |
-| `capacitor-health-connect` | later | not at launch |
 | `@phosphor-icons/react` | Phosphor's React Native package | verify package name in docs |
 | `geist` fonts | bundle font files via `expo-font` | verify font file paths |
 | CSS / CSS variables | StyleSheet + `src/theme` tokens | |
@@ -118,7 +116,7 @@ Steps:
 Steps:
 - P1.1 In `OLD_REPO`, list candidates: `src/core/**`, `src/domains/**`, `src/helpers/**`, `src/models/**`, `src/data/**`, `src/constants.js`, and their tests (in `tests/`).
 - P1.2 **Scan for web-only dependencies** in those files: `indexedDB`, `window`, `document`, `localStorage`, `navigator`, `import ... from 'react'`, Capacitor imports, direct imports from `src/database`. Write the results to `DECISIONS.md` as a table: file, problem, plan.
-- P1.3 Port each file into `src/core` (or `src/data`). Remove or abstract web-only calls (e.g., take a repository or a `now()` function as a parameter instead of importing the database). Exclude anything reachable only from Ved, Audits, Health Connect, NutriLift, or Supabase; list the excluded files in `DECISIONS.md`.
+- P1.3 Port each file into `src/core` (or `src/data`). Remove or abstract web-only calls (e.g., take a repository or a `now()` function as a parameter instead of importing the database). Exclude features outside the agreed launch scope; list the excluded files in `DECISIONS.md`.
 - P1.4 Port the matching tests; run them under Vitest.
 
 **Done when:**
@@ -149,7 +147,7 @@ Design (follow exactly):
 - Repositories are async, matching the old Promise-based API.
 
 Steps:
-- P2.1 **Derive the launch store list by tracing.** Starting from Onboarding, Today, Goals, Learn, Stats, and Settings in `OLD_REPO`, follow imports down to `src/database` and record which stores and repository functions they actually use. Candidate stores to verify (**not confirmed**): `settings`, `appMeta`, `axis_config`, `habits`, `habitOccurrences`, `logs`, `goals`, `milestones`, `learnings`, `evidence`, `facts`, `statSnapshots`, `lifeObjects`, `relations`. Defer everything used only by Ved, Audits, sync, NutriLift, or experiments (e.g., `jarvisConversations`, `proposalExecutions`, `memories`, `audits`, `insights`, `syncState`, `nutriLiftProjections`, `decisions`, `experiments`, `creativeWorks`, `observations`, `selfModel`, `telemetry`). If unsure about any store, ask.
+- P2.1 **Derive the launch store list by tracing.** Starting from Onboarding, Today, Goals, Learn, Stats, and Settings in `OLD_REPO`, follow imports down to `src/database` and record which stores and repository functions they actually use. Candidate stores to verify (**not confirmed**): `settings`, `appMeta`, `axis_config`, `habits`, `habitOccurrences`, `logs`, `goals`, `milestones`, `learnings`, `evidence`, `facts`, `statSnapshots`, `lifeObjects`, `relations`. Defer everything used only by Ved, Audits, or experiments (e.g., `jarvisConversations`, `proposalExecutions`, `memories`, `audits`, `insights`, `decisions`, `experiments`, `creativeWorks`, `observations`, `selfModel`, `telemetry`). If unsure about any store, ask.
 - P2.2 Write the schema v1 for the launch stores plus the repository interface (TypeScript types) and the SQLite implementation.
 - P2.3 Write **contract tests** for each repository (create, read, update, delete, every index query) that run against the repository interface.
 - P2.4 Build a temporary **debug screen** that runs the contract flow on the device and shows PASS/FAIL per repository.
@@ -228,7 +226,7 @@ Steps:
 **Goal:** configuration and notifications working natively.
 
 Steps:
-- P7.1 Settings as a **pushed screen** (not a sheet): reminders/notifications, appearance, haptics toggle, diagnostics (copy), version. Show disabled "Coming soon" rows for AI, integrations, Food & Fitness only if the user asks; otherwise omit.
+- P7.1 Settings as a **pushed screen** (not a sheet): reminders/notifications, appearance, haptics toggle, diagnostics (copy), version. Show only implemented settings; omit integration and future-feature placeholders.
 - P7.2 Reminders with `expo-notifications`: create channel, request permission at a sensible moment (not on first launch), schedule per habit, snooze action. Check current Expo docs for Android permission requirements.
 - P7.3 (Should-have before public launch) JSON **export** of the whole database via file sharing; import optional. Keeps the "your data stays with you" promise.
 
@@ -284,12 +282,11 @@ Steps:
 | Proof/fear check-in | P8 (if in scope) | ☐ |
 | Audits | Later | — |
 | Ved (AI) | Later | — |
-| Health Connect | Later | — |
-| NutriLift merge (nutrition + training) | Later | — |
+| Food & Fitness (in-app) | Later | — |
 | iOS | Later | — |
 
 ---
 
 ## 7. After launch (backlog, in the user's order of choice)
 
-Ved and Audits, NutriLift merge into one app, Health Connect, iOS, free/pro entitlements. When any of these starts, write a new phase block here using the same format (Goal, Steps, Done when) before coding.
+Ved and Audits, Food & Fitness, iOS, free/pro entitlements. When any of these starts, write a new phase block here using the same format (Goal, Steps, Done when) before coding.

@@ -306,14 +306,6 @@ export default function SettingsTab({ t, onClose, reminders: reminderConfigs = [
           Memory & Privacy
           <span style={rowRightStyle}>›</span>
         </div>
-        <div {...sectionRowProps('integrations')} style={rowStyle(false)}>
-          Integrations
-          <span style={rowRightStyle}>›</span>
-        </div>
-        <div {...sectionRowProps('foodFitness')} style={rowStyle(false)}>
-          Food & Fitness
-          <span style={rowRightStyle}>Work in progress ›</span>
-        </div>
         <div {...sectionRowProps('notifications')} style={rowStyle(false)}>
           Notifications
           <span style={rowRightStyle}>›</span>
@@ -477,34 +469,6 @@ export default function SettingsTab({ t, onClose, reminders: reminderConfigs = [
     </div>
   );
 
-  const renderIntegrationsSection = () => (
-    <div style={{ padding: '0 14px', flex: 1, overflowY: 'auto' }}>
-      <div style={groupStyle}>
-        <div style={{ padding: '14px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-            <b style={{ fontSize: '14.5px', fontWeight: 500 }}>Health Connect</b>
-            <span style={rowRightStyle}>Device integration</span>
-          </div>
-          <p style={{ fontSize: '13px', color: 'var(--mu)', margin: '4px 0 0', lineHeight: 1.4 }}>
-            Device health data remains local and source-owned.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-
-  const renderFoodFitnessSection = () => (
-    <div style={{ padding: '0 14px', flex: 1, overflowY: 'auto' }}>
-      <div style={{ ...groupStyle, padding: '14px' }}>
-        <b style={{ fontSize: '14.5px', fontWeight: 500 }}>Work in progress</b>
-        <p style={{ fontSize: '13px', color: 'var(--mu)', margin: '8px 0 0', lineHeight: 1.45 }}>
-          Food logging and analysis, workout logging and tracking are planned as part of Actions-Tracker.
-          These features are not available yet.
-        </p>
-      </div>
-    </div>
-  );
-
   const renderNotificationsSection = () => (
     <div style={{ padding: '0 14px', flex: 1, overflowY: 'auto' }}>
       {habitReminder && (
@@ -592,8 +556,6 @@ export default function SettingsTab({ t, onClose, reminders: reminderConfigs = [
       case 'ai': return 'AI & Provider';
       case 'data': return 'Data';
       case 'memory': return 'Memory and privacy';
-      case 'integrations': return 'Integrations';
-      case 'foodFitness': return 'Food & Fitness';
       case 'notifications': return 'Notifications';
       case 'appearance': return 'Appearance';
       default: return 'Settings';
@@ -605,8 +567,6 @@ export default function SettingsTab({ t, onClose, reminders: reminderConfigs = [
       case 'ai': return 'Connection and keys';
       case 'data': return 'Backup and storage';
       case 'memory': return 'What Ved can remember';
-      case 'integrations': return 'Evidence sources';
-      case 'foodFitness': return 'Planned in-app tracking';
       case 'notifications': return 'Proactive suggestions';
       case 'appearance': return 'Diagnostics and version';
       default: return 'App configuration';
@@ -648,8 +608,6 @@ export default function SettingsTab({ t, onClose, reminders: reminderConfigs = [
       {activeSection === 'ai' && renderAISection()}
       {activeSection === 'data' && renderDataSection()}
       {activeSection === 'memory' && renderMemorySection()}
-      {activeSection === 'integrations' && renderIntegrationsSection()}
-      {activeSection === 'foodFitness' && renderFoodFitnessSection()}
       {activeSection === 'notifications' && renderNotificationsSection()}
       {activeSection === 'appearance' && renderAppearanceSection()}
     </BottomSheet>

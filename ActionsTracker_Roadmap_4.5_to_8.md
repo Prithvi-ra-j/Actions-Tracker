@@ -144,7 +144,6 @@ Run the 17-row scenario table from the plan, **plus these philosophy rows:**
 | P5 | New user with no evidence | No scary zero scores; a calm "Not enough evidence yet" |
 
 - Real-device QA on the release APK: in-place upgrade preserves data, reinstall + restore, `adb logcat` clean, TalkBack, 130% text, 360 px width, battery-optimization effect on reminders, cold start under ~2 s.
-- Hide Health Connect until it is verified on a device.
 - Lint 0 errors, tests and e2e green, bundle budget held.
 **Exit test:** all rows pass on one real phone and the automated suite.
 

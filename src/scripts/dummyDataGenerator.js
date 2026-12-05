@@ -131,8 +131,7 @@ export async function generateDummyData() {
     gymSessions: [],
     lifeObjects: [],
     selfModel: [],
-    relations: [],
-    syncState: []
+    relations: []
   };
 
   try {

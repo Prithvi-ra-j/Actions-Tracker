@@ -48,7 +48,7 @@ State is tracked **per attribute** (Vitality, Intellect, Judgment, Creation, Con
 | Self-rated starting point | existing onboarding step (self-assessment) | Low-confidence **prior** only |
 
 Per-attribute examples of "usual" (keep consistent with the domain models; Connection is not an interaction count, Judgment is not a book count):
-- **Vitality:** sessions/week, active minutes, self-reported energy (steps/sleep later via Health Connect once verified).
+- **Vitality:** sessions/week, active minutes, and self-reported energy.
 - **Intellect:** learning sessions/week, entries with an explanation, applications.
 - **Judgment:** decisions logged, weekly planning done, reflections.
 - **Creation:** creative sessions/week and minutes, pieces finished.
