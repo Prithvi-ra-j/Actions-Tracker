@@ -61,9 +61,10 @@ async function createVersionTwelveDatabase() {
         'readwrite',
       );
       const facts = transaction.objectStore('facts');
-      facts.put({ id: 'health-fact', source: { type: 'integration', integrationId: 'health_connect' } });
-      facts.put({ id: 'nutrition-fact', source: { type: 'integration', integrationId: 'nutrilift' } });
-      facts.put({ id: 'manual-fact', source: { type: 'manual' } });
+      facts.put({ id: 'health-fact', source: { type: 'integration', integrationId: 'health_connect' }, occurredAt: '2025-01-01T00:00:00.000Z' });
+      facts.put({ id: 'jarvis-fact', source: { type: 'integration', integrationId: 'jarvis_conversational' }, occurredAt: '2025-01-02T00:00:00.000Z' });
+      facts.put({ id: 'nutrition-fact', source: { type: 'integration', integrationId: 'nutrilift' }, occurredAt: '2025-01-03T00:00:00.000Z' });
+      facts.put({ id: 'manual-fact', source: { type: 'manual' }, occurredAt: '2025-01-04T00:00:00.000Z' });
       transaction.objectStore('syncState').put({ connectorId: 'health_connect', cursor: 'old-cursor' });
       transaction.objectStore('nutriLiftProjections').put({ id: 'projection-1', value: { calories: 500 } });
       transaction.oncomplete = () => {
@@ -110,7 +111,8 @@ describe('IndexedDB schema upgrade', () => {
     expect(getDB().objectStoreNames.contains('syncState')).toBe(false);
     expect(getDB().objectStoreNames.contains('nutriLiftProjections')).toBe(false);
     expect(await getAllFacts()).toEqual([
-      { id: 'manual-fact', source: { type: 'manual' } },
+      { id: 'jarvis-fact', source: { type: 'integration', integrationId: 'jarvis_conversational' }, occurredAt: '2025-01-02T00:00:00.000Z' },
+      { id: 'manual-fact', source: { type: 'manual' }, occurredAt: '2025-01-04T00:00:00.000Z' },
     ]);
 
     const backup = JSON.parse(await exportDatabase());
@@ -119,15 +121,17 @@ describe('IndexedDB schema upgrade', () => {
 
     const importResult = await importDatabase(JSON.stringify({
       facts: [
-        { id: 'restored-health-fact', source: { type: 'integration', integrationId: 'health_connect' } },
-        { id: 'restored-manual-fact', source: { type: 'manual' } },
+        { id: 'restored-health-fact', source: { type: 'integration', integrationId: 'health_connect' }, occurredAt: '2025-01-01T00:00:00.000Z' },
+        { id: 'restored-jarvis-fact', source: { type: 'integration', integrationId: 'jarvis_conversational' }, occurredAt: '2025-01-02T00:00:00.000Z' },
+        { id: 'restored-manual-fact', source: { type: 'manual' }, occurredAt: '2025-01-03T00:00:00.000Z' },
       ],
       syncState: [{ connectorId: 'health_connect' }],
       nutriLiftProjections: [{ id: 'projection-2' }],
     }));
-    expect(importResult.counts.facts).toBe(1);
+    expect(importResult.counts.facts).toBe(2);
     expect(await getAllFacts()).toEqual([
-      { id: 'restored-manual-fact', source: { type: 'manual' } },
+      { id: 'restored-jarvis-fact', source: { type: 'integration', integrationId: 'jarvis_conversational' }, occurredAt: '2025-01-02T00:00:00.000Z' },
+      { id: 'restored-manual-fact', source: { type: 'manual' }, occurredAt: '2025-01-03T00:00:00.000Z' },
     ]);
   });
 });
