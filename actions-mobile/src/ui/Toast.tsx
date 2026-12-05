@@ -1,0 +1,36 @@
+import { useEffect } from 'react';
+import { Text, View } from 'react-native';
+import { COLORS } from '../theme/colors';
+import { RADII } from '../theme/radii';
+import { Button } from './Button';
+
+export function Toast({ message, action, onAction }: { message: string; action?: string; onAction?: () => void }) {
+  useEffect(() => () => undefined, []);
+  return (
+    <View
+      accessibilityRole="alert"
+      style={{
+        position: 'absolute',
+        left: 16,
+        right: 16,
+        bottom: 88,
+        minHeight: 64,
+        borderRadius: RADII.control,
+        backgroundColor: COLORS.surface2,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        borderWidth: 1,
+        borderColor: COLORS.surface,
+      }}
+    >
+      <Text style={{ color: COLORS.text, flex: 1 }}>{message}</Text>
+      {action && onAction ? (
+        <View style={{ width: 92, marginLeft: 12 }}>
+          <Button label={action} onPress={onAction} secondary />
+        </View>
+      ) : null}
+    </View>
+  );
+}

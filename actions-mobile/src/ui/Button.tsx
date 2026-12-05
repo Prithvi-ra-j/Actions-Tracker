@@ -1,0 +1,37 @@
+import { Text, ViewStyle } from 'react-native';
+import { COLORS } from '../theme/colors';
+import { RADII } from '../theme/radii';
+import { Pressable } from './Pressable';
+
+export function Button({
+  label,
+  onPress,
+  secondary = false,
+  disabled = false,
+  style,
+}: {
+  label: string;
+  onPress: () => void;
+  secondary?: boolean;
+  disabled?: boolean;
+  style?: ViewStyle;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={[{
+        minHeight: 48,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: RADII.control,
+        backgroundColor: secondary ? COLORS.surface2 : COLORS.accent,
+        paddingHorizontal: 20,
+        opacity: disabled ? 0.45 : 1,
+      }, style]}
+    >
+      <Text style={{ color: secondary ? COLORS.text : COLORS.onAccent, fontWeight: '700' }}>{label}</Text>
+    </Pressable>
+  );
+}

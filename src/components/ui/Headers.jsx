@@ -5,7 +5,7 @@ export function AppHeader({ title, subline, rightElement }) {
     <div style={{
       display: 'flex',
       alignItems: 'flex-end',
-      padding: '26px 18px 12px',
+      padding: '26px max(18px, env(safe-area-inset-right, 0px)) 12px max(18px, env(safe-area-inset-left, 0px))',
       width: '100%',
       maxWidth: '760px',
       margin: '0 auto',

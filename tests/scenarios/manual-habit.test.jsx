@@ -25,8 +25,6 @@ import { requestNotificationPermission, scheduleAllReminders } from '../../src/n
 async function finishOnboarding() {
   fireEvent.click(await screen.findByRole('button', { name: 'Get started' }, { timeout: 15000 }));
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-  fireEvent.click(screen.getByLabelText(/Take a 10-minute walk/));
-  fireEvent.click(screen.getByLabelText(/Stretch for five minutes/));
   fireEvent.change(screen.getByLabelText('Add your own habit (optional)'), { target: { value: 'Walk outside' } });
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
   fireEvent.click(screen.getByRole('button', { name: 'Go to Today' }));

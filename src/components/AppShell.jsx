@@ -97,6 +97,7 @@ export default function AppShell({
         margin: '0 auto',
         display: currentTab === 'jarvis' ? 'flex' : 'block',
         flexDirection: currentTab === 'jarvis' ? 'column' : undefined,
+        paddingTop: currentTab === 'jarvis' ? undefined : '12px',
         paddingBottom: currentTab === 'jarvis'
           ? 'calc(64px + env(safe-area-inset-bottom, 0px))'
           : 'calc(64px + 58px + env(safe-area-inset-bottom, 0px))',

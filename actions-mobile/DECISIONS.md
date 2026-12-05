@@ -1,0 +1,43 @@
+# Migration Decisions
+
+## P0.1 - Toolchain
+
+| Package | Installed version | Source |
+|---|---:|---|
+| expo | 58.1.1 | create-expo-app blank-typescript template, pinned by the official template |
+| react | 19.3.0 | official template |
+| react-native | 0.88.1 | official template |
+| typescript | 6.0.3 | official template |
+| expo-status-bar | 58.0.5 | official template |
+| expo-router | 58.0.34 | Expo SDK-compatible install |
+| expo-sqlite | 58.0.18 | Expo SDK-compatible install |
+| expo-notifications | 58.1.11 | Expo SDK-compatible install |
+| expo-haptics | 58.0.8 | Expo SDK-compatible install |
+| react-native-reanimated | 4.7.1 | official Expo SDK compatibility |
+| react-native-gesture-handler | 3.3.0 | official Expo SDK compatibility |
+| @shopify/flash-list | 2.3.3 | verified installed package |
+| @gorhom/bottom-sheet | 5.2.14 | installed for native sheets |
+| phosphor-react-native | 3.0.6 | verified React Native package name |
+
+Application ID: `com.actionstracker.app` is preserved from the old Android app. This should remain final unless explicitly changed before a Play upload.
+
+OLD_REPO: `C:\Users\chava\Desktop\Actions-Tracker-main`
+
+## P0.2 - Development build
+
+The development build is required for native modules. EAS cloud builds are the preferred Windows workflow.
+
+## P0.5 - Repository boundary
+
+- `src/core` and `src/data` are framework-free.
+- Screens may call hooks and repositories only.
+- `src/native` is the only place that imports Expo native modules.
+- SQLite access is restricted to `src/db`.
+
+## P1.1/P2.1 - Store scope
+
+Launch stores:
+`settings`, `appMeta`, `axis_config`, `habits`, `habitOccurrences`, `logs`, `goals`, `milestones`, `learnings`, `evidence`, `facts`, `statSnapshots`, `lifeObjects`, `relations`, `books`, `gymSessions`.
+
+Deferred:
+`jarvisConversations`, `proposalExecutions`, `memories`, `audits`, `insights`, `syncState`, `nutriLiftProjections`, `decisions`, `experiments`, `creativeWorks`, `observations`, `selfModel`, `telemetry`.

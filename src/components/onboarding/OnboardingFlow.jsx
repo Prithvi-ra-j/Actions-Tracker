@@ -5,45 +5,65 @@ import { createHabitRecord } from '../../database/habitRepository.js';
 import { commitOnboardingPlan } from '../../database/commit.js';
 import { getSelfModel } from '../../database/selfModelRepository.js';
 import { Button } from '../ui/Buttons.jsx';
-
-const cardStyle = {
-  display: 'flex',
-  alignItems: 'flex-start',
-  gap: '10px',
-  padding: '12px',
-  border: '1px solid var(--hairline)',
-  borderRadius: 'var(--r-control)',
-  background: 'var(--s1)',
-};
+import './OnboardingFlow.css';
 
 export default function OnboardingFlow({ onComplete }) {
   const [step, setStep] = useState(0);
   const [attributes, setAttributes] = useState(['body']);
+  const [areaIndex, setAreaIndex] = useState(0);
   const [selected, setSelected] = useState([]);
+  const [customHabits, setCustomHabits] = useState([]);
   const [custom, setCustom] = useState('');
-  const [customDomain, setCustomDomain] = useState('body');
   const [timeSlot, setTimeSlot] = useState('morning');
   const [reminderTime, setReminderTime] = useState('08:00');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const committed = useRef(false);
 
-  const templates = HABIT_TEMPLATES.filter(template => attributes.includes(template.domain));
+  const area = attributes[areaIndex];
+  const choices = [
+    ...HABIT_TEMPLATES.filter(template => attributes.includes(template.domain) && selected.includes(template.id)),
+    ...customHabits.filter(habit => attributes.includes(habit.domain)),
+  ];
+  const areaChoices = choices.filter(choice => choice.domain === area);
+  const areaTemplates = HABIT_TEMPLATES.filter(template => template.domain === area && !selected.includes(template.id));
+
   const toggleAttribute = key => setAttributes(current =>
     current.includes(key) ? current.filter(item => item !== key) : [...current, key]
   );
-  const toggleTemplate = id => setSelected(current =>
-    current.includes(id) ? current.filter(item => item !== id) : [...current, id]
-  );
+
+  function addCustom() {
+    const name = custom.trim();
+    if (!name) return false;
+    setCustomHabits(current => [...current, { name, domain: area, tiny: '' }]);
+    setCustom('');
+    return true;
+  }
+
+  function nextArea() {
+    const hasPendingCustom = addCustom();
+    if (areaIndex < attributes.length - 1) {
+      setError('');
+      setAreaIndex(areaIndex + 1);
+    } else if (choices.length || hasPendingCustom) {
+      setError('');
+      setStep(3);
+    } else {
+      setError('Add at least one habit to get started. You can skip the other areas.');
+    }
+  }
+
+  function previousArea() {
+    addCustom();
+    setError('');
+    if (areaIndex > 0) setAreaIndex(areaIndex - 1);
+    else setStep(1);
+  }
 
   async function finish() {
     setSaving(true);
     setError('');
     try {
-      const choices = templates.filter(template => selected.includes(template.id));
-      if (custom.trim()) {
-        choices.push({ name: custom.trim(), domain: attributes.includes(customDomain) ? customDomain : attributes[0], tiny: '' });
-      }
       if (!choices.length) {
         setError('Choose or add at least one habit.');
         setSaving(false);
@@ -77,77 +97,84 @@ export default function OnboardingFlow({ onComplete }) {
   }
 
   return (
-    <main aria-label="First-run onboarding" style={{
-      width: '100%', minHeight: '100dvh', overflowY: 'auto', background: 'var(--bg)', color: 'var(--tx)',
-    }}>
-      <div style={{ maxWidth: '600px', margin: '0 auto', padding: 'calc(20px + env(safe-area-inset-top, 0px)) 18px 32px' }}>
+    <main aria-label="First-run onboarding" className="onboarding">
+      <div className="onboarding-content">
         {step === 0 && (
-          <>
+          <div className="onboarding-intro">
+            <p className="onboarding-eyebrow">A little progress, every day</p>
             <h1>Become who you want to be.</h1>
             <p>Turn intentions into visible evidence of growth.</p>
             <p>Your first week is about learning your normal. Start small, at your own pace.</p>
             <Button variant="primary" onClick={() => setStep(1)}>Get started</Button>
-          </>
+          </div>
         )}
         {step === 1 && (
           <>
+            <p className="onboarding-eyebrow">Your starting point</p>
             <h1>What do you want to grow?</h1>
-            <p>Choose any. Discipline is what helps you keep going, including when you rest.</p>
-            <div style={{ display: 'grid', gap: '8px' }}>
+            <p>Choose the areas that matter to you. You can change your plan later.</p>
+            <div className="onboarding-areas">
               {GROWTH_ATTRIBUTES.map(attribute => (
-                <label key={attribute.key} style={cardStyle}>
+                <label key={attribute.key} className="onboarding-area">
                   <input type="checkbox" checked={attributes.includes(attribute.key)} onChange={() => toggleAttribute(attribute.key)} />
-                  <span><strong>{attributeLabel(attribute.key)}</strong><br />{attribute.description}</span>
+                  <span><strong>{attributeLabel(attribute.key)}</strong><small>{attribute.description}</small></span>
                 </label>
               ))}
             </div>
-            <div style={{ display: 'flex', gap: '8px', marginTop: '16px', flexWrap: 'wrap' }}>
+            <div className="onboarding-actions">
               <Button variant="secondary" onClick={() => setAttributes(GROWTH_ATTRIBUTES.map(attribute => attribute.key))}>I want all five</Button>
-              <Button variant="primary" disabled={!attributes.length} onClick={() => {
-                const firstForEach = attributes.map(key => HABIT_TEMPLATES.find(template => template.domain === key));
-                const defaults = firstForEach.length > 1
-                  ? firstForEach.slice(0, 3)
-                  : HABIT_TEMPLATES.filter(template => template.domain === attributes[0]).slice(0, 2);
-                setSelected(defaults.map(template => template.id));
-                setStep(2);
-              }}>Continue</Button>
+              <Button variant="primary" disabled={!attributes.length} onClick={() => { setAreaIndex(0); setError(''); setStep(2); }}>Continue</Button>
             </div>
           </>
         )}
         {step === 2 && (
           <>
-            <h1>Choose a few small habits</h1>
-            <p>Start with what feels manageable. You can add your own, too.</p>
-            <div style={{ display: 'grid', gap: '8px' }}>
-              {templates.map(template => (
-                <label key={template.id} style={cardStyle}>
-                  <input type="checkbox" checked={selected.includes(template.id)} onChange={() => toggleTemplate(template.id)} />
-                  <span><strong>{template.name}</strong><br /><small>{attributeLabel(template.domain)} · Tiny version: {template.tiny}</small></span>
-                </label>
-              ))}
-            </div>
-            <label style={{ display: 'grid', gap: '6px', margin: '16px 0' }}>
-              Add your own habit (optional)
-              <input value={custom} onChange={event => setCustom(event.target.value)} maxLength={120} />
+            <p className="onboarding-eyebrow">Area {areaIndex + 1} of {attributes.length}</p>
+            <h1>What would you like to do for {attributeLabel(area)}?</h1>
+            <p>Pick a few small habits, write your own, or skip this area for now.</p>
+            <label className="onboarding-field">
+              Ideas to get started
+              <select value="" onChange={event => {
+                if (event.target.value) {
+                  setSelected(current => [...current, event.target.value]);
+                  setError('');
+                }
+              }}>
+                <option value="">Choose an idea</option>
+                {areaTemplates.map(template => <option key={template.id} value={template.id}>{template.name}</option>)}
+              </select>
             </label>
-            {custom.trim() && attributes.length > 1 && (
-              <label style={{ display: 'grid', gap: '6px', marginBottom: '16px' }}>
-                Your habit's area
-                <select value={attributes.includes(customDomain) ? customDomain : attributes[0]} onChange={event => setCustomDomain(event.target.value)}>
-                  {attributes.map(key => <option key={key} value={key}>{attributeLabel(key)}</option>)}
-                </select>
-              </label>
+            <label className="onboarding-field">
+              Add your own habit (optional)
+              <input value={custom} onChange={event => setCustom(event.target.value)} maxLength={120} placeholder="What feels right for you?" />
+            </label>
+            {custom.trim() && <Button variant="secondary" onClick={() => { addCustom(); setError(''); }}>Add habit</Button>}
+            {areaChoices.length > 0 && (
+              <div className="onboarding-choices" aria-label={`${attributeLabel(area)} habits`}>
+                {areaChoices.map(choice => (
+                  <div className="onboarding-choice" key={choice.id || `${choice.domain}-${customHabits.indexOf(choice)}`}>
+                    <span><strong>{choice.name}</strong>{choice.tiny && <small>On a busy day: {choice.tiny}</small>}</span>
+                    <button type="button" aria-label={`Remove ${choice.name}`} onClick={() => {
+                      if (choice.id) setSelected(current => current.filter(id => id !== choice.id));
+                      else setCustomHabits(current => current.filter(habit => habit !== choice));
+                    }}>Remove</button>
+                  </div>
+                ))}
+              </div>
             )}
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <Button variant="secondary" onClick={() => setStep(1)}>Back</Button>
-              <Button variant="primary" disabled={!selected.length && !custom.trim()} onClick={() => setStep(3)}>Continue</Button>
+            {error && <p role="alert">{error}</p>}
+            <div className="onboarding-actions">
+              <Button variant="secondary" onClick={previousArea}>Back</Button>
+              <Button variant="primary" onClick={nextArea}>{areaChoices.length || custom.trim() ? 'Continue' : 'Skip area'}</Button>
             </div>
           </>
         )}
         {step === 3 && (
           <>
+            <p className="onboarding-eyebrow">Make it yours</p>
             <h1>When works for you?</h1>
-            <label style={{ display: 'grid', gap: '6px', marginBottom: '16px' }}>
+            <p>Pick a time that fits your day. You can always adjust it later.</p>
+            <label className="onboarding-field">
               Time of day
               <select value={timeSlot} onChange={event => setTimeSlot(event.target.value)}>
                 <option value="morning">Morning</option>
@@ -155,13 +182,13 @@ export default function OnboardingFlow({ onComplete }) {
                 <option value="evening">Evening</option>
               </select>
             </label>
-            <label style={{ display: 'grid', gap: '6px', marginBottom: '16px' }}>
+            <label className="onboarding-field">
               Reminder time
               <input type="time" required value={reminderTime} onChange={event => setReminderTime(event.target.value)} />
             </label>
             <p>We'll ask before enabling reminders after your first check-off.</p>
             {error && <p role="alert">{error}</p>}
-            <div style={{ display: 'flex', gap: '8px' }}>
+            <div className="onboarding-actions">
               <Button variant="secondary" disabled={saving || committed.current} onClick={() => setStep(2)}>Back</Button>
               <Button variant="primary" disabled={saving || !reminderTime} onClick={finish}>{saving ? 'Saving...' : 'Go to Today'}</Button>
             </div>

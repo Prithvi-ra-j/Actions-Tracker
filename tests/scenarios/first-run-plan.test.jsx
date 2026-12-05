@@ -37,28 +37,51 @@ describe('first-run starter plan', () => {
     expect(await getSetting('firstHabitReminderPrompt')).toBeNull();
   });
 
-  it('saves chosen templates and a custom habit with their area and time without requesting permission', async () => {
+  it('saves multiple chosen habits and a custom habit while allowing areas to be skipped', async () => {
     const onComplete = vi.fn().mockResolvedValue(undefined);
     render(<OnboardingFlow onComplete={onComplete} />);
     fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
     fireEvent.click(screen.getByRole('button', { name: 'I want all five' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
-    fireEvent.change(screen.getByLabelText('Add your own habit (optional)'), { target: { value: 'Plan a walk' } });
-    fireEvent.change(screen.getByLabelText("Your habit's area"), { target: { value: 'strategy' } });
+    expect(screen.getByText('Area 1 of 5')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Ideas to get started'), { target: { value: 'walk' } });
+    fireEvent.change(screen.getByLabelText('Ideas to get started'), { target: { value: 'stretch' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip area' }));
+    fireEvent.change(screen.getByLabelText('Add your own habit (optional)'), { target: { value: 'Plan a walk' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip area' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip area' }));
     fireEvent.change(screen.getByLabelText('Time of day'), { target: { value: 'evening' } });
     fireEvent.change(screen.getByLabelText('Reminder time'), { target: { value: '19:30' } });
     fireEvent.click(screen.getByRole('button', { name: 'Go to Today' }));
 
     await waitFor(() => expect(onComplete).toHaveBeenCalledWith({ startInToday: true }));
     const habits = await getAllHabits();
-    expect(habits).toHaveLength(4);
+    expect(habits).toHaveLength(3);
     expect(habits).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: 'Take a 10-minute walk', domain: 'body', tinyVersion: 'Step outside for two minutes' }),
+      expect.objectContaining({ name: 'Stretch for five minutes', domain: 'body' }),
       expect.objectContaining({ name: 'Plan a walk', domain: 'strategy', implementationIntention: expect.objectContaining({ timeSlot: 'evening' }) }),
     ]));
     expect((await getSelfModel()).onboardingCompletedAt).toBeTruthy();
     expect(await getReminders()).toEqual([{ id: 4, label: 'DAILY REMINDER', time: '19:30', enabled: false }]);
     expect(await getSetting('firstHabitReminderPrompt')).toBe('pending');
+  });
+
+  it('keeps choices when navigating back and requires at least one habit', () => {
+    render(<OnboardingFlow onComplete={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
+    fireEvent.click(screen.getByLabelText(/Intellect/));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip area' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip area' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/at least one habit/);
+    fireEvent.change(screen.getByLabelText('Ideas to get started'), { target: { value: 'read' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Skip area' }));
+    expect(screen.getByText('Read for ten minutes')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Read for ten minutes' }));
+    expect(screen.queryByRole('button', { name: 'Remove Read for ten minutes' })).toBeNull();
   });
 });
