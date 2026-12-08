@@ -2,10 +2,11 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Text, TextInput, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { Plus } from 'phosphor-react-native';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
 import { learningsRepository, LearningRecord } from '../../src/db/launchRepositories';
+import { recordLearningPractice } from '../../src/db/learningPractice';
 import { Screen } from '../../src/ui/Screen';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
@@ -49,11 +50,7 @@ export default function LearnScreen() {
   }
 
   async function logPractice(topic: LearningRecord) {
-    await learningsRepository.update({
-      ...topic,
-      practiceCount: (topic.practiceCount ?? 0) + 1,
-      lastPracticedAt: new Date().toISOString(),
-    });
+    await recordLearningPractice(topic.id);
     await load();
   }
 
@@ -64,7 +61,8 @@ export default function LearnScreen() {
 
   return (
     <Screen scroll={false}>
-      <Text style={{ color: COLORS.text, fontSize: 28, fontWeight: '800', marginBottom: 18 }}>Learn</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Learning</Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 18 }}>Keep <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>learning.</Text></Text>
       {creating ? (
         <View style={{ marginBottom: 16 }}>
           <TextInput
@@ -101,9 +99,10 @@ export default function LearnScreen() {
           data={topics}
           keyExtractor={item => item.id}
           renderItem={({ item }) => (
-            <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, padding: 16, marginBottom: 10 }}>
-              <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '700' }}>{item.title}</Text>
-              <Text style={{ color: COLORS.muted, marginTop: 4 }}>{item.practiceCount ?? 0} practices</Text>
+            <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
+              <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Learning · {item.status}</Text>
+              <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, marginTop: 8 }}>{item.practiceCount ?? 0} practices</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                 <View style={{ flex: 1 }}><Button label="Log practice" onPress={() => void logPractice(item)} /></View>
                 <View style={{ flex: 1 }}><Button label="Edit" onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>
@@ -119,9 +118,9 @@ export default function LearnScreen() {
         <Pressable
           accessibilityLabel="New learning topic"
           onPress={() => setCreating(true)}
-          style={{ position: 'absolute', right: 16, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center' }}
+          style={{ position: 'absolute', right: 16, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Plus size={26} color={COLORS.onAccent} weight="bold" />
+          <PrototypeIcon name="add" size={26} color={COLORS.ink} />
         </Pressable>
       ) : null}
     </Screen>

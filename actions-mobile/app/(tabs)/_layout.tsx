@@ -1,42 +1,86 @@
-import { Tabs } from 'expo-router';
-import { CheckCircle, ChartLine, Books, Target } from 'phosphor-react-native';
+import { ComponentProps, useState } from 'react';
+import { Modal, Text, View } from 'react-native';
+import { Tabs, router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../src/theme/colors';
+import { Pressable } from '../../src/ui/Pressable';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 
 const tabConfig = [
-  { name: 'today', title: 'Today', Icon: CheckCircle },
-  { name: 'stats', title: 'Stats', Icon: ChartLine },
-  { name: 'learn', title: 'Learn', Icon: Books },
-  { name: 'goals', title: 'Goals', Icon: Target },
+  { name: 'stats', title: 'Progress', icon: 'progress' },
+  { name: 'goals', title: 'Goals', icon: 'chapters' },
+  { name: 'body', title: 'Body', icon: 'body' },
 ] as const;
 
+type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+
+function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
+  const insets = useSafeAreaInsets();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const active = state.routes[state.index]?.name;
+
+  function navigate(name: string) {
+    const route = state.routes.find(item => item.name === name);
+    if (!route) return;
+    const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (active !== name && !event.defaultPrevented) navigateToTab(route.key);
+  }
+
+  return (
+    <>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 6, backgroundColor: COLORS.bg }}>
+        <Pressable accessibilityLabel="Dashboard" accessibilityRole="tab" accessibilityState={{ selected: active === 'today' }} onPress={() => navigate('today')} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active === 'today' ? '#33332f' : COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
+          <PrototypeIcon name="dashboard" size={22} color={active === 'today' ? COLORS.text : COLORS.muted} />
+        </Pressable>
+        <View style={{ flex: 1, height: 64, borderRadius: 32, flexDirection: 'row', padding: 6, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
+          {tabConfig.map(({ name, title, icon }) => {
+            const selected = active === name;
+            return (
+              <Pressable key={name} accessibilityLabel={title} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => navigate(name)} style={{ flex: 1, minWidth: 0, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: selected ? '#33332f' : 'transparent' }}>
+                <PrototypeIcon name={icon} size={20} color={selected ? COLORS.text : COLORS.muted} />
+                <Text numberOfLines={1} style={{ color: selected ? COLORS.text : COLORS.muted, fontFamily: 'Geist_700Bold', fontSize: 10 }}>{title}</Text>
+              </Pressable>
+            );
+          })}
+          <Pressable accessibilityLabel="More" accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={{ flex: 1, minWidth: 0, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+            <PrototypeIcon name="more" size={20} color={COLORS.muted} />
+            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_700Bold', fontSize: 10 }}>More</Text>
+          </Pressable>
+        </View>
+        <Pressable accessibilityLabel="Add habit" onPress={() => router.push('/habit-create')} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.cream }}>
+          <PrototypeIcon name="add" size={24} color={COLORS.ink} />
+        </Pressable>
+      </View>
+      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
+        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 22, backgroundColor: 'rgba(14,14,13,0.64)' }}>
+          <Pressable accessibilityLabel="Close menu" onPress={() => setMenuOpen(false)} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}><View /></Pressable>
+          <View accessibilityViewIsModal style={{ backgroundColor: COLORS.cream, borderRadius: 30, padding: 10, marginBottom: 60 }}>
+            <Pressable accessibilityLabel="Learning" onPress={() => { setMenuOpen(false); navigate('learn'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <PrototypeIcon name="learning" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Learning</Text>
+            </Pressable>
+            <Pressable accessibilityLabel="Recaps" onPress={() => { setMenuOpen(false); router.push('/recaps'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <PrototypeIcon name="recaps" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Recaps</Text>
+            </Pressable>
+            <Pressable accessibilityLabel="Ved" onPress={() => { setMenuOpen(false); router.push('/ved'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <PrototypeIcon name="ved" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Ved</Text>
+            </Pressable>
+            <Pressable accessibilityLabel="Settings" onPress={() => { setMenuOpen(false); router.push('/settings'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <PrototypeIcon name="settings" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Settings</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+}
 export default function TabLayout() {
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarStyle: {
-          height: 72,
-          paddingTop: 8,
-          backgroundColor: COLORS.surface,
-          borderTopColor: COLORS.surface2,
-        },
-        tabBarActiveTintColor: COLORS.accent,
-        tabBarInactiveTintColor: COLORS.muted,
-      }}
-    >
-      {tabConfig.map(({ name, title, Icon }) => (
-        <Tabs.Screen
-          key={name}
-          name={name}
-          options={{
-            title,
-            tabBarAccessibilityLabel: title,
-            tabBarIcon: ({ color, size }) => (
-              <Icon size={size} color={String(color ?? COLORS.muted)} weight="regular" />
-            ),
-          }}
-        />
-      ))}
+    <Tabs tabBar={props => <FloatingTabBar {...props} />} screenOptions={{ headerShown: false }}>
+      <Tabs.Screen name="today" />
+      <Tabs.Screen name="stats" />
+      <Tabs.Screen name="goals" />
+      <Tabs.Screen name="body" />
+      <Tabs.Screen name="learn" />
     </Tabs>
   );
 }

@@ -1,0 +1,25 @@
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+
+export type PrototypeIconName = 'dashboard' | 'progress' | 'chapters' | 'body' | 'more' | 'add' | 'learning' | 'recaps' | 'ved' | 'settings' | 'back' | 'forward' | 'down' | 'up' | 'check';
+
+export function PrototypeIcon({ name, size = 22, color }: { name: PrototypeIconName; size?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
+      {name === 'dashboard' ? <><Rect x={4} y={4} width={7} height={7} rx={2} /><Rect x={13} y={4} width={7} height={7} rx={2} /><Rect x={4} y={13} width={7} height={7} rx={2} /><Rect x={13} y={13} width={7} height={7} rx={2} /></> : null}
+      {name === 'progress' ? <><Path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" /><Path d="M12 8l3.9 2.2v4.6L12 17l-3.9-2.2v-4.6z" /></> : null}
+      {name === 'chapters' ? <><Circle cx={6} cy={18} r={2} /><Circle cx={18} cy={6} r={2} /><Path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" /></> : null}
+      {name === 'body' ? <Path d="M3 12h2m14 0h2M6 8v8m12-8v8M9 6v12m6-12v12M9 12h6" /> : null}
+      {name === 'more' ? <><Circle cx={6} cy={12} r={1.3} /><Circle cx={12} cy={12} r={1.3} /><Circle cx={18} cy={12} r={1.3} /></> : null}
+      {name === 'add' ? <Path d="M12 5v14M5 12h14" /> : null}
+      {name === 'learning' ? <Path d="M7 4h10v17l-5-4-5 4z" /> : null}
+      {name === 'recaps' ? <><Rect x={5} y={4} width={14} height={16} rx={3} /><Path d="M9 9h6M9 13h3" /></> : null}
+      {name === 'ved' ? <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /> : null}
+      {name === 'settings' ? <><Path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><Circle cx={15} cy={7} r={2} /><Circle cx={9} cy={17} r={2} /></> : null}
+      {name === 'back' ? <Path d="m15 6-6 6 6 6" /> : null}
+      {name === 'forward' ? <Path d="m9 6 6 6-6 6" /> : null}
+      {name === 'down' ? <Path d="m6 9 6 6 6-6" /> : null}
+      {name === 'up' ? <Path d="M12 19V5M6 11l6-6 6 6" /> : null}
+      {name === 'check' ? <Path d="m5 12.5 4.5 4.5L19 7.5" /> : null}
+    </Svg>
+  );
+}

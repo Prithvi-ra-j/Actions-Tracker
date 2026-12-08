@@ -4,21 +4,37 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Geist_400Regular, Geist_700Bold } from '@expo-google-fonts/geist';
+import { GeistMono_400Regular, GeistMono_500Medium } from '@expo-google-fonts/geist-mono';
+import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
 import { View } from 'react-native';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
+import { COLORS } from '../src/theme/colors';
+import { MotionPreferenceProvider } from '../src/theme/MotionPreference';
+import { completeReminderHabit } from '../src/native/notifications';
+import { localDateStr } from '../src/core/dateHelpers';
 
 export default function RootLayout() {
-  const [fontsLoaded] = useFonts({ Geist_400Regular, Geist_700Bold });
+  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_700Bold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener(response => {
+    if (!fontsLoaded && !fontError) return;
+    let active = true;
+    let lastHandled = '';
+    const handleResponse = async (response: Notifications.NotificationResponse) => {
+      const key = `${response.notification.request.identifier}:${response.notification.date}:${response.actionIdentifier}`;
+      if (key === lastHandled) return;
+      lastHandled = key;
       const action = response.actionIdentifier;
+      const habitId = response.notification.request.content.data?.habitId;
+      if (action === 'DONE' && typeof habitId === 'string') {
+        await completeReminderHabit(habitId, localDateStr(new Date(response.notification.date))).catch(() => undefined);
+      }
       if (action === 'SNOOZE') {
         void Notifications.scheduleNotificationAsync({
           content: {
             title: response.notification.request.content.title ?? 'Actions Tracker',
             body: response.notification.request.content.body ?? 'Take one step.',
-            categoryIdentifier: 'habit-reminder',
+            categoryIdentifier: 'habit_reminder',
             data: response.notification.request.content.data,
           },
           trigger: {
@@ -27,24 +43,31 @@ export default function RootLayout() {
           },
         });
       }
-      router.push('/(tabs)/today');
-    });
-    return () => subscription.remove();
-  }, []);
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: '#0c0d0f' }} />;
+      if (active) router.push('/(tabs)/today');
+      await Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+    };
+    const subscription = Notifications.addNotificationResponseReceivedListener(response => { void handleResponse(response); });
+    void Notifications.getLastNotificationResponseAsync().then(response => {
+      if (active && response) void handleResponse(response);
+    }).catch(() => undefined);
+    return () => { active = false; subscription.remove(); };
+  }, [fontsLoaded, fontError]);
+  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <BottomSheetModalProvider>
+        <MotionPreferenceProvider><BottomSheetModalProvider>
           <StatusBar style="light" />
           <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="settings" />
+            <Stack.Screen name="recaps" />
+            <Stack.Screen name="ved" />
             <Stack.Screen name="debug" />
             <Stack.Screen name="habit-create" options={{ presentation: 'modal' }} />
           </Stack>
-        </BottomSheetModalProvider>
+        </BottomSheetModalProvider></MotionPreferenceProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

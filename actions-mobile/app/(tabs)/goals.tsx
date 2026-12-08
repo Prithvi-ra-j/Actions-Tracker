@@ -2,10 +2,11 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { Text, TextInput, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
-import { Plus } from 'phosphor-react-native';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
-import { goalsRepository, GoalRecord } from '../../src/db/launchRepositories';
+import { goalsRepository, GoalRecord, GoalTarget } from '../../src/db/launchRepositories';
+import { localDateStr } from '../../src/core/dateHelpers';
 import { Screen } from '../../src/ui/Screen';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
@@ -13,6 +14,10 @@ import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { Toast } from '../../src/ui/Toast';
 import { successHaptic } from '../../src/native/haptics';
+
+function completeMilestone(goal: GoalRecord, target: GoalTarget): GoalTarget {
+  return { ...target, completed: true, completionId: `milestone_${goal.id}_${target.id}_${Date.now()}_${Math.random().toString(36).slice(2)}`, completedOn: localDateStr(), completedAxis: goal.domain };
+}
 
 export default function GoalsScreen() {
   const [goals, setGoals] = useState<GoalRecord[]>([]);
@@ -22,7 +27,7 @@ export default function GoalsScreen() {
   const [editing, setEditing] = useState<GoalRecord | null>(null);
   const [undo, setUndo] = useState<GoalRecord | null>(null);
   const [milestoneTitle, setMilestoneTitle] = useState('');
-  const [milestoneUndo, setMilestoneUndo] = useState<{ goal: GoalRecord; targetId: string; previousCompleted: boolean } | null>(null);
+  const [milestoneUndo, setMilestoneUndo] = useState<{ goalId: string; previous: GoalTarget } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -84,23 +89,29 @@ export default function GoalsScreen() {
 
   async function toggleMilestone(goal: GoalRecord, targetId: string) {
     const previous = goal.targets?.find(target => target.id === targetId);
+    if (!previous) return;
+    const updated = previous.completed
+      ? { ...previous, completed: false, completionId: null, completedOn: null, completedAxis: null }
+      : completeMilestone(goal, previous);
     await goalsRepository.update({
       ...goal,
       targets: (goal.targets ?? []).map(target =>
-        target.id === targetId ? { ...target, completed: !target.completed } : target,
+        target.id === targetId ? updated : target,
       ),
     });
-    if (previous && !previous.completed) await successHaptic();
-    if (previous) setMilestoneUndo({ goal, targetId, previousCompleted: previous.completed });
+    if (!previous.completed) await successHaptic();
+    setMilestoneUndo({ goalId: goal.id, previous });
     await load();
   }
 
   async function undoMilestone() {
     if (!milestoneUndo) return;
+    const goal = await goalsRepository.getById(milestoneUndo.goalId);
+    if (!goal) return;
     await goalsRepository.update({
-      ...milestoneUndo.goal,
-      targets: (milestoneUndo.goal.targets ?? []).map(item =>
-        item.id === milestoneUndo.targetId ? { ...item, completed: milestoneUndo.previousCompleted } : item,
+      ...goal,
+      targets: (goal.targets ?? []).map(item =>
+        item.id === milestoneUndo.previous.id ? milestoneUndo.previous : item,
       ),
     });
     setMilestoneUndo(null);
@@ -109,7 +120,8 @@ export default function GoalsScreen() {
 
   return (
     <Screen scroll={false}>
-      <Text style={{ color: COLORS.text, fontSize: 28, fontWeight: '800', marginBottom: 18 }}>Goals</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Goals</Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 18 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
       {creating ? (
         <View style={{ marginBottom: 16 }}>
           <TextInput
@@ -153,9 +165,13 @@ export default function GoalsScreen() {
           data={goals}
           keyExtractor={item => item.id}
           renderItem={({ item }) => (
-            <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, padding: 16, marginBottom: 10 }}>
-              <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '700' }}>{item.title}</Text>
-              <Text style={{ color: COLORS.muted, marginTop: 4 }}>{item.status}</Text>
+            <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}><Text style={{ color: COLORS.accent }}>Goal</Text> · {item.status}</Text>
+              <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
+              <View style={{ height: 4, backgroundColor: COLORS.surface2, borderRadius: 2, overflow: 'hidden', marginTop: 14, marginBottom: 8 }}>
+                <View style={{ height: 4, backgroundColor: COLORS.text, width: `${(item.targets?.length ? item.targets.filter(target => target.completed).length / item.targets.length : 0) * 100}%` }} />
+              </View>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, textTransform: 'uppercase' }}>{(item.targets ?? []).filter(target => target.completed).length} of {(item.targets ?? []).length} steps</Text>
               {(item.targets ?? []).map(target => (
                 <Pressable
                   key={target.id}
@@ -198,9 +214,9 @@ export default function GoalsScreen() {
         <Pressable
           accessibilityLabel="New goal"
           onPress={() => setCreating(true)}
-          style={{ position: 'absolute', right: 16, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center' }}
+          style={{ position: 'absolute', right: 16, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}
         >
-          <Plus size={26} color={COLORS.onAccent} weight="bold" />
+          <PrototypeIcon name="add" size={26} color={COLORS.ink} />
         </Pressable>
       ) : null}
       {undo ? <Toast message="Goal deleted." action="Undo" onAction={() => void undoDelete()} /> : null}

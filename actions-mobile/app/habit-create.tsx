@@ -10,6 +10,8 @@ import { COLORS } from '../src/theme/colors';
 
 export default function HabitCreateScreen() {
   const [name, setName] = useState('');
+  const [cue, setCue] = useState('');
+  const [tinyVersion, setTinyVersion] = useState('');
   const [domain, setDomain] = useState('body');
 
   async function save() {
@@ -18,6 +20,9 @@ export default function HabitCreateScreen() {
     await habitsRepository.create({
       id: `habit_${Date.now()}`,
       name: clean,
+      createdAt: new Date().toISOString(),
+      cue: cue.trim(),
+      tinyVersion: tinyVersion.trim(),
       domain: domain as never,
       status: 'active',
       frequency: { type: 'daily' },
@@ -27,7 +32,8 @@ export default function HabitCreateScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.text, fontSize: 28, fontWeight: '800', marginBottom: 20 }}>Add a habit</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>New habit</Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 20 }}>Start small.</Text>
       <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Habit name</Text>
       <TextInput
         value={name}
@@ -45,6 +51,24 @@ export default function HabitCreateScreen() {
           paddingHorizontal: 14,
           marginBottom: 20,
         }}
+      />
+      <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Cue</Text>
+      <TextInput
+        value={cue}
+        onChangeText={setCue}
+        placeholder="After I..."
+        placeholderTextColor={COLORS.muted}
+        accessibilityLabel="Habit cue"
+        style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
+      />
+      <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Tiny version</Text>
+      <TextInput
+        value={tinyVersion}
+        onChangeText={setTinyVersion}
+        placeholder="Something that takes two minutes"
+        placeholderTextColor={COLORS.muted}
+        accessibilityLabel="Tiny version"
+        style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
       <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Primary area</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

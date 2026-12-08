@@ -1,6 +1,9 @@
-import { ReactNode, useState } from 'react';
+import { ReactNode } from 'react';
 import { Pressable as RNPressable, StyleProp, ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { lightHaptic } from '../native/haptics';
+
+const AnimatedPressable = Animated.createAnimatedComponent(RNPressable);
 
 export function Pressable({
   children,
@@ -21,27 +24,28 @@ export function Pressable({
   haptic?: boolean;
   accessibilityState?: { disabled?: boolean; selected?: boolean; checked?: boolean; expanded?: boolean };
 }) {
-  const [pressed, setPressed] = useState(false);
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
-    <RNPressable
+    <AnimatedPressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, disabled }}
       disabled={disabled}
       onPressIn={() => {
-        setPressed(true);
+        scale.set(withTiming(0.95, { duration: 100 }));
       }}
       onPressOut={() => {
-        setPressed(false);
+        scale.set(withTiming(1, { duration: 200 }));
       }}
-      onPress={async () => {
-        if (haptic) await lightHaptic();
+      onPress={() => {
+        if (haptic) void lightHaptic();
         onPress?.();
       }}
-      style={[style, pressed ? { opacity: 0.82 } : null]}
+      style={[style, animatedStyle]}
     >
       {children}
-    </RNPressable>
+    </AnimatedPressable>
   );
 }

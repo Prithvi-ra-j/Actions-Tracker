@@ -1,6 +1,5 @@
 import { Text, View } from 'react-native';
 import { COLORS } from '../theme/colors';
-import { RADII } from '../theme/radii';
 import { Pressable } from './Pressable';
 
 export function Chip({
@@ -17,21 +16,22 @@ export function Chip({
   return (
     <Pressable
       accessibilityLabel={label}
+      accessibilityState={{ selected }}
       onPress={onPress}
       style={{
         minHeight: 48,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        borderRadius: RADII.chip,
+        borderRadius: 18,
         borderWidth: 1,
-        borderColor: selected ? COLORS.accent : COLORS.surface2,
-        backgroundColor: selected ? COLORS.surface2 : COLORS.surface,
+        borderColor: selected ? COLORS.cream : COLORS.border,
+        backgroundColor: selected ? COLORS.cream : 'transparent',
         paddingHorizontal: 14,
       }}
     >
       {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
-      <Text style={{ color: COLORS.text, fontWeight: selected ? '700' : '500' }}>{label}</Text>
+      <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: 'Geist_400Regular' }}>{label}</Text>
     </Pressable>
   );
 }

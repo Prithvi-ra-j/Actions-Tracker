@@ -1,6 +1,12 @@
 export type HabitFrequency = { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
 export type OccurrenceStatus = 'expected' | 'completed' | 'excused' | 'unknown';
 
+export function summarizeToday(statuses: (OccurrenceStatus | null)[]) {
+  const scheduled = statuses.filter(status => status !== null && status !== 'excused');
+  const completed = scheduled.filter(status => status === 'completed').length;
+  return { completed, scheduled: scheduled.length, allDone: completed > 0 && completed === scheduled.length };
+}
+
 export function isHabitDue(frequency: HabitFrequency | undefined, dayOfWeek: number): boolean {
   const rule = frequency || { type: 'daily' };
   if ((rule.type === 'weekly' || rule.type === 'custom') && 'days' in rule) {

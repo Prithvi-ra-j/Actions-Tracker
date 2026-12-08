@@ -26,12 +26,12 @@ export function Button({
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: RADII.control,
-        backgroundColor: secondary ? COLORS.surface2 : COLORS.accent,
+        backgroundColor: secondary ? COLORS.surface2 : COLORS.cream,
         paddingHorizontal: 20,
         opacity: disabled ? 0.45 : 1,
       }, style]}
     >
-      <Text style={{ color: secondary ? COLORS.text : COLORS.onAccent, fontWeight: '700' }}>{label}</Text>
+      <Text style={{ color: secondary ? COLORS.text : COLORS.ink, fontFamily: 'Geist_700Bold' }}>{label}</Text>
     </Pressable>
   );
 }

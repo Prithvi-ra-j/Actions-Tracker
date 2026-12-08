@@ -14,11 +14,13 @@ export type OccurrenceRecord = DocumentRecord & {
   status: 'expected' | 'completed' | 'excused' | 'unknown';
 };
 
+export type GoalTarget = { id: string; text: string; completed: boolean; completionId?: string | null; completedOn?: string | null; completedAxis?: string | null };
+
 export type GoalRecord = DocumentRecord & {
   title: string;
   domain: string;
   status: 'active' | 'paused' | 'completed';
-  targets?: { id: string; text: string; completed: boolean }[];
+  targets?: GoalTarget[];
 };
 
 export type LearningRecord = DocumentRecord & {

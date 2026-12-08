@@ -16,7 +16,7 @@ export function Toast({ message, action, onAction }: { message: string; action?:
         bottom: 88,
         minHeight: 64,
         borderRadius: RADII.control,
-        backgroundColor: COLORS.surface2,
+        backgroundColor: COLORS.text,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -25,7 +25,7 @@ export function Toast({ message, action, onAction }: { message: string; action?:
         borderColor: COLORS.surface,
       }}
     >
-      <Text style={{ color: COLORS.text, flex: 1 }}>{message}</Text>
+      <Text style={{ color: COLORS.ink, fontFamily: 'Geist_700Bold', flex: 1 }}>{message}</Text>
       {action && onAction ? (
         <View style={{ width: 92, marginLeft: 12 }}>
           <Button label={action} onPress={onAction} secondary />

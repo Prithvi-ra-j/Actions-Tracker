@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOccurrenceRecord, getGraceState, isHabitDue } from './occurrenceEngine';
+import { createOccurrenceRecord, getGraceState, isHabitDue, summarizeToday } from './occurrenceEngine';
 import { isDateEligible } from './calibration';
 
 describe('occurrenceEngine', () => {
@@ -29,5 +29,11 @@ describe('occurrenceEngine', () => {
   it('excludes rest days and calibration pauses', () => {
     expect(isDateEligible({}, '2026-12-05', new Set(['2026-12-05']))).toBe(false);
     expect(isDateEligible({ pauses: [{ start: '2026-12-01', end: '2026-12-31' }] }, '2026-12-05', new Set())).toBe(false);
+  });
+
+  it('excludes unscheduled and excused habits from today\'s completion count', () => {
+    expect(summarizeToday(['completed', null, 'excused'])).toEqual({ completed: 1, scheduled: 1, allDone: true });
+    expect(summarizeToday(['excused', null])).toEqual({ completed: 0, scheduled: 0, allDone: false });
+    expect(summarizeToday(['completed', 'expected'])).toEqual({ completed: 1, scheduled: 2, allDone: false });
   });
 });

@@ -2,14 +2,13 @@ import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
-import { Gear, Plus, DotsThree, CaretDown } from 'phosphor-react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeInDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { COLORS } from '../../src/theme/colors';
 import { SPRING } from '../../src/theme/motion';
 import { RADII } from '../../src/theme/radii';
 import { localDateStr } from '../../src/core/dateHelpers';
-import { createOccurrenceRecord, isHabitDue } from '../../src/core/occurrenceEngine';
+import { createOccurrenceRecord, isHabitDue, summarizeToday } from '../../src/core/occurrenceEngine';
 import {
   habitsRepository,
   occurrencesRepository,
@@ -23,10 +22,11 @@ import { Screen } from '../../src/ui/Screen';
 import { Pressable } from '../../src/ui/Pressable';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Toast } from '../../src/ui/Toast';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 
 type TodayRow = HabitRecord & { occurrence: OccurrenceRecord | null };
 
-function HabitRow({ row, onComplete }: { row: TodayRow; onComplete: (row: TodayRow) => void }) {
+function HabitRow({ row, onComplete, featured = false }: { row: TodayRow; onComplete: (row: TodayRow) => void; featured?: boolean }) {
   const offset = useSharedValue(0);
   const gesture = Gesture.Pan()
     .activeOffsetX([-8, 8])
@@ -34,10 +34,25 @@ function HabitRow({ row, onComplete }: { row: TodayRow; onComplete: (row: TodayR
       if (event.translationX > 0) offset.value = Math.min(event.translationX, 120);
     })
     .onEnd(() => {
-      if (offset.value > 72 && row.occurrence?.status !== 'completed') runOnJS(onComplete)(row);
+      if (offset.value > 72 && (row.occurrence?.status === 'expected' || row.occurrence?.status === 'unknown')) runOnJS(onComplete)(row);
       offset.value = withSpring(0, SPRING);
     });
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+
+  if (featured) {
+    return (
+      <Animated.View entering={FadeInDown.duration(600)} style={{ backgroundColor: COLORS.cream, borderRadius: 24, padding: 18, marginBottom: 14 }}>
+        <Text style={{ color: '#6b5e52', fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Next up</Text>
+        <Text style={{ color: COLORS.ink, fontSize: 23, fontFamily: 'Geist_700Bold', marginTop: 16 }}>{row.name}</Text>
+        {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
+        <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ minHeight: 48, borderRadius: 24, backgroundColor: '#111111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16 }}>
+          <PrototypeIcon name="check" size={18} color="#ffffff" />
+          <Text style={{ color: '#ffffff', fontFamily: 'Geist_700Bold' }}>Done</Text>
+        </Pressable>
+        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: '#6b5e52', fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 12 }}>Tiny version · {row.tinyVersion}</Text> : null}
+      </Animated.View>
+    );
+  }
 
   return (
     <GestureDetector gesture={gesture}>
@@ -46,17 +61,19 @@ function HabitRow({ row, onComplete }: { row: TodayRow; onComplete: (row: TodayR
         marginBottom: 10,
         borderRadius: RADII.card,
         backgroundColor: COLORS.surface,
+        borderWidth: 1,
+        borderColor: COLORS.border,
         flexDirection: 'row',
         alignItems: 'center',
-        paddingHorizontal: 16,
+        padding: 16,
       }]}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontSize: 17, fontWeight: '700' }}>{row.name}</Text>
-          <Text style={{ color: COLORS.muted, marginTop: 4 }}>
-            {row.occurrence?.status === 'completed' ? 'Completed' : 'Scheduled for today'}
+          <Text style={{ color: COLORS.text, fontSize: 16, fontFamily: 'Geist_700Bold' }}>{row.name}</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4 }}>
+            {row.occurrence?.status === 'completed' ? 'Completed' : row.occurrence?.status === 'excused' ? 'Rest day' : row.occurrence ? 'Scheduled for today' : 'Not scheduled today'}
           </Text>
         </View>
-        {row.occurrence?.status !== 'completed' ? (
+        {row.occurrence && row.occurrence.status !== 'completed' && row.occurrence.status !== 'excused' ? (
           <Pressable
             accessibilityLabel={`Complete ${row.name}`}
             onPress={() => onComplete(row)}
@@ -65,18 +82,18 @@ function HabitRow({ row, onComplete }: { row: TodayRow; onComplete: (row: TodayR
               height: 48,
               borderRadius: 24,
               borderWidth: 1,
-              borderColor: COLORS.accent,
+              borderColor: COLORS.muted,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <View style={{ width: 18, height: 18, borderRadius: 9, borderWidth: 2, borderColor: COLORS.accent }} />
+            <PrototypeIcon name="check" size={20} color={COLORS.text} />
           </Pressable>
-        ) : (
-          <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: COLORS.onAccent, fontWeight: '800' }}>OK</Text>
+        ) : row.occurrence?.status === 'completed' ? (
+          <View accessibilityLabel="Completed" style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}>
+            <PrototypeIcon name="check" size={20} color={COLORS.ink} />
           </View>
-        )}
+        ) : null}
       </Animated.View>
     </GestureDetector>
   );
@@ -98,6 +115,7 @@ export default function TodayScreen() {
       const today = localDateStr();
       const habits = await habitsRepository.getAll();
       const occurrences = await occurrencesRepository.getAll();
+      const restDay = await settingsRepository.getById('restDay');
       const day = new Date(`${today}T12:00:00`).getDay();
       for (const habit of habits.filter(item => item.status === 'active')) {
         if (!isHabitDue(habit.frequency, day)) continue;
@@ -105,7 +123,8 @@ export default function TodayScreen() {
           await occurrencesRepository.create(createOccurrenceRecord({
             habitId: habit.id,
             scheduledFor: today,
-            status: 'expected',
+            status: restDay?.value === today ? 'excused' : 'expected',
+            reason: restDay?.value === today ? 'rest_day' : undefined,
           }) as OccurrenceRecord);
         }
       }
@@ -124,7 +143,7 @@ export default function TodayScreen() {
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   async function complete(row: TodayRow) {
-    if (!row.occurrence || row.occurrence.status === 'completed') return;
+    if (!row.occurrence || (row.occurrence.status !== 'expected' && row.occurrence.status !== 'unknown')) return;
     const previous = { ...row.occurrence };
     const completed = { ...previous, status: 'completed' as const, completedAt: new Date().toISOString() };
     await occurrencesRepository.update(completed);
@@ -168,30 +187,34 @@ export default function TodayScreen() {
     setOverflowOpen(false);
   }
 
-  const allDone = rows.length > 0 && rows.every(row => row.occurrence?.status === 'completed');
+  const { allDone, completed: completedCount, scheduled: scheduledCount } = summarizeToday(rows.map(row => row.occurrence?.status ?? null));
+  const nextHabit = rows.find(row => row.occurrence?.status === 'expected' || row.occurrence?.status === 'unknown');
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
+  const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: '2-digit', month: 'short' }).format(new Date());
 
   return (
     <Screen scroll={false}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 18 }}>
+      <Animated.View entering={FadeInDown.duration(600)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 18 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.muted, fontSize: 14 }}>Today</Text>
-          <Text style={{ color: COLORS.text, fontSize: 28, fontWeight: '800' }}>Actions</Text>
+          <Text style={{ color: COLORS.muted, fontSize: 10, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>Dashboard · {date}</Text>
+          <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 16 }}>{greeting}</Text>
         </View>
         <Pressable
           accessibilityLabel="Open daily actions menu"
           onPress={() => setOverflowOpen(value => !value)}
           style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface, marginRight: 8 }}
         >
-          <DotsThree size={24} color={COLORS.text} />
+          <PrototypeIcon name="more" size={24} color={COLORS.text} />
         </Pressable>
         <Pressable
           accessibilityLabel="Open settings"
           onPress={() => router.push('/settings')}
           style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface }}
         >
-          <Gear size={22} color={COLORS.text} />
+          <PrototypeIcon name="settings" size={22} color={COLORS.text} />
         </Pressable>
-      </View>
+      </Animated.View>
       {overflowOpen ? (
         <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, padding: 8, marginBottom: 12 }}>
           {[
@@ -210,6 +233,13 @@ export default function TodayScreen() {
           ))}
         </View>
       ) : null}
+      {!loading && !error && nextHabit ? <HabitRow row={nextHabit} onComplete={complete} featured /> : null}
+      {!loading && !error && rows.length > 0 ? (
+        <Animated.View entering={FadeInDown.delay(100).duration(600)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20, padding: 16, marginBottom: 12 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Done today</Text>
+          <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 20 }}>{completedCount} <Text style={{ color: COLORS.muted }}>/ {scheduledCount}</Text></Text>
+        </Animated.View>
+      ) : null}
       <Pressable
         accessibilityLabel={readingOpen ? 'Close optional daily reading' : 'Open optional daily reading'}
         accessibilityState={{ expanded: readingOpen }}
@@ -217,7 +247,7 @@ export default function TodayScreen() {
         style={{ minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, marginBottom: 12 }}
       >
         <Text style={{ color: COLORS.text, fontWeight: '600' }}>Optional daily reading</Text>
-        <CaretDown size={18} color={COLORS.muted} />
+        <PrototypeIcon name="down" size={18} color={COLORS.muted} />
       </Pressable>
       {readingOpen ? (
         <View style={{ borderRadius: RADII.control, backgroundColor: COLORS.surface2, padding: 14, marginBottom: 12 }}>
@@ -243,29 +273,11 @@ export default function TodayScreen() {
         </View>
       ) : (
         <FlashList
-          data={rows}
+          data={rows.filter(row => row.id !== nextHabit?.id)}
           keyExtractor={item => item.id}
           renderItem={({ item }) => <HabitRow row={item} onComplete={complete} />}
         />
       )}
-      <Pressable
-        accessibilityLabel="Add habit"
-        onPress={() => router.push('/habit-create')}
-        style={{
-          position: 'absolute',
-          right: 16,
-          bottom: 20,
-          width: 56,
-          height: 56,
-          borderRadius: 28,
-          backgroundColor: COLORS.accent,
-          alignItems: 'center',
-          alignSelf: 'flex-end',
-          justifyContent: 'center',
-        }}
-      >
-        <Plus size={26} color={COLORS.onAccent} weight="bold" />
-      </Pressable>
       {undo ? <Toast message="Habit completed." action="Undo" onAction={() => void undoCompletion()} /> : null}
       {levelUp ? (
         <View

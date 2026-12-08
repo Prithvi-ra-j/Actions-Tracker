@@ -17,6 +17,7 @@ import { Button } from '../src/ui/Button';
 import { COLORS } from '../src/theme/colors';
 
 export default function OnboardingScreen() {
+  const [welcome, setWelcome] = useState(true);
   const [selected, setSelected] = useState<string[]>(['body', 'discipline', 'knowledge']);
   const [starter, setStarter] = useState(0);
 
@@ -26,6 +27,7 @@ export default function OnboardingScreen() {
     const habit = {
       id: `habit_${Date.now()}`,
       name: chosen.name,
+      createdAt: new Date().toISOString(),
       domain: chosen.domain,
       status: 'active' as const,
       frequency: { type: 'daily' as const },
@@ -43,9 +45,31 @@ export default function OnboardingScreen() {
     router.replace('/(tabs)/today');
   }
 
+  if (welcome) {
+    const logo = ['01000', '01110', '10001', '10001', '11111', '10001', '10001', '10001'];
+    return (
+      <Screen>
+        <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: 8 }}>
+          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: 5, marginBottom: 36 }}>
+            {logo.map((row, rowIndex) => (
+              <View key={rowIndex} style={{ flexDirection: 'row', gap: 5 }}>
+                {row.split('').map((dot, dotIndex) => <View key={dotIndex} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot === '1' ? rowIndex === 0 ? COLORS.accent : COLORS.text : 'transparent' }} />)}
+              </View>
+            ))}
+          </View>
+          <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 14 }}>A personal operating system</Text>
+          <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 40, fontFamily: 'InstrumentSerif_400Regular' }}>Without action, nothing <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>changes.</Text></Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21, marginTop: 14, marginBottom: 18 }}>Small things, done daily. Growth comes from real actions.</Text>
+          <Button label="Begin" onPress={() => setWelcome(false)} />
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, textAlign: 'center', marginTop: 14 }}>No account. Your data stays on this phone.</Text>
+        </View>
+      </Screen>
+    );
+  }
+
   return (
     <Screen>
-      <Text style={{ color: COLORS.text, fontSize: 32, fontWeight: '800', marginBottom: 8 }}>Build your rhythm</Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 8 }}>Build your rhythm</Text>
       <Text style={{ color: COLORS.muted, fontSize: 16, lineHeight: 24, marginBottom: 24 }}>
         Choose areas to begin. You can change these later.
       </Text>

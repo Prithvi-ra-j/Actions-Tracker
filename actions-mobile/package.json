@@ -4,6 +4,8 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/geist": "^0.4.2",
+    "@expo-google-fonts/geist-mono": "^0.4.3",
+    "@expo-google-fonts/instrument-serif": "^0.4.1",
     "@gorhom/bottom-sheet": "^5.2.14",
     "@shopify/flash-list": "~2.3.2",
     "expo": "~58.1.1",
