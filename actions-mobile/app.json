@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "Actions Tracker",
-    "slug": "actions-mobile",
+    "slug": "actions-tracker",
+    "owner": "prithviraj_12",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -20,6 +21,11 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "f7bebb3f-2ee0-4311-ac1a-bccc9b93c94c"
+      }
     }
   }
 }
