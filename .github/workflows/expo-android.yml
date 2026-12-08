@@ -71,27 +71,38 @@ jobs:
         working-directory: actions-mobile
         run: |
           set -euo pipefail
-          APK_UNSIGNED="android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          APK_RELEASE="android/app/build/outputs/apk/release/app-release.apk"
-          if [ ! -f "$APK_UNSIGNED" ]; then
-            echo "Expected unsigned release APK was not produced:"
+          APK_DIR="android/app/build/outputs/apk/release"
+          APK_UNSIGNED="$APK_DIR/app-release-unsigned.apk"
+          APK_EXISTING="$APK_DIR/app-release.apk"
+          APK_INPUT="$RUNNER_TEMP/app-release-to-sign.apk"
+          APK_RELEASE="$APK_DIR/app-release.apk"
+
+          if [ -f "$APK_UNSIGNED" ]; then
+            cp "$APK_UNSIGNED" "$APK_INPUT"
+          elif [ -f "$APK_EXISTING" ]; then
+            cp "$APK_EXISTING" "$APK_INPUT"
+          else
+            echo "No release APK was produced:"
             find android/app/build/outputs/apk -maxdepth 3 -type f -print || true
             exit 1
           fi
+
           keytool -genkeypair -v \
             -keystore "$RUNNER_TEMP/actions-tracker-test.keystore" \
             -storepass changeit -keypass changeit \
             -alias actions-tracker-test \
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Actions Tracker Test,O=Local Testing,C=IN"
+
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" sign \
             --ks "$RUNNER_TEMP/actions-tracker-test.keystore" \
             --ks-pass pass:changeit \
             --key-pass pass:changeit \
-            --out "$APK_RELEASE" \
-            "$APK_UNSIGNED"
-          "$APKSIGNER" verify --verbose "$APK_RELEASE"
+            --out "$RUNNER_TEMP/app-release-signed.apk" \
+            "$APK_INPUT"
+          "$APKSIGNER" verify --verbose "$RUNNER_TEMP/app-release-signed.apk"
+          mv "$RUNNER_TEMP/app-release-signed.apk" "$APK_RELEASE"
           echo "Signed standalone APK: $APK_RELEASE"
 
       - name: Upload standalone APK
