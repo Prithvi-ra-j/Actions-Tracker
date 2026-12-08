@@ -44,7 +44,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # Do not request the removed legacy [0mtools[0m package; current command-line tools are installed by the action.
+          # The legacy 'tools' package was removed from the Android SDK.
           packages: 'platform-tools;platforms;android-36;build-tools;36.0.0'
 
       - name: Install JavaScript dependencies
