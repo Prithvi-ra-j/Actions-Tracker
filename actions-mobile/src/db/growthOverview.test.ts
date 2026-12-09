@@ -40,4 +40,12 @@ describe('mobile growth overview', () => {
     const overview = await loadGrowthOverview('2026-12-09');
     expect(overview.attributes.body).toMatchObject({ lifetime: 1, activeDays: 0 });
   });
+
+  it('counts a workout only once when its log, session, and fact are linked', async () => {
+    repositories.logsRepository.getAll.mockResolvedValue([{ id: 'log', date: '2026-12-03', axis: 'body', type: 'gym_session', sessionId: 'session', meta: { factId: 'fact' } }]);
+    repositories.gymSessionsRepository.getAll.mockResolvedValue([{ id: 'session', date: '2026-12-03', supportingFactIds: ['fact'] }]);
+    repositories.factsRepository.getAll.mockResolvedValue([{ id: 'fact', type: 'body.training.session', localDate: '2026-12-03', occurredAt: '2026-12-03T12:00:00.000Z', meta: { domain: 'body' } }]);
+    const overview = await loadGrowthOverview('2026-12-09');
+    expect(overview.attributes.body?.lifetime).toBe(1);
+  });
 });

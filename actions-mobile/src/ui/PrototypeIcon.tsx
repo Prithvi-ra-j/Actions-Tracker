@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type PrototypeIconName = 'dashboard' | 'progress' | 'chapters' | 'body' | 'more' | 'add' | 'learning' | 'recaps' | 'ved' | 'settings' | 'back' | 'forward' | 'down' | 'up' | 'check';
+export type PrototypeIconName = 'dashboard' | 'progress' | 'chapters' | 'body' | 'more' | 'add' | 'learning' | 'recaps' | 'ved' | 'settings' | 'back' | 'forward' | 'down' | 'up' | 'check' | 'meal' | 'water' | 'sleep' | 'note';
 
 export function PrototypeIcon({ name, size = 22, color }: { name: PrototypeIconName; size?: number; color: string }) {
   return (
@@ -20,6 +20,10 @@ export function PrototypeIcon({ name, size = 22, color }: { name: PrototypeIconN
       {name === 'down' ? <Path d="m6 9 6 6 6-6" /> : null}
       {name === 'up' ? <Path d="M12 19V5M6 11l6-6 6 6" /> : null}
       {name === 'check' ? <Path d="m5 12.5 4.5 4.5L19 7.5" /> : null}
+      {name === 'meal' ? <Path d="M6 3v8a2 2 0 0 0 2 2v8M10 3v8M18 3c-2 2-3 5-3 8h3v10" /> : null}
+      {name === 'water' ? <Path d="M6 4h12l-1.5 16h-9z" /> : null}
+      {name === 'sleep' ? <Path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /> : null}
+      {name === 'note' ? <Path d="M4 20l1-4L16 5l3 3L8 19z" /> : null}
     </Svg>
   );
 }

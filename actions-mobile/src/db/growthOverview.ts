@@ -32,7 +32,8 @@ export async function loadGrowthOverview(today = localDateStr()): Promise<Growth
       calibration[setting.key.slice('calibration:'.length)] = control;
     }
   }
-  const workoutLogs = sessions.filter(session => typeof session.date === 'string').map(session => ({
+  const loggedSessionIds = new Set(logs.filter(log => log.type === 'gym_session' && typeof log.sessionId === 'string').map(log => log.sessionId));
+  const workoutLogs = sessions.filter(session => typeof session.date === 'string' && !loggedSessionIds.has(session.id)).map(session => ({
     id: `session_${session.id}`,
     date: session.date,
     axis: 'body',

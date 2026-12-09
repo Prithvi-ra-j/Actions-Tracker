@@ -6,12 +6,22 @@ export type HabitRecord = DocumentRecord & {
   domain: 'body' | 'discipline' | 'knowledge' | 'social' | 'creativity' | 'strategy';
   status: 'active' | 'paused' | 'archived';
   frequency: { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
+  cue?: string;
+  tinyVersion?: string;
+  createdAt?: string;
+  secondaryDomain?: string;
+  primaryShare?: number;
 };
 
 export type OccurrenceRecord = DocumentRecord & {
   habitId: string;
   scheduledFor: string;
   status: 'expected' | 'completed' | 'excused' | 'unknown';
+  completedAt?: string | null;
+  completionVersion?: 'full' | 'tiny';
+  completionVersionText?: string | null;
+  reason?: string | null;
+  attribution?: { primary: string; secondary?: string; primaryShare?: number };
 };
 
 export type GoalTarget = { id: string; text: string; completed: boolean; completionId?: string | null; completedOn?: string | null; completedAxis?: string | null };

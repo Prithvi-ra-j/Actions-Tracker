@@ -1,5 +1,10 @@
 # Migration Decisions
 
+## Prototype ZIP - Initial integration
+
+- Quick log uses an on-device parser and requires confirmation; workout and sleep facts are written atomically with the entry. Linked workout logs, sessions, and facts count once in growth.
+- Android device verification remains required before marking the ZIP phases complete. The archive's sample restore and reminder code is not applied verbatim because restore is destructive and its reminder cancellation would affect unrelated notifications.
+
 ## P0.1 - Toolchain
 
 | Package | Installed version | Source |

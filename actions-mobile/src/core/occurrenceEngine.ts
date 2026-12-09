@@ -1,6 +1,16 @@
 export type HabitFrequency = { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
 export type OccurrenceStatus = 'expected' | 'completed' | 'excused' | 'unknown';
 
+export function completeOccurrence<T extends { attribution?: { primary: string; secondary?: string; primaryShare?: number } }>(
+  occurrence: T,
+  attribution: { primary: string; secondary?: string; primaryShare?: number },
+  version: 'full' | 'tiny',
+  tinyVersion: string | undefined,
+  completedAt: string,
+) {
+  return { ...occurrence, status: 'completed' as const, completedAt, completionVersion: version, completionVersionText: version === 'tiny' ? tinyVersion ?? null : null, attribution: occurrence.attribution ?? attribution };
+}
+
 export function summarizeToday(statuses: (OccurrenceStatus | null)[]) {
   const scheduled = statuses.filter(status => status !== null && status !== 'excused');
   const completed = scheduled.filter(status => status === 'completed').length;

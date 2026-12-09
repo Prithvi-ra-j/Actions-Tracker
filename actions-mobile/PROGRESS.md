@@ -1,5 +1,21 @@
 # Migration Progress
 
+## Prototype ZIP spec status
+
+The ZIP's phases require an Android device check before they are complete. None are device-verified yet; the older phase checkmarks below record earlier implementation steps, not full prototype parity.
+
+- [ ] Phase 0: colors, fonts, icons, and reduced motion exist; the full token and animation recipe set remains.
+- [ ] Phase 1: floating navigation and sliding selection exist; Body navigation, shared root navigation, and the complete More menu remain.
+- [ ] Phase 2: core scoring and SQLite repositories exist; indexed range queries, centralized activity writes, and the Ved memory migration remain.
+- [ ] Phase 3: local quick-log parsing and confirmation, attributed notes, workouts, sleep, and tiny habit completion exist; the Habits screen, full dashboard, and unified write path remain.
+- [ ] Phase 4: progress credits, calibration, gated scores, radar, and separate goal/learning screens exist; attribute details and combined Chapters remain.
+- [ ] Phase 5: basic Body logging exists; full exercise sessions, derived personal records, and nutrition targets remain.
+- [ ] Phase 6: basic Recaps exist; You, evidence log, baseline reveal, and image sharing remain.
+- [ ] Phase 7: basic reminders and JSON export exist; per-habit times, configurable quiet hours, scheduled resync, snapshots/restore, and memory settings remain.
+- [ ] Phase 8: Ved provides local summaries only; conversation, proposals, undoable actions, and an AI connection remain.
+
+Capacitor features additionally deferred from Expo include Audits and the full Ved provider, history, memory, and proposal workflows. User-data import is explicitly outside the ZIP's scope.
+
 ## Phase 0 - Foundation
 
 - [x] P0.1 Create the official Expo TypeScript project

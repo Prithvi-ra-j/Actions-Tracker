@@ -6,6 +6,7 @@ import { RADII } from '../../src/theme/radii';
 import { GROWTH_AREAS } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
 import { daysBetween, localDateStr } from '../../src/core/dateHelpers';
+import { subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { useFocusEffect } from 'expo-router';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
@@ -21,7 +22,10 @@ export default function StatsScreen() {
     try { setOverview(await loadGrowthOverview()); } catch { setError(true); }
   }, []);
 
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    return subscribeToActivityChanges(() => { void load(); });
+  }, [load]));
 
   const total = overview ? GROWTH_AREAS.reduce((sum, area) => sum + (overview.attributes[area.key]?.lifetime ?? 0), 0) : 0;
   const selected = selectedArea ? overview?.attributes[selectedArea] : null;

@@ -8,12 +8,11 @@ import { COLORS } from '../../src/theme/colors';
 import { SPRING } from '../../src/theme/motion';
 import { RADII } from '../../src/theme/radii';
 import { localDateStr } from '../../src/core/dateHelpers';
-import { createOccurrenceRecord, isHabitDue, summarizeToday } from '../../src/core/occurrenceEngine';
+import { completeOccurrence, createOccurrenceRecord, isHabitDue, summarizeToday } from '../../src/core/occurrenceEngine';
 import {
   habitsRepository,
   occurrencesRepository,
   settingsRepository,
-  logsRepository,
   HabitRecord,
   OccurrenceRecord,
 } from '../../src/db/launchRepositories';
@@ -23,10 +22,11 @@ import { Pressable } from '../../src/ui/Pressable';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Toast } from '../../src/ui/Toast';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
+import { QuickLogSheet } from '../../src/ui/QuickLogSheet';
 
 type TodayRow = HabitRecord & { occurrence: OccurrenceRecord | null };
 
-function HabitRow({ row, onComplete, featured = false }: { row: TodayRow; onComplete: (row: TodayRow) => void; featured?: boolean }) {
+function HabitRow({ row, onComplete, featured = false }: { row: TodayRow; onComplete: (row: TodayRow, version?: 'full' | 'tiny') => void; featured?: boolean }) {
   const offset = useSharedValue(0);
   const gesture = Gesture.Pan()
     .activeOffsetX([-8, 8])
@@ -45,10 +45,13 @@ function HabitRow({ row, onComplete, featured = false }: { row: TodayRow; onComp
         <Text style={{ color: '#6b5e52', fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Next up</Text>
         <Text style={{ color: COLORS.ink, fontSize: 23, fontFamily: 'Geist_700Bold', marginTop: 16 }}>{row.name}</Text>
         {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
-        <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ minHeight: 48, borderRadius: 24, backgroundColor: '#111111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 16 }}>
-          <PrototypeIcon name="check" size={18} color="#ffffff" />
-          <Text style={{ color: '#ffffff', fontFamily: 'Geist_700Bold' }}>Done</Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
+          <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: '#111111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <PrototypeIcon name="check" size={18} color="#ffffff" />
+            <Text style={{ color: '#ffffff', fontFamily: 'Geist_700Bold' }}>Done</Text>
+          </Pressable>
+          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: '#6b5e52', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_700Bold' }}>Tiny version</Text></Pressable> : null}
+        </View>
         {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: '#6b5e52', fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 12 }}>Tiny version · {row.tinyVersion}</Text> : null}
       </Animated.View>
     );
@@ -107,6 +110,7 @@ export default function TodayScreen() {
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [readingOpen, setReadingOpen] = useState(false);
   const [levelUp, setLevelUp] = useState(false);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -142,10 +146,10 @@ export default function TodayScreen() {
 
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  async function complete(row: TodayRow) {
+  async function complete(row: TodayRow, version: 'full' | 'tiny' = 'full') {
     if (!row.occurrence || (row.occurrence.status !== 'expected' && row.occurrence.status !== 'unknown')) return;
     const previous = { ...row.occurrence };
-    const completed = { ...previous, status: 'completed' as const, completedAt: new Date().toISOString() };
+    const completed: OccurrenceRecord = completeOccurrence(previous, { primary: row.domain, secondary: row.secondaryDomain, primaryShare: row.primaryShare }, version, row.tinyVersion, new Date().toISOString());
     await occurrencesRepository.update(completed);
     await successHaptic();
     setRows(current => current.map(item => item.id === row.id ? { ...item, occurrence: completed } : item));
@@ -165,6 +169,7 @@ export default function TodayScreen() {
   async function markRestDay() {
     const today = localDateStr();
     await settingsRepository.create({ id: 'restDay', key: 'restDay', value: today });
+    await settingsRepository.create({ id: `restDay:${today}`, key: `restDay:${today}`, value: true });
     for (const row of rows) {
       if (row.occurrence && ['expected', 'unknown'].includes(row.occurrence.status)) {
         await occurrencesRepository.update({ ...row.occurrence, status: 'excused', reason: 'rest_day' });
@@ -172,19 +177,6 @@ export default function TodayScreen() {
     }
     setOverflowOpen(false);
     await load();
-  }
-
-  async function logNote() {
-    const today = localDateStr();
-    await logsRepository.create({
-      id: `note_${Date.now()}`,
-      date: today,
-      axis: 'discipline',
-      type: 'manual_evidence',
-      value: 'Daily note',
-    });
-    setReadingOpen(false);
-    setOverflowOpen(false);
   }
 
   const { allDone, completed: completedCount, scheduled: scheduledCount } = summarizeToday(rows.map(row => row.occurrence?.status ?? null));
@@ -219,7 +211,7 @@ export default function TodayScreen() {
         <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, padding: 8, marginBottom: 12 }}>
           {[
             { label: 'Rest day', action: () => void markRestDay() },
-            { label: 'Log a note', action: () => void logNote() },
+            { label: 'Log a note', action: () => { setOverflowOpen(false); setQuickLogOpen(true); } },
             { label: 'Manage habits', action: () => router.push('/habit-create') },
           ].map(item => (
             <Pressable
@@ -279,6 +271,7 @@ export default function TodayScreen() {
         />
       )}
       {undo ? <Toast message="Habit completed." action="Undo" onAction={() => void undoCompletion()} /> : null}
+      <QuickLogSheet visible={quickLogOpen} onClose={() => setQuickLogOpen(false)} />
       {levelUp ? (
         <View
           accessibilityRole="alert"

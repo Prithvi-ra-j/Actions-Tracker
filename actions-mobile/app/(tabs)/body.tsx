@@ -3,6 +3,7 @@ import { Text, TextInput, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
 import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
+import { subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { DocumentRecord } from '../../src/db/repositories';
 import { gymSessionsRepository, logsRepository } from '../../src/db/launchRepositories';
 import { Button } from '../../src/ui/Button';
@@ -53,7 +54,10 @@ export default function BodyScreen() {
       setLoading(false);
     }
   }, []);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    void load();
+    return subscribeToActivityChanges(() => { void load(); });
+  }, [load]));
 
   async function save() {
     const values = tab === 'Train' ? [minutes] : tab === 'Fuel' ? [protein, carbs, fat] : [];
