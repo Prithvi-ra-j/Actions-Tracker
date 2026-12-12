@@ -13,6 +13,7 @@ import { COLORS } from '../src/theme/colors';
 import { MotionPreferenceProvider } from '../src/theme/MotionPreference';
 import { completeReminderHabit } from '../src/native/notifications';
 import { localDateStr } from '../src/core/dateHelpers';
+import { UpdateNotification } from '../src/ui/UpdateNotification';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_700Bold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
@@ -64,6 +65,7 @@ export default function RootLayout() {
             <Stack.Screen name="debug" />
             <Stack.Screen name="habit-create" options={{ presentation: 'modal' }} />
           </Stack>
+          <UpdateNotification />
         </BottomSheetModalProvider></MotionPreferenceProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
