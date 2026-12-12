@@ -144,7 +144,7 @@ export default function TabLayout() {
   const [barHeight, setBarHeight] = useState(0);
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <Tabs tabBar={props => <FloatingTabBar {...props} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onBarHeight={setBarHeight} />} screenOptions={{ headerShown: false }}>
+      <Tabs tabBar={props => <FloatingTabBar {...props} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onBarHeight={setBarHeight} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: COLORS.bg } }}>
         <Tabs.Screen name="today" />
         <Tabs.Screen name="stats" />
         <Tabs.Screen name="goals" />

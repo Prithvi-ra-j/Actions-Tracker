@@ -5,6 +5,12 @@
 - Quick log uses an on-device parser and requires confirmation; workout and sleep facts are written atomically with the entry. Linked workout logs, sessions, and facts count once in growth.
 - Android device verification remains required before marking the ZIP phases complete. The archive's sample restore and reminder code is not applied verbatim because restore is destructive and its reminder cancellation would affect unrelated notifications.
 
+## Full web-app parity - approved 2026-12-12
+
+- The user authorized migrating the previously deferred Audits, full Ved workflows, and Food & Fitness, plus the remaining active web-app capabilities. Track the work as Phase 10 in `MIGRATION_ROADMAP.md`.
+- Keep existing Expo user data intact. Do not silently import or replace data from the legacy IndexedDB app: its earlier migration decision explicitly excluded import, and a safe import needs its own schema mapping and conflict policy.
+- Full parity is not complete until migrated workflows are tested and Android-specific behavior is device-verified; external AI credentials/build/store access cannot be represented as completed by local code changes.
+
 ## P0.1 - Toolchain
 
 | Package | Installed version | Source |

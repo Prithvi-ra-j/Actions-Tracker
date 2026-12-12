@@ -58,7 +58,7 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <MotionPreferenceProvider><BottomSheetModalProvider>
           <StatusBar style="light" />
-          <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
+          <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: COLORS.bg } }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" />
             <Stack.Screen name="debug" />

@@ -290,3 +290,21 @@ Steps:
 ## 7. After launch (backlog, in the user's order of choice)
 
 Ved and Audits, Food & Fitness, iOS, free/pro entitlements. When any of these starts, write a new phase block here using the same format (Goal, Steps, Done when) before coding.
+
+## 8. Phase 10 — Full web-app feature parity (approved 2026-12-12)
+
+**Goal:** bring the active web-app workflows into Expo with native UX, equivalent behavior, preserved Expo user data, and verified tests. This phase supersedes the earlier "Later" status for Ved, Audits, and Food & Fitness. It does not silently change the separate decision to exclude legacy IndexedDB import.
+
+Steps:
+- P10.1 Audit the current web and Expo implementations; enumerate active user-facing workflows, data fields, integrations, and acceptance tests. Treat historical inventory documents as clues, not current truth.
+- P10.2 Port Audits, including audit persistence, supporting evidence, unresolved/resolved findings, ignore/restore, and AI generation/setup.
+- P10.3 Port complete Ved workflows, including provider configuration, conversation history, evidence context, proposals, approval/undo, and memory/privacy controls. Keep credentials in secure storage and do not expose secrets in logs or source.
+- P10.4 Complete Body/Food & Fitness workflows, profile/You, recaps/evidence, and any remaining web-visible tracking flows identified by P10.1.
+- P10.5 Complete settings and data-management parity, including reminder schedules, quiet hours, appearance, and backup/restore where supported. Preserve existing Expo data and require deliberate confirmation for destructive replacement.
+- P10.6 Compare every migrated flow against the current web app, add regression tests, verify navigation/accessibility/reduced motion, and run Android device acceptance.
+
+**Done when:**
+- [ ] Every active, user-reachable web-app capability is implemented or explicitly documented as platform-dependent, with no silent omissions.
+- [ ] Expo data writes are persistent, validated, and covered by tests; credential and destructive-data handling are verified.
+- [ ] All targeted tests, typecheck, lint, and release build pass.
+- [ ] Critical flows pass on a physical Android device; external service/store steps are completed or clearly identified as blockers.
