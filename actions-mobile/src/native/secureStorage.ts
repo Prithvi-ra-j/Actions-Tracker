@@ -7,8 +7,11 @@ export async function getAIAPIKey(): Promise<string | null> {
 }
 
 export async function setAIAPIKey(value: string): Promise<void> {
-  const key = value.trim();
-  if (!key || /[\r\n]/.test(key)) throw new Error('Enter a valid API key.');
+  const key = value.normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  if (!key) throw new Error('Enter a valid API key.');
+  if ([...key].some(character => character.charCodeAt(0) > 0x7f) || /[\r\n]/.test(key)) {
+    throw new Error('The API key contains unsupported characters. Paste the raw key without formatting.');
+  }
   await SecureStore.setItemAsync(AI_API_KEY, key);
 }
 

@@ -20,8 +20,8 @@ Capacitor features additionally deferred from Expo include Audits and the full V
 
 Phase 10 is now authorized and supersedes the earlier "Later" status for Ved, Audits, and Food & Fitness. This is a multi-step migration; the existing Expo feature set is not yet at full parity. Preserve Expo data. Legacy IndexedDB import remains outside the original migration scope pending a separate data-import specification.
 
-- [ ] P10.1 Audit active web workflows against current Expo implementation and define acceptance coverage.
-- [ ] P10.2 Port Audits, including native persistence, finding lifecycle, evidence, and AI generation/setup.
+- [ ] P10.1 Audit active web workflows against current Expo implementation and define acceptance coverage. Partial inventory confirms Audits, full Ved, and several secondary workflows still need parity; this audit is not complete.
+- [ ] P10.2 Port Audits, including native persistence, finding lifecycle, evidence, and AI generation/setup. In progress: native audit persistence/screen, evidence-bounded generation, finding ignore/restore, and secure provider-key setup are implemented; legacy parity, provider integration, and Android device verification remain.
 - [ ] P10.3 Port Ved configuration, conversation/history, context, proposals/approval/undo, and memory/privacy.
 - [ ] P10.4 Complete Body/Food & Fitness, You, recaps/evidence, and remaining active web workflows.
 - [ ] P10.5 Complete reminders, settings, and safe backup/restore parity.

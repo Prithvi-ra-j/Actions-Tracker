@@ -53,7 +53,9 @@ export async function clearAIProviderConfig() {
 export async function requestAIJson(messages: { role: 'system' | 'user' | 'assistant'; content: string }[]) {
   const [config, apiKey] = await Promise.all([getAIProviderConfig(), getAIAPIKey()]);
   if (!apiKey) throw new Error('Set up an AI provider in Settings before running an audit.');
-  const endpoint = `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
+  const endpoint = /\/chat\/completions$/i.test(config.baseUrl)
+    ? config.baseUrl
+    : `${config.baseUrl.replace(/\/+$/, '')}/chat/completions`;
 
   let response: Response;
   try {
@@ -73,7 +75,12 @@ export async function requestAIJson(messages: { role: 'system' | 'user' | 'assis
   }
 
   if (!response.ok) throw new Error(`AI provider returned HTTP ${response.status}.`);
-  const payload: unknown = await response.json();
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error('AI provider returned an invalid response.');
+  }
   if (!payload || typeof payload !== 'object') throw new Error('AI provider returned an invalid response.');
   const choices = (payload as { choices?: unknown }).choices;
   if (!Array.isArray(choices) || !choices[0] || typeof choices[0] !== 'object') {

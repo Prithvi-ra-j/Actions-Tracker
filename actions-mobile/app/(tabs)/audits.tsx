@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
-import { useFocusEffect, router } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { runMonthlyAudit } from '../../src/core/monthlyAudit';
 import { AuditFindingState, AuditRecord, auditsRepository, getAllAudits } from '../../src/db/launchRepositories';
 import { COLORS } from '../../src/theme/colors';
@@ -25,6 +25,7 @@ export default function AuditsScreen() {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('open');
+  const [findingToIgnore, setFindingToIgnore] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -71,6 +72,7 @@ export default function AuditsScreen() {
     try {
       await auditsRepository.update(updated);
       setAudits(current => current.map(audit => audit.id === updated.id ? updated : audit));
+      setFindingToIgnore(null);
     } catch {
       setError('Could not update this finding. Please try again.');
     }
@@ -121,15 +123,19 @@ export default function AuditsScreen() {
                 <Text style={{ color, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>{finding.severity} · {finding.type}</Text>
                 <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 6 }}>{finding.text}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <Button label={resolved ? 'Restore' : 'Ignore'} secondary onPress={() => void setFindingState(finding, resolved
-                      ? { status: 'open', updatedAt: new Date().toISOString() }
-                      : { status: 'ignored', reason: 'Reviewed', updatedAt: new Date().toISOString() })} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Button label="Ask Ved" secondary onPress={() => router.navigate('/ved')} />
-                  </View>
+                  {resolved
+                    ? <Button label="Restore finding" secondary style={{ flex: 1 }} onPress={() => void setFindingState(finding, { status: 'open', updatedAt: new Date().toISOString() })} />
+                    : <Button label={findingToIgnore === finding.id ? 'Choose reason' : 'Ignore finding'} secondary style={{ flex: 1 }} onPress={() => setFindingToIgnore(current => current === finding.id ? null : finding.id)} />}
                 </View>
+                {!resolved && findingToIgnore === finding.id ? (
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+                    {['Not a problem', 'Already handled', 'Remind me later'].map(reason => (
+                      <Pressable key={reason} accessibilityLabel={`Ignore because ${reason}`} onPress={() => void setFindingState(finding, { status: 'ignored', reason, updatedAt: new Date().toISOString() })} style={{ minHeight: 40, paddingHorizontal: 10, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}>
+                        <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 12 }}>{reason}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
               </View>
             );
           })}

@@ -41,7 +41,7 @@ export async function runMonthlyAudit(): Promise<AuditRecord> {
   const response = await requestAIJson([
     {
       role: 'system',
-      content: 'You are generating a monthly personal activity audit. Base every factual claim only on the supplied data. Return one JSON object with period {start,end}, domains:string[], scoreChanges:[{domain,previous,current,delta}], wins:string[], failures:string[], contradictions:string[], patterns:string[], risks:string[], recommendations:string[], nextPeriodFocus:string[], and supportingEvidenceIds:string[]. Only cite IDs from recentEvidence. Be balanced, specific, and non-judgmental.',
+      content: 'You are generating a monthly personal activity audit. Base every factual claim only on the supplied data. Return one JSON object with period {start,end}, domains:string[], scoreChanges:[{domain,previous,current,delta}], wins:string[], failures:string[], contradictions:string[], patterns:string[], risks:string[], recommendations:string[], nextPeriodFocus:string[], and supportingEvidenceIds:string[]. Only cite IDs from recentEvidence. Set scoreChanges to an empty array when the supplied data cannot support a comparison. Be balanced, specific, and non-judgmental.',
     },
     { role: 'user', content: JSON.stringify(context) },
   ]);
