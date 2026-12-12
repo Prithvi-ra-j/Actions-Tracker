@@ -1,6 +1,9 @@
 # Dependencies
 node_modules/
 
+# Local self-hosted GitHub Actions runner (may contain credentials)
+/actions-runner/
+
 # Build output (Vite)
 dist/
 
