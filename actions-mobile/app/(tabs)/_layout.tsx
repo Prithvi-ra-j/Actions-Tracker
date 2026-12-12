@@ -25,6 +25,7 @@ const bodyItems: (NavItem & { key: BodySection })[] = [
 const moreItems: { name: string; title: string; icon: PrototypeIconName }[] = [
   { name: 'habits', title: 'Habits', icon: 'habit' },
   { name: 'recaps', title: 'Recaps', icon: 'recaps' },
+  { name: 'audits', title: 'Audits', icon: 'bars' },
   { name: 'ved', title: 'Ved', icon: 'ved' },
   { name: 'you', title: 'You', icon: 'user' },
   { name: 'settings', title: 'Settings', icon: 'settings' },
@@ -152,6 +153,7 @@ export default function TabLayout() {
         <Tabs.Screen name="learn" options={{ href: null }} />
         <Tabs.Screen name="habits" options={{ href: null }} />
         <Tabs.Screen name="recaps" options={{ href: null }} />
+        <Tabs.Screen name="audits" options={{ href: null }} />
         <Tabs.Screen name="ved" options={{ href: null }} />
         <Tabs.Screen name="you" options={{ href: null }} />
         <Tabs.Screen name="settings" options={{ href: null }} />

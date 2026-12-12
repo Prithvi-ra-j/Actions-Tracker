@@ -1,0 +1,140 @@
+import { useCallback, useState } from 'react';
+import { Text, View } from 'react-native';
+import { useFocusEffect, router } from 'expo-router';
+import { runMonthlyAudit } from '../../src/core/monthlyAudit';
+import { AuditFindingState, AuditRecord, auditsRepository, getAllAudits } from '../../src/db/launchRepositories';
+import { COLORS } from '../../src/theme/colors';
+import { Button } from '../../src/ui/Button';
+import { Pressable } from '../../src/ui/Pressable';
+import { Screen } from '../../src/ui/Screen';
+
+type Finding = { id: string; type: string; text: string; severity: 'high' | 'medium' | 'low' };
+type Filter = 'open' | 'resolved';
+
+function findingsFor(audit: AuditRecord): Finding[] {
+  return [
+    ...audit.contradictions.map((text, index) => ({ id: `${audit.id}:c_${index}`, type: 'Contradiction', text, severity: 'high' as const })),
+    ...audit.risks.map((text, index) => ({ id: `${audit.id}:r_${index}`, type: 'Risk', text, severity: 'medium' as const })),
+    ...audit.recommendations.map((text, index) => ({ id: `${audit.id}:rec_${index}`, type: 'Recommendation', text, severity: 'low' as const })),
+  ];
+}
+
+export default function AuditsScreen() {
+  const [audits, setAudits] = useState<AuditRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [filter, setFilter] = useState<Filter>('open');
+
+  const load = useCallback(async () => {
+    setError(null);
+    try {
+      setAudits((await getAllAudits()).reverse());
+    } catch {
+      setError('Could not load audits.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const latest = audits[0];
+  const findings = latest ? findingsFor(latest) : [];
+  const visible = findings.filter(finding =>
+    filter === 'resolved'
+      ? latest?.findingStates?.[finding.id]?.status === 'ignored'
+      : latest?.findingStates?.[finding.id]?.status !== 'ignored',
+  );
+
+  async function runAudit() {
+    if (generating) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      const audit = await runMonthlyAudit();
+      await auditsRepository.create(audit);
+      setAudits(current => [audit, ...current]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not run the audit.');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function setFindingState(finding: Finding, state: AuditFindingState) {
+    if (!latest) return;
+    const updated = {
+      ...latest,
+      findingStates: { ...latest.findingStates, [finding.id]: state },
+    };
+    try {
+      await auditsRepository.update(updated);
+      setAudits(current => current.map(audit => audit.id === updated.id ? updated : audit));
+    } catch {
+      setError('Could not update this finding. Please try again.');
+    }
+  }
+
+  return (
+    <Screen>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>More · Audits</Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 8 }}>
+        A closer <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>look.</Text>
+      </Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 18 }}>A gentle review of patterns in your recent activity.</Text>
+      {latest ? (
+        <View style={{ padding: 14, marginBottom: 16, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>Latest 30-day audit</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, marginTop: 5 }}>
+            {latest.period.start.slice(0, 10)} — {latest.period.end.slice(0, 10)} · {latest.supportingEvidenceIds.length} cited records
+          </Text>
+          {latest.wins.length ? <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 12 }}>{latest.wins[0]}</Text> : null}
+        </View>
+      ) : null}
+      {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface, marginBottom: 12 }} /> : null}
+      {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontFamily: 'Geist_400Regular', marginBottom: 12 }}>{error}</Text> : null}
+      <Button label={generating ? 'Reviewing your activity…' : 'Run a 30-day audit'} onPress={() => void runAudit()} disabled={loading || generating} />
+      {!loading && !latest ? (
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12, lineHeight: 21 }}>
+          Audits use recent evidence and your configured AI provider. Add a provider in Settings to begin.
+        </Text>
+      ) : null}
+      {latest ? (
+        <>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 20, marginBottom: 12 }}>
+            {(['open', 'resolved'] as const).map(item => (
+              <Pressable key={item} accessibilityLabel={`${item} findings`} accessibilityState={{ selected: filter === item }} onPress={() => setFilter(item)} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', backgroundColor: filter === item ? COLORS.cream : COLORS.surface2 }}>
+                <Text style={{ color: filter === item ? COLORS.ink : COLORS.text, fontFamily: 'Geist_400Regular', textTransform: 'capitalize' }}>{item}</Text>
+              </Pressable>
+            ))}
+          </View>
+          {visible.length === 0 ? (
+            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 8 }}>
+              {filter === 'resolved' ? 'Ignored findings will appear here.' : 'No open findings in the latest audit.'}
+            </Text>
+          ) : visible.map(finding => {
+            const resolved = latest.findingStates?.[finding.id]?.status === 'ignored';
+            const color = finding.severity === 'high' ? COLORS.danger : finding.severity === 'medium' ? COLORS.domains.discipline : COLORS.muted;
+            return (
+              <View key={finding.id} style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, borderLeftWidth: 4, borderLeftColor: color, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
+                <Text style={{ color, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>{finding.severity} · {finding.type}</Text>
+                <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 6 }}>{finding.text}</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button label={resolved ? 'Restore' : 'Ignore'} secondary onPress={() => void setFindingState(finding, resolved
+                      ? { status: 'open', updatedAt: new Date().toISOString() }
+                      : { status: 'ignored', reason: 'Reviewed', updatedAt: new Date().toISOString() })} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button label="Ask Ved" secondary onPress={() => router.navigate('/ved')} />
+                  </View>
+                </View>
+              </View>
+            );
+          })}
+        </>
+      ) : null}
+    </Screen>
+  );
+}

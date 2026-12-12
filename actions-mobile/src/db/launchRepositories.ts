@@ -46,6 +46,29 @@ export type SettingRecord = DocumentRecord & {
   value: unknown;
 };
 
+export type AuditFindingState = {
+  status: 'open' | 'ignored';
+  reason?: string;
+  updatedAt?: string;
+};
+
+export type AuditRecord = DocumentRecord & {
+  period: { start: string; end: string };
+  domains: string[];
+  scoreChanges: { domain: string; previous: number; current: number; delta: number }[];
+  wins: string[];
+  failures: string[];
+  contradictions: string[];
+  patterns: string[];
+  risks: string[];
+  recommendations: string[];
+  nextPeriodFocus: string[];
+  supportingEvidenceIds: string[];
+  findingStates?: Record<string, AuditFindingState>;
+  analysisVersion: string;
+  createdAt: string;
+};
+
 export const habitsRepository = new SQLiteRepository<HabitRecord>('habits', 'id', [
   { column: 'domain', value: record => record.domain },
   { column: 'status', value: record => record.status },
@@ -108,6 +131,15 @@ export const gymSessionsRepository = new SQLiteRepository<DocumentRecord>('gymSe
   { column: 'date', value: record => typeof record.date === 'string' ? record.date : null },
   { column: 'axis', value: record => typeof record.axis === 'string' ? record.axis : null },
 ]);
+export const auditsRepository = new SQLiteRepository<AuditRecord>('audits', 'id', [
+  { column: 'periodStart', value: record => record.period.start },
+]);
+
+export async function getAllAudits(): Promise<AuditRecord[]> {
+  return (await auditsRepository.getAll()).sort((first, second) =>
+    first.period.start.localeCompare(second.period.start),
+  );
+}
 
 export const getAllHabits = () => habitsRepository.getAll();
 export const getHabitById = (id: string) => habitsRepository.getById(id);
