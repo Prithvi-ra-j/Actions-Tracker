@@ -13,6 +13,7 @@ import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
 import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
+import { MotionItem } from '../../src/ui/MotionItem';
 
 export default function LearnScreen() {
   const [topics, setTopics] = useState<LearningRecord[]>([]);
@@ -100,8 +101,8 @@ export default function LearnScreen() {
         <FlashList
           data={topics}
           keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
+          renderItem={({ item, index }) => (
+            <MotionItem index={index} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
               <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Learning · {item.status}</Text>
               <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
               <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, marginTop: 8 }}>{item.practiceCount ?? 0} practices</Text>
@@ -112,7 +113,7 @@ export default function LearnScreen() {
               <View style={{ marginTop: 8 }}>
                 <HoldToConfirm label="Hold to delete topic" onConfirm={() => void deleteTopic(item)} />
               </View>
-            </View>
+            </MotionItem>
           )}
         />
       )}

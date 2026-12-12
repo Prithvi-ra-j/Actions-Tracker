@@ -15,6 +15,7 @@ import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { Toast } from '../../src/ui/Toast';
 import { successHaptic } from '../../src/native/haptics';
+import { MotionItem } from '../../src/ui/MotionItem';
 
 function completeMilestone(goal: GoalRecord, target: GoalTarget): GoalTarget {
   return { ...target, completed: true, completionId: `milestone_${goal.id}_${target.id}_${Date.now()}_${Math.random().toString(36).slice(2)}`, completedOn: localDateStr(), completedAxis: goal.domain };
@@ -166,8 +167,8 @@ export default function GoalsScreen() {
         <FlashList
           data={goals}
           keyExtractor={item => item.id}
-          renderItem={({ item }) => (
-            <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
+          renderItem={({ item, index }) => (
+            <MotionItem index={index} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
               <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}><Text style={{ color: COLORS.accent }}>Goal</Text> · {item.status}</Text>
               <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
               <View style={{ height: 4, backgroundColor: COLORS.surface2, borderRadius: 2, overflow: 'hidden', marginTop: 14, marginBottom: 8 }}>
@@ -208,7 +209,7 @@ export default function GoalsScreen() {
               <View style={{ marginTop: 8 }}>
                 <HoldToConfirm label="Hold to delete goal" onConfirm={() => void deleteGoal(item)} />
               </View>
-            </View>
+            </MotionItem>
           )}
         />
       )}

@@ -11,6 +11,7 @@ import { useFocusEffect } from 'expo-router';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
+import { MotionItem } from '../../src/ui/MotionItem';
 
 export default function StatsScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
@@ -74,7 +75,7 @@ export default function StatsScreen() {
         </View>
       ) : null}
       {overview ? <>
-      {radarPoints.length >= 2 ? <View style={{ width: '100%', maxWidth: 280, alignSelf: 'center', marginBottom: 16 }}>
+      {radarPoints.length >= 2 ? <MotionItem variant="pop" style={{ width: '100%', maxWidth: 280, alignSelf: 'center', marginBottom: 16 }}>
         <Svg width="100%" height={240} viewBox="0 0 280 240" accessibilityLabel={`Evidence-backed scores: ${radarPoints.map(point => `${point.label} ${point.value}`).join(', ')}`}>
           <Circle cx={140} cy={120} r={78} fill="none" stroke={COLORS.border} />
           {radarPoints.map(point => <Line key={point.key} x1={140} y1={120} x2={point.tipX} y2={point.tipY} stroke={COLORS.border} />)}
@@ -82,16 +83,16 @@ export default function StatsScreen() {
           {radarPoints.map(point => <Circle key={`${point.key}-dot`} cx={point.x} cy={point.y} r={4} fill={COLORS.accent} />)}
           {radarPoints.map(point => <SvgText key={`${point.key}-label`} x={point.labelX} y={point.labelY} fill={COLORS.text} fontSize={10} textAnchor="middle">{point.label} {point.value}</SvgText>)}
         </Svg>
-      </View> : null}
+      </MotionItem> : null}
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Growth areas</Text>
       <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: 20, padding: 6 }}>
-        {GROWTH_AREAS.map(area => {
+        {GROWTH_AREAS.map((area, index) => {
           const attribute = overview.attributes[area.key];
           if (!attribute) return null;
           const state = attribute.paused ? 'Paused' : attribute.status === 'Calibrating' ? 'Calibrating' : attribute.momentum ?? 'Learning';
           return (
+          <MotionItem key={area.key} index={index}>
           <Pressable
-            key={area.key}
             accessibilityLabel={`${area.label} details`}
             onPress={() => setSelectedArea(current => current === area.key ? null : area.key)}
             accessibilityState={{ selected: selectedArea === area.key }}
@@ -104,7 +105,8 @@ export default function StatsScreen() {
             </View>
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10 }}>{state}</Text>
             <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 14 }}>{Number(attribute.lifetime.toFixed(2))}</Text>
-          </Pressable>
+            </Pressable>
+            </MotionItem>
           );
         })}
       </View>

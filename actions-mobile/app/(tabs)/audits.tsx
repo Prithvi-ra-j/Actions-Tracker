@@ -7,6 +7,7 @@ import { COLORS } from '../../src/theme/colors';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
+import { MotionItem } from '../../src/ui/MotionItem';
 
 type Finding = { id: string; type: string; text: string; severity: 'high' | 'medium' | 'low' };
 type Filter = 'open' | 'resolved';
@@ -115,11 +116,11 @@ export default function AuditsScreen() {
             <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 8 }}>
               {filter === 'resolved' ? 'Ignored findings will appear here.' : 'No open findings in the latest audit.'}
             </Text>
-          ) : visible.map(finding => {
+          ) : visible.map((finding, index) => {
             const resolved = latest.findingStates?.[finding.id]?.status === 'ignored';
             const color = finding.severity === 'high' ? COLORS.danger : finding.severity === 'medium' ? COLORS.domains.discipline : COLORS.muted;
             return (
-              <View key={finding.id} style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, borderLeftWidth: 4, borderLeftColor: color, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
+              <MotionItem key={finding.id} index={index} style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, borderLeftWidth: 4, borderLeftColor: color, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
                 <Text style={{ color, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>{finding.severity} · {finding.type}</Text>
                 <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 6 }}>{finding.text}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
@@ -136,7 +137,7 @@ export default function AuditsScreen() {
                     ))}
                   </View>
                 ) : null}
-              </View>
+              </MotionItem>
             );
           })}
         </>

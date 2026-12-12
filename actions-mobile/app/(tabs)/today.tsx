@@ -23,6 +23,7 @@ import { EmptyState } from '../../src/ui/EmptyState';
 import { Toast } from '../../src/ui/Toast';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { QuickLogSheet } from '../../src/ui/QuickLogSheet';
+import { MotionItem } from '../../src/ui/MotionItem';
 
 type TodayRow = HabitRecord & { occurrence: OccurrenceRecord | null };
 
@@ -260,14 +261,14 @@ export default function TodayScreen() {
           <FlashList
             data={rows}
             keyExtractor={item => item.id}
-            renderItem={({ item }) => <HabitRow row={item} onComplete={complete} />}
+            renderItem={({ item, index }) => <MotionItem index={index}><HabitRow row={item} onComplete={complete} /></MotionItem>}
           />
         </View>
       ) : (
         <FlashList
           data={rows.filter(row => row.id !== nextHabit?.id)}
           keyExtractor={item => item.id}
-          renderItem={({ item }) => <HabitRow row={item} onComplete={complete} />}
+          renderItem={({ item, index }) => <MotionItem index={index}><HabitRow row={item} onComplete={complete} /></MotionItem>}
         />
       )}
       {undo ? <Toast message="Habit completed." action="Undo" onAction={() => void undoCompletion()} /> : null}

@@ -28,6 +28,7 @@ import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { BodySection, useBodySection } from '../../src/ui/bodySection';
+import { MotionItem } from '../../src/ui/MotionItem';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MEALS: MealName[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
@@ -380,7 +381,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
   }
 
   return (
-    <Screen>
+    <Screen transitionKey={tab}>
       <Text style={labelStyle}>BODY · {tab}</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 39, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 6 }}>
         {tab === 'Train' ? 'Train, ' : tab === 'Fuel' ? 'Fuel, ' : 'Personal '}
@@ -495,12 +496,12 @@ function BodyContent({ tab }: { tab: BodySection }) {
           ) : null}
 
           <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>WORKOUTS · {date}</Text>
-          {todaySessions.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No workouts logged for this day yet.</Text></View> : todaySessions.map(session => (
-            <View key={session.id} style={cardStyle}>
+          {todaySessions.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No workouts logged for this day yet.</Text></View> : todaySessions.map((session, index) => (
+            <MotionItem key={session.id} index={index} style={cardStyle}>
               <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{session.title || 'Workout'}{session.isBenchmarkAttempt ? ' · Benchmark' : ''}</Text>
               <Text style={{ color: COLORS.muted, marginTop: 5 }}>{numeric(session.durationMinutes ?? session.minutes) ? `${numeric(session.durationMinutes ?? session.minutes)} min · ` : ''}{Array.isArray(session.exercises) ? session.exercises.map(exercise => `${exercise.name} ${exercise.sets}×${exercise.reps}${exercise.weight ? ` @ ${exercise.weight} kg` : ''}`).join(' · ') : display(session.detail)}</Text>
               {session.notes ? <Text style={{ color: COLORS.muted, marginTop: 6 }}>{session.notes}</Text> : null}
-            </View>
+            </MotionItem>
           ))}
         </>
       ) : null}
@@ -575,8 +576,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
           ) : null}
 
           <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>FOOD LOG · {date}</Text>
-          {foodEntries.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No food logged for this date yet.</Text></View> : foodEntries.map(entry => (
-            <View key={entry.id} style={[cardStyle, { flexDirection: 'row', gap: 8 }]}>
+          {foodEntries.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No food logged for this date yet.</Text></View> : foodEntries.map((entry, index) => (
+            <MotionItem key={entry.id} index={index} style={[cardStyle, { flexDirection: 'row', gap: 8 }]}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{entry.title}</Text>
                 <Text style={{ color: COLORS.muted, marginTop: 4 }}>{entry.meal || 'Meal'}{entry.serving ? ` · ${entry.serving}` : ''}</Text>
@@ -584,20 +585,20 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 {numeric(entry.fiber) || numeric(entry.sodium) ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Fiber {numeric(entry.fiber)} g · Sodium {numeric(entry.sodium)} mg</Text> : null}
               </View>
               <Button label="Remove" secondary onPress={() => void deleteFood(entry.id)} style={{ alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 12 }} />
-            </View>
+            </MotionItem>
           ))}
 
           {recentFoods.length ? (
             <>
               <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>RECENT FOODS · ADD AGAIN</Text>
-              {recentFoods.map(entry => (
-                <View key={entry.id} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {recentFoods.map((entry, index) => (
+                <MotionItem key={entry.id} index={index} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{display(entry.title)}</Text>
                     <Text style={{ color: COLORS.muted, marginTop: 3 }}>{display(entry.serving) || display(entry.meal)}</Text>
                   </View>
                   <Button label="Add" onPress={() => void repeatFood(entry)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
-                </View>
+                </MotionItem>
               ))}
             </>
           ) : null}
