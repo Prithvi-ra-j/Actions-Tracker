@@ -4,8 +4,7 @@ import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
-import { PrototypeIcon } from '../src/ui/PrototypeIcon';
-import { COLORS } from '../src/theme/colors';
+import { COLORS } from '../../src/theme/colors';
 import {
   appMetaRepository,
   habitsRepository,
@@ -23,12 +22,11 @@ import {
   relationsRepository,
   booksRepository,
   gymSessionsRepository,
-} from '../src/db/launchRepositories';
-import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, scheduleHabitReminder } from '../src/native/notifications';
-import { Screen } from '../src/ui/Screen';
-import { Pressable } from '../src/ui/Pressable';
-import { Button } from '../src/ui/Button';
-import { useMotionPreference } from '../src/theme/MotionPreference';
+} from '../../src/db/launchRepositories';
+import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, scheduleHabitReminder } from '../../src/native/notifications';
+import { Screen } from '../../src/ui/Screen';
+import { Button } from '../../src/ui/Button';
+import { useMotionPreference } from '../../src/theme/MotionPreference';
 
 export default function SettingsScreen() {
   const [haptics, setHaptics] = useState(true);
@@ -111,13 +109,6 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <Pressable
-        accessibilityLabel="Back"
-        onPress={() => router.back()}
-        style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface, marginBottom: 12 }}
-      >
-        <PrototypeIcon name="back" size={20} color={COLORS.text} />
-      </Pressable>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>More · Settings</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Make it <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>yours.</Text></Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 8 }}>Reminders</Text>

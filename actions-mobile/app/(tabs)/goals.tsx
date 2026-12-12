@@ -8,6 +8,7 @@ import { RADII } from '../../src/theme/radii';
 import { goalsRepository, GoalRecord, GoalTarget } from '../../src/db/launchRepositories';
 import { localDateStr } from '../../src/core/dateHelpers';
 import { Screen } from '../../src/ui/Screen';
+import { ChapterFilter } from '../../src/ui/ChapterFilter';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
 import { Button } from '../../src/ui/Button';
@@ -121,7 +122,8 @@ export default function GoalsScreen() {
   return (
     <Screen scroll={false}>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Goals</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 18 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 14 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
+      <ChapterFilter selected="goals" />
       {creating ? (
         <View style={{ marginBottom: 16 }}>
           <TextInput

@@ -8,6 +8,7 @@ import { RADII } from '../../src/theme/radii';
 import { learningsRepository, LearningRecord } from '../../src/db/launchRepositories';
 import { recordLearningPractice } from '../../src/db/learningPractice';
 import { Screen } from '../../src/ui/Screen';
+import { ChapterFilter } from '../../src/ui/ChapterFilter';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
 import { Button } from '../../src/ui/Button';
@@ -62,7 +63,8 @@ export default function LearnScreen() {
   return (
     <Screen scroll={false}>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Learning</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 18 }}>Keep <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>learning.</Text></Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 14 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
+      <ChapterFilter selected="learn" />
       {creating ? (
         <View style={{ marginBottom: 16 }}>
           <TextInput

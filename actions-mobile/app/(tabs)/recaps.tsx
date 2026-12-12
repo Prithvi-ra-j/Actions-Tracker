@@ -1,14 +1,14 @@
 import { useCallback, useState } from 'react';
 import { Share, Text, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
-import { PrototypeIcon } from '../src/ui/PrototypeIcon';
-import { localDateStr, subtractDays } from '../src/core/dateHelpers';
-import { weeklySummary } from '../src/core/weeklySummary';
-import { occurrencesRepository, OccurrenceRecord } from '../src/db/launchRepositories';
-import { COLORS } from '../src/theme/colors';
-import { Button } from '../src/ui/Button';
-import { Pressable } from '../src/ui/Pressable';
-import { Screen } from '../src/ui/Screen';
+import { useFocusEffect } from 'expo-router';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
+import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
+import { weeklySummary } from '../../src/core/weeklySummary';
+import { occurrencesRepository, OccurrenceRecord } from '../../src/db/launchRepositories';
+import { COLORS } from '../../src/theme/colors';
+import { Button } from '../../src/ui/Button';
+import { Pressable } from '../../src/ui/Pressable';
+import { Screen } from '../../src/ui/Screen';
 
 export default function RecapsScreen() {
   const [occurrences, setOccurrences] = useState<OccurrenceRecord[]>([]);
@@ -33,7 +33,6 @@ export default function RecapsScreen() {
 
   return (
     <Screen>
-      <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}><PrototypeIcon name="back" size={20} color={COLORS.text} /></Pressable>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>More · Recaps</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Your week, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in order.</Text></Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>

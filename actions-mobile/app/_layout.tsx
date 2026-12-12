@@ -61,9 +61,6 @@ export default function RootLayout() {
           <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" />
-            <Stack.Screen name="settings" />
-            <Stack.Screen name="recaps" />
-            <Stack.Screen name="ved" />
             <Stack.Screen name="debug" />
             <Stack.Screen name="habit-create" options={{ presentation: 'modal' }} />
           </Stack>

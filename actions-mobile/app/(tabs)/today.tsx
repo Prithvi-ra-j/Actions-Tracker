@@ -212,7 +212,7 @@ export default function TodayScreen() {
           {[
             { label: 'Rest day', action: () => void markRestDay() },
             { label: 'Log a note', action: () => { setOverflowOpen(false); setQuickLogOpen(true); } },
-            { label: 'Manage habits', action: () => router.push('/habit-create') },
+            { label: 'Manage habits', action: () => router.push('/habits') },
           ].map(item => (
             <Pressable
               key={item.label}

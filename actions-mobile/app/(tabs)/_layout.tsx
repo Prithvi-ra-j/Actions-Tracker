@@ -1,36 +1,91 @@
-import { ComponentProps, useEffect, useState } from 'react';
-import { Modal, Text, View } from 'react-native';
-import { Tabs, router } from 'expo-router';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { ComponentProps, useEffect, useRef, useState } from 'react';
+import { Text, View } from 'react-native';
+import { Tabs, router, usePathname } from 'expo-router';
+import Animated, { Easing, FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../src/theme/colors';
+import { BodySection, setBodySection, useBodySection } from '../../src/ui/bodySection';
 import { Pressable } from '../../src/ui/Pressable';
-import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
+import { PrototypeIcon, PrototypeIconName } from '../../src/ui/PrototypeIcon';
 import { QuickLogSheet } from '../../src/ui/QuickLogSheet';
 
-const tabConfig = [
-  { name: 'stats', title: 'Progress', icon: 'progress' },
-  { name: 'goals', title: 'Goals', icon: 'chapters' },
-  { name: 'body', title: 'Body', icon: 'body' },
-] as const;
+type NavItem = { key: string; title: string; icon: PrototypeIconName };
+
+const rootItems: NavItem[] = [
+  { key: 'stats', title: 'Progress', icon: 'progress' },
+  { key: 'goals', title: 'Chapters', icon: 'chapters' },
+  { key: 'body', title: 'Body', icon: 'body' },
+  { key: 'more', title: 'More', icon: 'more' },
+];
+const bodyItems: (NavItem & { key: BodySection })[] = [
+  { key: 'Train', title: 'Train', icon: 'body' },
+  { key: 'Fuel', title: 'Fuel', icon: 'meal' },
+  { key: 'Records', title: 'Records', icon: 'bars' },
+];
+const moreItems: { name: string; title: string; icon: PrototypeIconName }[] = [
+  { name: 'habits', title: 'Habits', icon: 'habit' },
+  { name: 'recaps', title: 'Recaps', icon: 'recaps' },
+  { name: 'ved', title: 'Ved', icon: 'ved' },
+  { name: 'you', title: 'You', icon: 'user' },
+  { name: 'settings', title: 'Settings', icon: 'settings' },
+];
+const moreRoutes = moreItems.map(item => item.name);
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
+type BarProps = TabBarProps & { menuOpen: boolean; setMenuOpen: (open: boolean) => void; onBarHeight: (height: number) => void };
 
-function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
+const ease = Easing.bezier(0.2, 0.8, 0.2, 1);
+
+function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, onBarHeight }: BarProps) {
   const insets = useSafeAreaInsets();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const bodySection = useBodySection();
   const [quickLogOpen, setQuickLogOpen] = useState(false);
-  const [capsuleWidth, setCapsuleWidth] = useState(0);
+  const [itemsWidth, setItemsWidth] = useState(0);
   const active = state.routes[state.index]?.name;
-  const activeIndex = menuOpen || active === 'learn' ? 3 : tabConfig.findIndex(item => item.name === active);
+  const group = active === 'body' ? 'body' : 'root';
+  const [shown, setShown] = useState(group);
+  const [animateItems, setAnimateItems] = useState(false);
+  const lastShown = useRef(shown);
+  const itemsOpacity = useSharedValue(1);
   const pillPosition = useSharedValue(0);
+  const pillWidth = useSharedValue(0);
   const pillOpacity = useSharedValue(0);
-  const itemWidth = Math.max(0, (capsuleWidth - 12) / 4);
+
+  const items = shown === 'body' ? bodyItems : rootItems;
+  const activeIndex = shown === 'body'
+    ? bodyItems.findIndex(item => item.key === bodySection)
+    : menuOpen || (active && moreRoutes.includes(active)) ? 3 : active === 'stats' ? 0 : active === 'goals' || active === 'learn' ? 1 : active === 'body' ? 2 : -1;
+  const itemWidth = itemsWidth / items.length;
+  const swapping = shown !== group;
+
   useEffect(() => {
-    pillPosition.set(withTiming(Math.max(activeIndex, 0) * itemWidth, { duration: 400, easing: Easing.bezier(0.2, 0.8, 0.2, 1) }));
-    pillOpacity.set(withTiming(activeIndex >= 0 && itemWidth > 0 ? 1 : 0, { duration: 250 }));
-  }, [activeIndex, itemWidth, pillPosition, pillOpacity]);
-  const pillStyle = useAnimatedStyle(() => ({ opacity: pillOpacity.get(), transform: [{ translateX: pillPosition.get() }] }));
+    if (!swapping) return;
+    itemsOpacity.set(withTiming(0, { duration: 150 }));
+    const timer = setTimeout(() => {
+      setAnimateItems(true);
+      setShown(group);
+      itemsOpacity.set(withTiming(1, { duration: 150 }));
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [swapping, group, itemsOpacity]);
+
+  useEffect(() => {
+    const visible = !swapping && activeIndex >= 0 && itemWidth > 0;
+    pillOpacity.set(withTiming(visible ? 1 : 0, { duration: 250 }));
+    if (!visible) return;
+    const x = activeIndex * itemWidth;
+    if (lastShown.current !== shown) {
+      lastShown.current = shown;
+      pillPosition.set(x);
+      pillWidth.set(itemWidth);
+    } else {
+      pillPosition.set(withTiming(x, { duration: 400, easing: ease }));
+      pillWidth.set(withTiming(itemWidth, { duration: 400, easing: ease }));
+    }
+  }, [activeIndex, itemWidth, shown, swapping, pillOpacity, pillPosition, pillWidth]);
+
+  const pillStyle = useAnimatedStyle(() => ({ opacity: pillOpacity.get(), width: pillWidth.get(), transform: [{ translateX: pillPosition.get() }] }));
+  const itemsStyle = useAnimatedStyle(() => ({ opacity: itemsOpacity.get() }));
 
   function navigate(name: string) {
     const route = state.routes.find(item => item.name === name);
@@ -39,63 +94,89 @@ function FloatingTabBar({ state, emitter, navigateToTab }: TabBarProps) {
     if (active !== name && !event.defaultPrevented) navigateToTab(route.key);
   }
 
+  function press(item: NavItem) {
+    if (shown === 'body') {
+      setBodySection(item.key as BodySection);
+      setMenuOpen(false);
+      navigate('body');
+    } else if (item.key === 'more') {
+      setMenuOpen(!menuOpen);
+    } else {
+      setMenuOpen(false);
+      if (item.key === 'body') setBodySection('Train');
+      navigate(item.key);
+    }
+  }
+
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: Math.max(insets.bottom, 14), paddingTop: 6, backgroundColor: COLORS.bg }}>
-        <Pressable accessibilityLabel="Dashboard" accessibilityRole="tab" accessibilityState={{ selected: active === 'today' }} onPress={() => navigate('today')} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active === 'today' ? '#33332f' : COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
+      <View onLayout={event => onBarHeight(event.nativeEvent.layout.height)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: insets.bottom + 14, backgroundColor: COLORS.bg }}>
+        <Pressable accessibilityLabel="Dashboard" accessibilityRole="tab" accessibilityState={{ selected: active === 'today' }} onPress={() => { setMenuOpen(false); navigate('today'); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active === 'today' ? '#33332f' : COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: '#000000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
           <PrototypeIcon name="dashboard" size={22} color={active === 'today' ? COLORS.text : COLORS.muted} />
         </Pressable>
-        <View onLayout={event => setCapsuleWidth(event.nativeEvent.layout.width)} style={{ flex: 1, height: 64, borderRadius: 32, flexDirection: 'row', padding: 6, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, width: itemWidth, borderRadius: 26, backgroundColor: '#33332f' }, pillStyle]} />
-          {tabConfig.map(({ name, title, icon }) => {
-            const selected = active === name;
-            return (
-              <Pressable key={name} accessibilityLabel={title} accessibilityRole="tab" accessibilityState={{ selected }} onPress={() => navigate(name)} style={{ flex: 1, minWidth: 0, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
-                <PrototypeIcon name={icon} size={20} color={selected ? COLORS.text : COLORS.muted} />
-                <Text numberOfLines={1} style={{ color: selected ? COLORS.text : COLORS.muted, fontFamily: 'Geist_700Bold', fontSize: 10 }}>{title}</Text>
-              </Pressable>
-            );
-          })}
-          <Pressable accessibilityLabel="More" accessibilityState={{ expanded: menuOpen }} onPress={() => setMenuOpen(true)} style={{ flex: 1, minWidth: 0, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
-            <PrototypeIcon name="more" size={20} color={activeIndex === 3 ? COLORS.text : COLORS.muted} />
-            <Text style={{ color: activeIndex === 3 ? COLORS.text : COLORS.muted, fontFamily: 'Geist_700Bold', fontSize: 10 }}>More</Text>
-          </Pressable>
+        <View style={{ flex: 1, height: 64, borderRadius: 32, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: '#000000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, borderRadius: 26, backgroundColor: '#33332f' }, pillStyle]} />
+          <Animated.View onLayout={event => setItemsWidth(event.nativeEvent.layout.width)} style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, right: 6, flexDirection: 'row' }, itemsStyle]}>
+            {items.map((item, index) => {
+              const selected = index === activeIndex;
+              return (
+                <Animated.View key={`${shown}-${item.key}`} entering={animateItems ? FadeInDown.delay(index * 35).duration(400) : undefined} style={{ flex: 1, minWidth: 0 }}>
+                  <Pressable accessibilityLabel={item.title} accessibilityRole={item.key === 'more' ? 'button' : 'tab'} accessibilityState={{ selected, ...(item.key === 'more' ? { expanded: menuOpen } : {}) }} onPress={() => press(item)} style={{ flex: 1, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
+                    <PrototypeIcon name={item.icon} size={20} color={selected ? COLORS.text : COLORS.muted} />
+                    <Text numberOfLines={1} style={{ color: selected ? COLORS.text : COLORS.muted, fontFamily: 'Geist_700Bold', fontSize: 10 }}>{item.title}</Text>
+                  </Pressable>
+                </Animated.View>
+              );
+            })}
+          </Animated.View>
         </View>
-        <Pressable accessibilityLabel="Quick log" onPress={() => setQuickLogOpen(true)} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.cream }}>
+        <Pressable accessibilityLabel="Quick log" onPress={() => { setMenuOpen(false); setQuickLogOpen(true); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.cream, shadowColor: '#000000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
           <PrototypeIcon name="add" size={24} color={COLORS.ink} />
         </Pressable>
       </View>
-      <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
-        <View style={{ flex: 1, justifyContent: 'center', paddingHorizontal: 22, backgroundColor: 'rgba(14,14,13,0.64)' }}>
-          <Pressable accessibilityLabel="Close menu" onPress={() => setMenuOpen(false)} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}><View /></Pressable>
-          <View accessibilityViewIsModal style={{ backgroundColor: COLORS.cream, borderRadius: 30, padding: 10, marginBottom: 60 }}>
-            <Pressable accessibilityLabel="Learning" onPress={() => { setMenuOpen(false); navigate('learn'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <PrototypeIcon name="learning" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Learning</Text>
-            </Pressable>
-            <Pressable accessibilityLabel="Recaps" onPress={() => { setMenuOpen(false); router.push('/recaps'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <PrototypeIcon name="recaps" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Recaps</Text>
-            </Pressable>
-            <Pressable accessibilityLabel="Ved" onPress={() => { setMenuOpen(false); router.push('/ved'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <PrototypeIcon name="ved" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Ved</Text>
-            </Pressable>
-            <Pressable accessibilityLabel="Settings" onPress={() => { setMenuOpen(false); router.push('/settings'); }} style={{ minHeight: 64, paddingHorizontal: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <PrototypeIcon name="settings" size={22} color={COLORS.ink} /><Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>Settings</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
       <QuickLogSheet visible={quickLogOpen} onClose={() => setQuickLogOpen(false)} />
     </>
   );
 }
+
 export default function TabLayout() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [barHeight, setBarHeight] = useState(0);
   return (
-    <Tabs tabBar={props => <FloatingTabBar {...props} />} screenOptions={{ headerShown: false }}>
-      <Tabs.Screen name="today" />
-      <Tabs.Screen name="stats" />
-      <Tabs.Screen name="goals" />
-      <Tabs.Screen name="body" />
-      <Tabs.Screen name="learn" />
-    </Tabs>
+    <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
+      <Tabs tabBar={props => <FloatingTabBar {...props} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onBarHeight={setBarHeight} />} screenOptions={{ headerShown: false }}>
+        <Tabs.Screen name="today" />
+        <Tabs.Screen name="stats" />
+        <Tabs.Screen name="goals" />
+        <Tabs.Screen name="body" />
+        <Tabs.Screen name="learn" options={{ href: null }} />
+        <Tabs.Screen name="habits" options={{ href: null }} />
+        <Tabs.Screen name="recaps" options={{ href: null }} />
+        <Tabs.Screen name="ved" options={{ href: null }} />
+        <Tabs.Screen name="you" options={{ href: null }} />
+        <Tabs.Screen name="settings" options={{ href: null }} />
+      </Tabs>
+      {menuOpen ? <MoreMenu bottom={barHeight} onClose={() => setMenuOpen(false)} /> : null}
+    </View>
+  );
+}
+
+function MoreMenu({ bottom, onClose }: { bottom: number; onClose: () => void }) {
+  const pathname = usePathname();
+  return (
+    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom, justifyContent: 'center', paddingHorizontal: 22 }}>
+      <Animated.View entering={FadeIn.duration(300)} exiting={FadeOut.duration(200)} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: 'rgba(14,14,13,0.64)' }}>
+        <Pressable accessibilityLabel="Close menu" haptic={false} onPress={onClose} style={{ flex: 1 }}><View /></Pressable>
+      </Animated.View>
+      <Animated.View entering={FadeInDown.duration(340).easing(ease)} exiting={FadeOut.duration(200)} accessibilityViewIsModal style={{ backgroundColor: COLORS.cream, borderRadius: 30, padding: 10, marginBottom: 60 }}>
+        {moreItems.map(item => (
+          <Pressable key={item.name} accessibilityLabel={item.title} onPress={() => { onClose(); router.navigate(`/${item.name}`); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 22, backgroundColor: pathname === `/${item.name}` ? '#e2d8c8' : 'transparent' }}>
+            <PrototypeIcon name={item.icon} size={22} color={COLORS.ink} />
+            <Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>{item.title}</Text>
+            <View style={{ opacity: 0.45 }}><PrototypeIcon name="forward" size={18} color={COLORS.ink} /></View>
+          </Pressable>
+        ))}
+      </Animated.View>
+    </View>
   );
 }

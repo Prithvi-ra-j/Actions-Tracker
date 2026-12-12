@@ -9,8 +9,7 @@ import { gymSessionsRepository, logsRepository } from '../../src/db/launchReposi
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
-
-type BodyTab = 'Train' | 'Fuel' | 'Records';
+import { BodySection, useBodySection } from '../../src/ui/bodySection';
 
 const labelStyle = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' as const };
 const inputStyle = { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 8 };
@@ -27,7 +26,11 @@ function amount(value: string): number | null {
 }
 
 export default function BodyScreen() {
-  const [tab, setTab] = useState<BodyTab>('Train');
+  const tab = useBodySection();
+  return <BodyContent key={tab} tab={tab} />;
+}
+
+function BodyContent({ tab }: { tab: BodySection }) {
   const [sessions, setSessions] = useState<DocumentRecord[]>([]);
   const [logs, setLogs] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,13 +109,6 @@ export default function BodyScreen() {
         {tab === 'Train' ? 'Train, ' : tab === 'Fuel' ? 'Fuel, ' : 'Personal '}
         <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>{tab === 'Train' ? 'quietly.' : tab === 'Fuel' ? 'without scolding.' : 'bests.'}</Text>
       </Text>
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-        {(['Train', 'Fuel', 'Records'] as const).map(item => (
-          <Pressable key={item} accessibilityLabel={item} accessibilityRole="tab" accessibilityState={{ selected: tab === item }} onPress={() => { setTab(item); setAdding(false); setTitle(''); setDetail(''); setMinutes(''); setProtein(''); setCarbs(''); setFat(''); setPage(0); setError(null); }} style={{ minHeight: 48, paddingHorizontal: 16, borderRadius: 24, borderWidth: 1, borderColor: tab === item ? COLORS.cream : COLORS.border, backgroundColor: tab === item ? COLORS.cream : 'transparent', justifyContent: 'center' }}>
-            <Text style={{ color: tab === item ? COLORS.ink : COLORS.text, fontFamily: 'Geist_400Regular' }}>{item}</Text>
-          </Pressable>
-        ))}
-      </View>
       {tab === 'Train' ? (
         <View style={{ backgroundColor: COLORS.cream, borderRadius: 24, padding: 18, marginBottom: 20 }}>
           <Text style={{ ...labelStyle, color: '#6b5e52' }}>Your training</Text>

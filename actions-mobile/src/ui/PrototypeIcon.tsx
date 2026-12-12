@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type PrototypeIconName = 'dashboard' | 'progress' | 'chapters' | 'body' | 'more' | 'add' | 'learning' | 'recaps' | 'ved' | 'settings' | 'back' | 'forward' | 'down' | 'up' | 'check' | 'meal' | 'water' | 'sleep' | 'note';
+export type PrototypeIconName = 'dashboard' | 'progress' | 'chapters' | 'body' | 'more' | 'add' | 'learning' | 'recaps' | 'ved' | 'settings' | 'habit' | 'user' | 'bars' | 'back' | 'forward' | 'down' | 'up' | 'check' | 'meal' | 'water' | 'sleep' | 'note';
 
 export function PrototypeIcon({ name, size = 22, color }: { name: PrototypeIconName; size?: number; color: string }) {
   return (
@@ -15,6 +15,9 @@ export function PrototypeIcon({ name, size = 22, color }: { name: PrototypeIconN
       {name === 'recaps' ? <><Rect x={5} y={4} width={14} height={16} rx={3} /><Path d="M9 9h6M9 13h3" /></> : null}
       {name === 'ved' ? <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /> : null}
       {name === 'settings' ? <><Path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><Circle cx={15} cy={7} r={2} /><Circle cx={9} cy={17} r={2} /></> : null}
+      {name === 'habit' ? <><Circle cx={12} cy={12} r={8} /><Path d="m8.5 12 2.5 2.5 4.5-5" /></> : null}
+      {name === 'user' ? <><Circle cx={12} cy={8} r={3.5} /><Path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5" /></> : null}
+      {name === 'bars' ? <Path d="M5 20V10M12 20V4M19 20v-7" /> : null}
       {name === 'back' ? <Path d="m15 6-6 6 6 6" /> : null}
       {name === 'forward' ? <Path d="m9 6 6 6-6 6" /> : null}
       {name === 'down' ? <Path d="m6 9 6 6 6-6" /> : null}
