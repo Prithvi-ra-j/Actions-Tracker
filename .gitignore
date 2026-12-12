@@ -4,6 +4,9 @@ node_modules/
 # Local self-hosted GitHub Actions runner (may contain credentials)
 /actions-runner/
 
+# Machine-specific OTA runbook
+/docs/actions-mobile/update-server/LOCAL-RUNBOOK.md
+
 # Build output (Vite)
 dist/
 
