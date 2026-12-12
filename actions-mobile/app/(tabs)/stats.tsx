@@ -12,6 +12,7 @@ import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
 import { MotionItem } from '../../src/ui/MotionItem';
+import { MotionProgress } from '../../src/ui/MotionProgress';
 
 export default function StatsScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
@@ -101,7 +102,7 @@ export default function StatsScreen() {
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: area.dot }} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{area.label}</Text>
-              <View style={{ height: 3, backgroundColor: COLORS.border, borderRadius: 2, marginTop: 6 }}><View style={{ height: 3, backgroundColor: COLORS.text, borderRadius: 2, width: `${100 * attribute.lifetime / (attribute.lifetime + 10)}%` }} /></View>
+              <MotionProgress progress={attribute.lifetime / (attribute.lifetime + 10)} style={{ height: 3, marginTop: 6 }} />
             </View>
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10 }}>{state}</Text>
             <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 14 }}>{Number(attribute.lifetime.toFixed(2))}</Text>

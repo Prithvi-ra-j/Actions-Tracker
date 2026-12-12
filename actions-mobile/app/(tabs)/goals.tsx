@@ -16,6 +16,7 @@ import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { Toast } from '../../src/ui/Toast';
 import { successHaptic } from '../../src/native/haptics';
 import { MotionItem } from '../../src/ui/MotionItem';
+import { MotionProgress } from '../../src/ui/MotionProgress';
 
 function completeMilestone(goal: GoalRecord, target: GoalTarget): GoalTarget {
   return { ...target, completed: true, completionId: `milestone_${goal.id}_${target.id}_${Date.now()}_${Math.random().toString(36).slice(2)}`, completedOn: localDateStr(), completedAxis: goal.domain };
@@ -171,9 +172,7 @@ export default function GoalsScreen() {
             <MotionItem index={index} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
               <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}><Text style={{ color: COLORS.accent }}>Goal</Text> · {item.status}</Text>
               <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
-              <View style={{ height: 4, backgroundColor: COLORS.surface2, borderRadius: 2, overflow: 'hidden', marginTop: 14, marginBottom: 8 }}>
-                <View style={{ height: 4, backgroundColor: COLORS.text, width: `${(item.targets?.length ? item.targets.filter(target => target.completed).length / item.targets.length : 0) * 100}%` }} />
-              </View>
+              <MotionProgress progress={item.targets?.length ? item.targets.filter(target => target.completed).length / item.targets.length : 0} color={COLORS.text} style={{ backgroundColor: COLORS.surface2, marginTop: 14, marginBottom: 8 }} />
               <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, textTransform: 'uppercase' }}>{(item.targets ?? []).filter(target => target.completed).length} of {(item.targets ?? []).length} steps</Text>
               {(item.targets ?? []).map(target => (
                 <Pressable

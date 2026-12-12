@@ -29,6 +29,7 @@ import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { BodySection, useBodySection } from '../../src/ui/bodySection';
 import { MotionItem } from '../../src/ui/MotionItem';
+import { MotionProgress } from '../../src/ui/MotionProgress';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MEALS: MealName[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
@@ -531,7 +532,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                         <Text style={fieldLabelStyle}>{label}</Text>
                         <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 18, marginTop: 5 }}>{Math.round(totals[key] * 10) / 10}<Text style={{ color: COLORS.muted, fontSize: 11 }}> {unit}</Text></Text>
                         {target !== undefined && target > 0 ? <Text style={{ color: COLORS.muted, fontSize: 11, marginTop: 3 }}>of {target} {unit} · {progress}%</Text> : null}
-                        {progress !== null ? <View accessibilityRole="progressbar" accessibilityLabel={`${label} progress`} accessibilityValue={{ min: 0, max: target ?? 0, now: Math.min(totals[key], target ?? 0) }} style={{ height: 4, borderRadius: 3, backgroundColor: COLORS.border, marginTop: 8 }}><View style={{ width: `${progress}%`, height: 4, borderRadius: 3, backgroundColor: COLORS.text }} /></View> : null}
+                        {progress !== null ? <View accessibilityRole="progressbar" accessibilityLabel={`${label} progress`} accessibilityValue={{ min: 0, max: target ?? 0, now: Math.min(totals[key], target ?? 0) }}><MotionProgress progress={progress / 100} style={{ marginTop: 8 }} /></View> : null}
                       </View>
                     );
                   })}

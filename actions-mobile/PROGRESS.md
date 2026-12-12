@@ -4,7 +4,7 @@
 
 The ZIP's phases require an Android device check before they are complete. None are device-verified yet; the older phase checkmarks below record earlier implementation steps, not full prototype parity.
 
-- [ ] Phase 0: colors, fonts, icons, and reduced motion exist; the full token and animation recipe set remains.
+- [ ] Phase 0: colors, fonts, icons, and reduced motion exist; directional screen transitions, staggered content, and animated progress now follow the prototype motion language. Remaining motion recipes and Android device verification are open.
 - [ ] Phase 1: floating navigation with sliding selection, Body Train/Fuel/Records in the nav, a persistent nav on every screen, and the full More menu exist; Android device verification remains.
 - [ ] Phase 2: core scoring and SQLite repositories exist; indexed range queries, centralized activity writes, and the Ved memory migration remain.
 - [ ] Phase 3: local quick-log parsing and confirmation, attributed notes, workouts, sleep, and tiny habit completion exist; the Habits screen, full dashboard, and unified write path remain.

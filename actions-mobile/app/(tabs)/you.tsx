@@ -9,6 +9,7 @@ import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { Screen } from '../../src/ui/Screen';
+import { MotionProgress } from '../../src/ui/MotionProgress';
 
 const label = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' as const };
 
@@ -45,9 +46,7 @@ export default function YouScreen() {
       {error ? <Button label="Retry" onPress={() => void load()} /> : (
         <View style={{ padding: 16, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{calibrated} of {GROWTH_AREAS.length} attributes calibrated</Text>
-          <View style={{ height: 3, backgroundColor: COLORS.border, borderRadius: 2, overflow: 'hidden', marginTop: 12 }}>
-            <View style={{ height: 3, width: `${calibrated / GROWTH_AREAS.length * 100}%`, backgroundColor: COLORS.text }} />
-          </View>
+          <MotionProgress progress={calibrated / GROWTH_AREAS.length} style={{ marginTop: 12 }} />
           <Text style={{ ...label, marginTop: 10 }}>Five active days, then four active weeks</Text>
         </View>
       )}
