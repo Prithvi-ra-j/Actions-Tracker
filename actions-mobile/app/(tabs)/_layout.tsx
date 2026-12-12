@@ -112,11 +112,11 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   return (
     <>
       <View onLayout={event => onBarHeight(event.nativeEvent.layout.height)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: insets.bottom + 14, backgroundColor: COLORS.bg }}>
-        <Pressable accessibilityLabel="Dashboard" accessibilityRole="tab" accessibilityState={{ selected: active === 'today' }} onPress={() => { setMenuOpen(false); navigate('today'); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active === 'today' ? '#33332f' : COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: '#000000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
+        <Pressable accessibilityLabel="Dashboard" accessibilityRole="tab" accessibilityState={{ selected: active === 'today' }} onPress={() => { setMenuOpen(false); navigate('today'); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active === 'today' ? COLORS.selectedSurface : COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
           <PrototypeIcon name="dashboard" size={22} color={active === 'today' ? COLORS.text : COLORS.muted} />
         </Pressable>
-        <View style={{ flex: 1, height: 64, borderRadius: 32, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: '#000000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
-          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, borderRadius: 26, backgroundColor: '#33332f' }, pillStyle]} />
+        <View style={{ flex: 1, height: 64, borderRadius: 32, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
+          <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, borderRadius: 26, backgroundColor: COLORS.selectedSurface }, pillStyle]} />
           <Animated.View onLayout={event => setItemsWidth(event.nativeEvent.layout.width)} style={[{ position: 'absolute', top: 6, bottom: 6, left: 6, right: 6, flexDirection: 'row' }, itemsStyle]}>
             {items.map((item, index) => {
               const selected = index === activeIndex;
@@ -131,7 +131,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
             })}
           </Animated.View>
         </View>
-        <Pressable accessibilityLabel="Quick log" onPress={() => { setMenuOpen(false); setQuickLogOpen(true); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.cream, shadowColor: '#000000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
+        <Pressable accessibilityLabel="Quick log" onPress={() => { setMenuOpen(false); setQuickLogOpen(true); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.cream, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
           <PrototypeIcon name="add" size={24} color={COLORS.ink} />
         </Pressable>
       </View>
@@ -172,7 +172,7 @@ function MoreMenu({ bottom, onClose }: { bottom: number; onClose: () => void }) 
       </Animated.View>
       <Animated.View entering={FadeInDown.duration(340).easing(ease)} exiting={FadeOut.duration(200)} accessibilityViewIsModal style={{ backgroundColor: COLORS.cream, borderRadius: 30, padding: 10, marginBottom: 60 }}>
         {moreItems.map(item => (
-          <Pressable key={item.name} accessibilityLabel={item.title} onPress={() => { onClose(); router.navigate(`/${item.name}`); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 22, backgroundColor: pathname === `/${item.name}` ? '#e2d8c8' : 'transparent' }}>
+          <Pressable key={item.name} accessibilityLabel={item.title} onPress={() => { onClose(); router.navigate(`/${item.name}`); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 22, backgroundColor: pathname === `/${item.name}` ? COLORS.selectedCream : 'transparent' }}>
             <PrototypeIcon name={item.icon} size={22} color={COLORS.ink} />
             <Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>{item.title}</Text>
             <View style={{ opacity: 0.45 }}><PrototypeIcon name="forward" size={18} color={COLORS.ink} /></View>

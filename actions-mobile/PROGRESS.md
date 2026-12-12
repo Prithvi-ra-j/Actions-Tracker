@@ -9,7 +9,7 @@ The ZIP's phases require an Android device check before they are complete. None 
 - [ ] Phase 2: core scoring and SQLite repositories exist; indexed range queries, centralized activity writes, and the Ved memory migration remain.
 - [ ] Phase 3: local quick-log parsing and confirmation, attributed notes, workouts, sleep, and tiny habit completion exist; the Habits screen, full dashboard, and unified write path remain.
 - [ ] Phase 4: progress credits, calibration, gated scores, radar, and separate goal/learning screens exist; attribute details and combined Chapters remain.
-- [ ] Phase 5: basic Body logging exists; full exercise sessions, derived personal records, and nutrition targets remain.
+- [x] Phase 5: Body logging, structured exercise sessions, derived personal records, and optional nutrition targets are implemented; physical-device verification remains.
 - [ ] Phase 6: basic Recaps exist; You, evidence log, baseline reveal, and image sharing remain.
 - [ ] Phase 7: basic reminders and JSON export exist; per-habit times, configurable quiet hours, scheduled resync, snapshots/restore, and memory settings remain.
 - [ ] Phase 8: Ved provides local summaries only; conversation, proposals, undoable actions, and an AI connection remain.
@@ -23,7 +23,7 @@ Phase 10 is now authorized and supersedes the earlier "Later" status for Ved, Au
 - [ ] P10.1 Audit active web workflows against current Expo implementation and define acceptance coverage. Partial inventory confirms Audits, full Ved, and several secondary workflows still need parity; this audit is not complete.
 - [ ] P10.2 Port Audits, including native persistence, finding lifecycle, evidence, and AI generation/setup. In progress: native audit persistence/screen, evidence-bounded generation, finding ignore/restore, and secure provider-key setup are implemented; legacy parity, provider integration, and Android device verification remain.
 - [ ] P10.3 Port Ved configuration, conversation/history, context, proposals/approval/undo, and memory/privacy.
-- [ ] P10.4 Complete Body/Food & Fitness, You, recaps/evidence, and remaining active web workflows.
+- [ ] P10.4 Complete Body/Food & Fitness, You, recaps/evidence, and remaining active web workflows. The web Body tracker workflows are now ported: date-based food logs with six nutrient totals, optional targets, recent-food repeat/remove, weekly workout plans, detailed exercise sessions, benchmark attempts, and personal-best tracking. You and recaps/evidence parity remain.
 - [ ] P10.5 Complete reminders, settings, and safe backup/restore parity.
 - [ ] P10.6 Finish regression, accessibility, Android-device, and release verification.
 

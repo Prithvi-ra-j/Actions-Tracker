@@ -42,17 +42,17 @@ function HabitRow({ row, onComplete, featured = false }: { row: TodayRow; onComp
   if (featured) {
     return (
       <Animated.View entering={FadeInDown.duration(600)} style={{ backgroundColor: COLORS.cream, borderRadius: 24, padding: 18, marginBottom: 14 }}>
-        <Text style={{ color: '#6b5e52', fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Next up</Text>
+        <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Next up</Text>
         <Text style={{ color: COLORS.ink, fontSize: 23, fontFamily: 'Geist_700Bold', marginTop: 16 }}>{row.name}</Text>
         {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-          <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: '#111111', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-            <PrototypeIcon name="check" size={18} color="#ffffff" />
-            <Text style={{ color: '#ffffff', fontFamily: 'Geist_700Bold' }}>Done</Text>
+          <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: COLORS.darkButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <PrototypeIcon name="check" size={18} color={COLORS.white} />
+            <Text style={{ color: COLORS.white, fontFamily: 'Geist_700Bold' }}>Done</Text>
           </Pressable>
-          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: '#6b5e52', alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_700Bold' }}>Tiny version</Text></Pressable> : null}
+          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_700Bold' }}>Tiny version</Text></Pressable> : null}
         </View>
-        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: '#6b5e52', fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 12 }}>Tiny version · {row.tinyVersion}</Text> : null}
+        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 12 }}>Tiny version · {row.tinyVersion}</Text> : null}
       </Animated.View>
     );
   }

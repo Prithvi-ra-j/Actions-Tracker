@@ -26,7 +26,9 @@ export function Button({
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: RADII.control,
-        backgroundColor: secondary ? COLORS.surface2 : COLORS.cream,
+        backgroundColor: secondary ? COLORS.surface : COLORS.cream,
+        borderWidth: secondary ? 1 : 0,
+        borderColor: secondary ? COLORS.border : 'transparent',
         paddingHorizontal: 20,
         opacity: disabled ? 0.45 : 1,
       }, style]}
