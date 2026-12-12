@@ -1,5 +1,5 @@
 
-# Actions Tracker
+# Actions
 
 ### A character sheet for the person you're becoming.
 
@@ -29,9 +29,9 @@ That's the idea.
 
 Games make progress feel good because you can *see* it. Real life is a little less helpful: nobody pops up to tell you that reading consistently might be paying off.
 
-Actions Tracker brings some of that visibility to six parts of your life:
+Actions brings some of that visibility to five visible parts of your life:
 
-**Vitality · Intellect · Judgment · Creation · Connection · Discipline**
+**Vitality · Intellect · Clarity · Creation · Connection**
 
 Your progress view reflects recorded activity and habit outcomes. Your goals can have milestones, and your learning has a place to land.
 

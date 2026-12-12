@@ -81,7 +81,7 @@ export default function AuditsScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>More · Audits</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Audits</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 8 }}>
         A closer <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>look.</Text>
       </Text>
@@ -89,7 +89,7 @@ export default function AuditsScreen() {
       {latest ? (
         <View style={{ padding: 14, marginBottom: 16, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>Latest 30-day audit</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, marginTop: 5 }}>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 5 }}>
             {latest.period.start.slice(0, 10)} — {latest.period.end.slice(0, 10)} · {latest.supportingEvidenceIds.length} cited records
           </Text>
           {latest.wins.length ? <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 12 }}>{latest.wins[0]}</Text> : null}
@@ -121,7 +121,7 @@ export default function AuditsScreen() {
             const color = finding.severity === 'high' ? COLORS.danger : finding.severity === 'medium' ? COLORS.domains.discipline : COLORS.muted;
             return (
               <MotionItem key={finding.id} index={index} style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, borderLeftWidth: 4, borderLeftColor: color, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
-                <Text style={{ color, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>{finding.severity} · {finding.type}</Text>
+                <Text style={{ color, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>{finding.severity} · {finding.type}</Text>
                 <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 6 }}>{finding.text}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                   {resolved

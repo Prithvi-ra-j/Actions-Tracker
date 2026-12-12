@@ -287,6 +287,6 @@ server.on('error', error => {
 });
 
 server.listen(port, host, () => {
-  console.log(`Actions Tracker update server listening on http://${host}:${port}`);
+  console.log(`Actions update server listening on http://${host}:${port}`);
   console.log(`Update storage: ${getStorageRoot()}`);
 });

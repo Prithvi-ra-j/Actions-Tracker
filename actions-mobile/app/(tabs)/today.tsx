@@ -7,7 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { COLORS } from '../../src/theme/colors';
 import { SPRING } from '../../src/theme/motion';
 import { RADII } from '../../src/theme/radii';
-import { localDateStr } from '../../src/core/dateHelpers';
+import { daysBetween, localDateStr, parseLocalDate } from '../../src/core/dateHelpers';
 import { completeOccurrence, createOccurrenceRecord, isHabitDue, summarizeToday } from '../../src/core/occurrenceEngine';
 import {
   habitsRepository,
@@ -43,7 +43,7 @@ function HabitRow({ row, onComplete, featured = false }: { row: TodayRow; onComp
   if (featured) {
     return (
       <Animated.View entering={FadeInDown.duration(600)} style={{ backgroundColor: COLORS.cream, borderRadius: 24, padding: 18, marginBottom: 14 }}>
-        <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Next up</Text>
+        <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>Next up</Text>
         <Text style={{ color: COLORS.ink, fontSize: 23, fontFamily: 'Geist_700Bold', marginTop: 16 }}>{row.name}</Text>
         {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
         <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
@@ -110,8 +110,10 @@ export default function TodayScreen() {
   const [undo, setUndo] = useState<{ occurrence: OccurrenceRecord } | null>(null);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [readingOpen, setReadingOpen] = useState(false);
-  const [levelUp, setLevelUp] = useState(false);
+  const [milestone, setMilestone] = useState(false);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
+  const [welcomeBack, setWelcomeBack] = useState(false);
+  const [restDay, setRestDay] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -120,7 +122,13 @@ export default function TodayScreen() {
       const today = localDateStr();
       const habits = await habitsRepository.getAll();
       const occurrences = await occurrencesRepository.getAll();
-      const restDay = await settingsRepository.getById('restDay');
+      const [restDaySetting, lastActive] = await Promise.all([
+        settingsRepository.getById('restDay'),
+        settingsRepository.getById('lastActiveDate'),
+      ]);
+      setRestDay(restDaySetting?.value === today);
+      setWelcomeBack(typeof lastActive?.value === 'string' && parseLocalDate(lastActive.value) !== null && daysBetween(lastActive.value, today) > 1);
+      await settingsRepository.create({ id: 'lastActiveDate', key: 'lastActiveDate', value: today });
       const day = new Date(`${today}T12:00:00`).getDay();
       for (const habit of habits.filter(item => item.status === 'active')) {
         if (!isHabitDue(habit.frequency, day)) continue;
@@ -128,8 +136,8 @@ export default function TodayScreen() {
           await occurrencesRepository.create(createOccurrenceRecord({
             habitId: habit.id,
             scheduledFor: today,
-            status: restDay?.value === today ? 'excused' : 'expected',
-            reason: restDay?.value === today ? 'rest_day' : undefined,
+            status: restDaySetting?.value === today ? 'excused' : 'expected',
+            reason: restDaySetting?.value === today ? 'rest_day' : undefined,
           }) as OccurrenceRecord);
         }
       }
@@ -156,7 +164,7 @@ export default function TodayScreen() {
     setRows(current => current.map(item => item.id === row.id ? { ...item, occurrence: completed } : item));
     setUndo({ occurrence: previous });
     const completedCount = rows.filter(item => item.occurrence?.status === 'completed').length + 1;
-    if (completedCount > 0 && completedCount % 5 === 0) setLevelUp(true);
+    if (completedCount > 0 && completedCount % 5 === 0) setMilestone(true);
     setTimeout(() => setUndo(null), 5000);
   }
 
@@ -190,7 +198,7 @@ export default function TodayScreen() {
     <Screen scroll={false}>
       <Animated.View entering={FadeInDown.duration(600)} style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 18 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.muted, fontSize: 10, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>Dashboard · {date}</Text>
+          <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>Today · {date}</Text>
           <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 16 }}>{greeting}</Text>
         </View>
         <Pressable
@@ -227,6 +235,18 @@ export default function TodayScreen() {
         </View>
       ) : null}
       {!loading && !error && nextHabit ? <HabitRow row={nextHabit} onComplete={complete} featured /> : null}
+      {!loading && welcomeBack ? (
+        <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 14, marginBottom: 12 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>Welcome back.</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 4 }}>No catch-up needed. Choose one small action and begin again.</Text>
+        </View>
+      ) : null}
+      {!loading && restDay ? (
+        <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, padding: 14, marginBottom: 12 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>Rest day.</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4 }}>Your planned actions are excused today. You can return tomorrow.</Text>
+        </View>
+      ) : null}
       {!loading && !error && rows.length > 0 ? (
         <Animated.View entering={FadeInDown.delay(100).duration(600)} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20, padding: 16, marginBottom: 12 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Done today</Text>
@@ -273,17 +293,17 @@ export default function TodayScreen() {
       )}
       {undo ? <Toast message="Habit completed." action="Undo" onAction={() => void undoCompletion()} /> : null}
       <QuickLogSheet visible={quickLogOpen} onClose={() => setQuickLogOpen(false)} />
-      {levelUp ? (
+      {milestone ? (
         <View
           accessibilityRole="alert"
           style={{ position: 'absolute', left: 24, right: 24, top: 180, bottom: 180, borderRadius: 24, backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.accent }}
         >
-          <Text style={{ color: COLORS.accent, fontSize: 40, fontWeight: '900' }}>5</Text>
-          <Text style={{ color: COLORS.text, fontSize: 22, fontWeight: '800', marginTop: 8 }}>A steady threshold crossed</Text>
+          <Text style={{ color: COLORS.accent, fontSize: 22, fontWeight: '800' }}>You showed up</Text>
+          <Text style={{ color: COLORS.text, fontSize: 16, marginTop: 8 }}>A small milestone worth noticing.</Text>
           <View style={{ marginTop: 16, width: 160 }}>
             <Pressable
-              accessibilityLabel="Dismiss level up"
-              onPress={() => setLevelUp(false)}
+              accessibilityLabel="Dismiss milestone"
+              onPress={() => setMilestone(false)}
               style={{ minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center' }}
             >
               <Text style={{ color: COLORS.onAccent, fontWeight: '800' }}>Continue</Text>

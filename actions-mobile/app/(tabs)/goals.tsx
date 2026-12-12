@@ -123,7 +123,7 @@ export default function GoalsScreen() {
 
   return (
     <Screen scroll={false}>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Goals</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Goals</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 14 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
       <ChapterFilter selected="goals" />
       {creating ? (
@@ -170,10 +170,10 @@ export default function GoalsScreen() {
           keyExtractor={item => item.id}
           renderItem={({ item, index }) => (
             <MotionItem index={index} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}><Text style={{ color: COLORS.accent }}>Goal</Text> · {item.status}</Text>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}><Text style={{ color: COLORS.accent }}>Goal</Text> · {item.status}</Text>
               <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
               <MotionProgress progress={item.targets?.length ? item.targets.filter(target => target.completed).length / item.targets.length : 0} color={COLORS.text} style={{ backgroundColor: COLORS.surface2, marginTop: 14, marginBottom: 8 }} />
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, textTransform: 'uppercase' }}>{(item.targets ?? []).filter(target => target.completed).length} of {(item.targets ?? []).length} steps</Text>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textTransform: 'uppercase' }}>{(item.targets ?? []).filter(target => target.completed).length} of {(item.targets ?? []).length} steps</Text>
               {(item.targets ?? []).map(target => (
                 <Pressable
                   key={target.id}

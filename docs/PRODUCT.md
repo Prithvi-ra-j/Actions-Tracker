@@ -16,10 +16,11 @@ This is the initial beachhead, not a claim that the product is only for this gro
 |---|---|---|
 | Vitality | `body` | Care for physical energy and health through movement, recovery, and sustainable routines. |
 | Intellect | `knowledge` | Learn, understand, and apply ideas. |
-| Judgment | `strategy` | Make considered decisions, plan, and reflect on what matters. |
+| Clarity | `strategy` | Make considered decisions, plan, and reflect on what matters. |
 | Creation | `creativity` | Practise creative work, make things, and bring ideas to completion. |
 | Connection | `social` | Build meaningful relationships and contribute to other people and shared efforts. |
-| Discipline | `discipline` | Follow through on chosen actions, including choosing rest when it is appropriate. |
+
+`Discipline` remains an internal engine key only. Display it nowhere; use "rhythm" for consistency language.
 
 These are user-facing names. Keep the existing internal keys so current records and saved data do not need a vocabulary migration. The quote themes in `src/data/quotes.js` may inform optional reflection copy; they are not definitions, evidence, or scoring inputs.
 

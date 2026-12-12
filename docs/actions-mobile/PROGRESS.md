@@ -10,20 +10,20 @@ The ZIP's phases require an Android device check before they are complete. None 
 - [ ] Phase 3: local quick-log parsing and confirmation, attributed notes, workouts, sleep, and tiny habit completion exist; the Habits screen, full dashboard, and unified write path remain.
 - [ ] Phase 4: progress credits, calibration, gated scores, radar, and separate goal/learning screens exist; attribute details and combined Chapters remain.
 - [x] Phase 5: Body logging, structured exercise sessions, derived personal records, and optional nutrition targets are implemented; physical-device verification remains.
-- [ ] Phase 6: basic Recaps exist; You, evidence log, baseline reveal, and image sharing remain.
+- [x] Phase 6: five-attribute Progress details and calm calibration copy, weekly/monthly Recaps with sharing and history, You profile and evidence-log controls are implemented; Android verification remains. Growth Model v2 is explicitly deferred.
 - [ ] Phase 7: basic reminders and JSON export exist; per-habit times, configurable quiet hours, scheduled resync, snapshots/restore, and memory settings remain.
 - [ ] Phase 8: Ved provides local summaries only; conversation, proposals, undoable actions, and an AI connection remain.
 
 Capacitor features additionally deferred from Expo include Audits and the full Ved provider, history, memory, and proposal workflows. User-data import is explicitly outside the ZIP's scope.
 
-## Full web-app parity — approved 2026-12-12
+## Full Expo completion — 2026-12-12
 
-Phase 10 is now authorized and supersedes the earlier "Later" status for Ved, Audits, and Food & Fitness. This is a multi-step migration; the existing Expo feature set is not yet at full parity. Preserve Expo data. Legacy IndexedDB import remains outside the original migration scope pending a separate data-import specification.
+The implementation order is: Body/Fitness, You/Recaps, reminders/settings/backup, hardening, then Ved and Audits last. The existing Expo feature set is not yet complete. Preserve Expo data. Legacy IndexedDB import remains outside the original migration scope pending a separate data-import specification.
 
 - [ ] P10.1 Audit active web workflows against current Expo implementation and define acceptance coverage. Partial inventory confirms Audits, full Ved, and several secondary workflows still need parity; this audit is not complete.
 - [ ] P10.2 Port Audits, including native persistence, finding lifecycle, evidence, and AI generation/setup. In progress: native audit persistence/screen, evidence-bounded generation, finding ignore/restore, and secure provider-key setup are implemented; legacy parity, provider integration, and Android device verification remain.
 - [ ] P10.3 Port Ved configuration, conversation/history, context, proposals/approval/undo, and memory/privacy.
-- [ ] P10.4 Complete Body/Food & Fitness, You, recaps/evidence, and remaining active web workflows. The web Body tracker workflows are now ported: date-based food logs with six nutrient totals, optional targets, recent-food repeat/remove, weekly workout plans, detailed exercise sessions, benchmark attempts, and personal-best tracking. You and recaps/evidence parity remain.
+- [ ] P10.4 Complete Body/Food & Fitness and remaining active web workflows. The web Body tracker workflows are now ported: date-based food logs with six nutrient totals, optional targets, recent-food repeat/remove, weekly workout plans, detailed exercise sessions, benchmark attempts, and personal-best tracking. Expo You, evidence-log controls, and weekly/monthly recaps are implemented; broader workflow parity remains.
 - [ ] P10.5 Complete reminders, settings, and safe backup/restore parity.
 - [ ] P10.6 Finish regression, accessibility, Android-device, and release verification.
 
@@ -76,8 +76,10 @@ Phase 10 is now authorized and supersedes the earlier "Later" status for Ved, Au
 
 - [x] P6.1 Incremental snapshots
 - [x] P6.2 Day-one state
-- [x] P6.3 Activity grid and attribute sheets
-- [x] P6.4 Calibration gating
+- [x] P6.3 Activity grid, five-attribute details, evidence mix, and weekly movement
+- [x] P6.4 Calm calibration copy and explainer; legacy 0–99 scores are not displayed
+- [x] P6.5 Weekly/monthly Recaps, share actions, and past-month selection
+- [x] P6.6 You identity line, evidence log view/edit/delete, privacy/about/licences/help/feedback
 
 ## Phase 7 - Settings and reminders
 

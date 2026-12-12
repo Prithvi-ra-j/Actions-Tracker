@@ -8,6 +8,8 @@ export type HabitRecord = DocumentRecord & {
   frequency: { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
   cue?: string;
   tinyVersion?: string;
+  reminderEnabled?: boolean;
+  reminderTime?: string;
   createdAt?: string;
   secondaryDomain?: string;
   primaryShare?: number;

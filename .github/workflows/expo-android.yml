@@ -89,7 +89,7 @@ jobs:
             -storepass changeit -keypass changeit \
             -alias actions-tracker-test \
             -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Actions Tracker Test,O=Local Testing,C=IN"
+            -dname "CN=Actions Test,O=Local Testing,C=IN"
 
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" sign \

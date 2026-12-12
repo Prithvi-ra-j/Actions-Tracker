@@ -9,6 +9,8 @@ import { Pressable } from '../../src/ui/Pressable';
 import { PrototypeIcon, PrototypeIconName } from '../../src/ui/PrototypeIcon';
 import { QuickLogSheet } from '../../src/ui/QuickLogSheet';
 
+export const unstable_settings = { initialRouteName: 'today' };
+
 type NavItem = { key: string; title: string; icon: PrototypeIconName };
 
 const rootItems: NavItem[] = [
@@ -25,8 +27,6 @@ const bodyItems: (NavItem & { key: BodySection })[] = [
 const moreItems: { name: string; title: string; icon: PrototypeIconName }[] = [
   { name: 'habits', title: 'Habits', icon: 'habit' },
   { name: 'recaps', title: 'Recaps', icon: 'recaps' },
-  { name: 'audits', title: 'Audits', icon: 'bars' },
-  { name: 'ved', title: 'Ved', icon: 'ved' },
   { name: 'you', title: 'You', icon: 'user' },
   { name: 'settings', title: 'Settings', icon: 'settings' },
 ];
@@ -112,7 +112,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   return (
     <>
       <View onLayout={event => onBarHeight(event.nativeEvent.layout.height)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingBottom: insets.bottom + 14, backgroundColor: COLORS.bg }}>
-        <Pressable accessibilityLabel="Dashboard" accessibilityRole="tab" accessibilityState={{ selected: active === 'today' }} onPress={() => { setMenuOpen(false); navigate('today'); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active === 'today' ? COLORS.selectedSurface : COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
+        <Pressable accessibilityLabel="Today" accessibilityRole="tab" accessibilityState={{ selected: active === 'today' }} onPress={() => { setMenuOpen(false); navigate('today'); }} style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: active === 'today' ? COLORS.selectedSurface : COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
           <PrototypeIcon name="dashboard" size={22} color={active === 'today' ? COLORS.text : COLORS.muted} />
         </Pressable>
         <View style={{ flex: 1, height: 64, borderRadius: 32, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, shadowColor: COLORS.shadow, shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.5, shadowRadius: 16, elevation: 12 }}>
@@ -124,7 +124,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                 <Animated.View key={`${shown}-${item.key}`} entering={animateItems ? FadeInDown.delay(index * 35).duration(400) : undefined} style={{ flex: 1, minWidth: 0 }}>
                   <Pressable accessibilityLabel={item.title} accessibilityRole={item.key === 'more' ? 'button' : 'tab'} accessibilityState={{ selected, ...(item.key === 'more' ? { expanded: menuOpen } : {}) }} onPress={() => press(item)} style={{ flex: 1, borderRadius: 26, alignItems: 'center', justifyContent: 'center', gap: 3 }}>
                     <PrototypeIcon name={item.icon} size={20} color={selected ? COLORS.text : COLORS.muted} />
-                    <Text numberOfLines={1} style={{ color: selected ? COLORS.text : COLORS.muted, fontFamily: 'Geist_700Bold', fontSize: 10 }}>{item.title}</Text>
+                    <Text numberOfLines={1} style={{ color: selected ? COLORS.text : COLORS.muted, fontFamily: 'Geist_700Bold', fontSize: 12 }}>{item.title}</Text>
                   </Pressable>
                 </Animated.View>
               );

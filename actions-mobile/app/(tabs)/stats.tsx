@@ -1,18 +1,20 @@
 import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
-import Svg, { Circle, Line, Polygon, Text as SvgText } from 'react-native-svg';
+import { useFocusEffect } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
 import { GROWTH_AREAS } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
-import { daysBetween, localDateStr } from '../../src/core/dateHelpers';
+import { localDateStr } from '../../src/core/dateHelpers';
+import { evidenceMix, evidenceMovedThisWeek, calibrationCopy } from '../../src/core/progressPresentation';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
-import { useFocusEffect } from 'expo-router';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
 import { MotionItem } from '../../src/ui/MotionItem';
 import { MotionProgress } from '../../src/ui/MotionProgress';
+
+const kicker = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
 
 export default function StatsScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
@@ -29,41 +31,21 @@ export default function StatsScreen() {
     return subscribeToActivityChanges(() => { void load(); });
   }, [load]));
 
-  const total = overview ? GROWTH_AREAS.reduce((sum, area) => sum + (overview.attributes[area.key]?.lifetime ?? 0), 0) : 0;
-  const selected = selectedArea ? overview?.attributes[selectedArea] : null;
-  const scoredAreas = overview && overview.firstActivityDate && daysBetween(overview.firstActivityDate, localDateStr()) >= 6
-    ? GROWTH_AREAS.flatMap(area => typeof overview.scores[area.key] === 'number' ? [{ ...area, value: overview.scores[area.key] as number }] : [])
-    : [];
-  const radarPoints = scoredAreas.map((area, index) => {
-    const angle = -Math.PI / 2 + index * 2 * Math.PI / scoredAreas.length;
-    return { ...area, x: 140 + Math.cos(angle) * 78 * area.value / 100, y: 120 + Math.sin(angle) * 78 * area.value / 100, tipX: 140 + Math.cos(angle) * 78, tipY: 120 + Math.sin(angle) * 78, labelX: 140 + Math.cos(angle) * 105, labelY: 120 + Math.sin(angle) * 105 };
-  });
+  const today = localDateStr();
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 12 }}>Progress</Text>
-      <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 20, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <View style={{ width: 64, height: 64, borderRadius: 18, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: COLORS.ink, fontSize: 30, fontFamily: 'InstrumentSerif_400Regular' }}>A</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontSize: 30, lineHeight: 34, fontFamily: 'InstrumentSerif_400Regular' }}>Your progress</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, marginTop: 4 }}>{Number(total.toFixed(2))} credits · lifetime</Text>
-        </View>
-      </View>
+      <Text style={{ ...kicker, marginBottom: 10 }}>Progress</Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular' }}>Small actions add up.</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 }}>
+        A quiet record of the evidence you leave behind. There are no grades or ranks here.
+      </Text>
+
       {error ? <View style={{ marginBottom: 20 }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>Could not load your progress.</Text><Button label="Retry" onPress={() => void load()} /></View> : null}
-      {!overview && !error ? <View style={{ height: 140, borderRadius: 20, backgroundColor: COLORS.surface, marginBottom: 20 }} /> : overview && total === 0 ? (
-        <View style={{ borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.surface2, height: 140, marginBottom: 20, justifyContent: 'center', alignItems: 'center' }}>
-          <Text style={{ color: COLORS.muted }}>Your activity preview</Text>
-          <View style={{ flexDirection: 'row', gap: 5, marginTop: 12 }}>
-            {Array.from({ length: 12 }).map((_, index) => (
-              <View key={index} style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.surface2, opacity: 0.6 }} />
-            ))}
-          </View>
-        </View>
-      ) : overview ? (
-        <View style={{ marginBottom: 20 }}>
-          <Text style={{ color: COLORS.muted, marginBottom: 10 }}>Last 28 days</Text>
+      {!overview && !error ? <View style={{ height: 140, borderRadius: 20, backgroundColor: COLORS.surface, marginBottom: 20 }} /> : null}
+      {overview && overview.calendar.length ? (
+        <View style={{ marginBottom: 24 }}>
+          <Text style={{ ...kicker, marginBottom: 10 }}>Last 28 days</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {overview.calendar.map(day => (
               <View
@@ -75,50 +57,71 @@ export default function StatsScreen() {
           </View>
         </View>
       ) : null}
-      {overview ? <>
-      {radarPoints.length >= 2 ? <MotionItem variant="pop" style={{ width: '100%', maxWidth: 280, alignSelf: 'center', marginBottom: 16 }}>
-        <Svg width="100%" height={240} viewBox="0 0 280 240" accessibilityLabel={`Evidence-backed scores: ${radarPoints.map(point => `${point.label} ${point.value}`).join(', ')}`}>
-          <Circle cx={140} cy={120} r={78} fill="none" stroke={COLORS.border} />
-          {radarPoints.map(point => <Line key={point.key} x1={140} y1={120} x2={point.tipX} y2={point.tipY} stroke={COLORS.border} />)}
-          {radarPoints.length > 2 ? <Polygon points={radarPoints.map(point => `${point.x},${point.y}`).join(' ')} fill={COLORS.accent} fillOpacity={0.15} stroke={COLORS.accent} /> : null}
-          {radarPoints.map(point => <Circle key={`${point.key}-dot`} cx={point.x} cy={point.y} r={4} fill={COLORS.accent} />)}
-          {radarPoints.map(point => <SvgText key={`${point.key}-label`} x={point.labelX} y={point.labelY} fill={COLORS.text} fontSize={10} textAnchor="middle">{point.label} {point.value}</SvgText>)}
-        </Svg>
-      </MotionItem> : null}
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Growth areas</Text>
-      <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: 20, padding: 6 }}>
+
+      <Text style={{ ...kicker, marginBottom: 10 }}>Your attributes</Text>
+      <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: RADII.card, padding: 6 }}>
         {GROWTH_AREAS.map((area, index) => {
-          const attribute = overview.attributes[area.key];
+          const attribute = overview?.attributes[area.key];
+          const expanded = selectedArea === area.key;
           if (!attribute) return null;
-          const state = attribute.paused ? 'Paused' : attribute.status === 'Calibrating' ? 'Calibrating' : attribute.momentum ?? 'Learning';
+          const state = attribute.paused ? 'Paused' : attribute.momentum ?? (attribute.status === 'Calibrated' ? 'Steady' : 'Learning');
+          const mix = evidenceMix(attribute);
           return (
-          <MotionItem key={area.key} index={index}>
-          <Pressable
-            accessibilityLabel={`${area.label} details`}
-            onPress={() => setSelectedArea(current => current === area.key ? null : area.key)}
-            accessibilityState={{ selected: selectedArea === area.key }}
-            style={{ minHeight: 48, borderRadius: 14, backgroundColor: selectedArea === area.key ? COLORS.surface2 : 'transparent', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-          >
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: area.dot }} />
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{area.label}</Text>
-              <MotionProgress progress={attribute.lifetime / (attribute.lifetime + 10)} style={{ height: 3, marginTop: 6 }} />
-            </View>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10 }}>{state}</Text>
-            <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 14 }}>{Number(attribute.lifetime.toFixed(2))}</Text>
-            </Pressable>
+            <MotionItem key={area.key} index={index}>
+              <Pressable
+                accessibilityLabel={`${area.label} details`}
+                onPress={() => setSelectedArea(current => current === area.key ? null : area.key)}
+                accessibilityState={{ expanded }}
+                style={{ minHeight: 62, borderRadius: 14, backgroundColor: expanded ? COLORS.surface2 : 'transparent', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+              >
+                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: area.dot }} />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 16 }}>{area.label}</Text>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Lifetime evidence · {attribute.recorded}</Text>
+                </View>
+                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{state}</Text>
+              </Pressable>
+              {expanded ? (
+                <View style={{ paddingHorizontal: 14, paddingBottom: 16 }}>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
+                    {calibrationCopy(attribute.status, attribute.activeDays, attribute.activeWeeks)}
+                  </Text>
+                  <Text style={{ ...kicker, marginTop: 18, marginBottom: 8 }}>Evidence mix</Text>
+                  <View accessibilityLabel={`Evidence mix: ${mix.segments.map(item => `${item.label} ${item.value}`).join(', ')}`} style={{ height: 8, flexDirection: 'row', overflow: 'hidden', borderRadius: 6, backgroundColor: COLORS.border }}>
+                    {mix.segments.map(segment => segment.share > 0 ? (
+                      <View key={segment.key} style={{ width: `${segment.share * 100}%`, height: '100%', backgroundColor: segment.key === 'completed' ? area.dot : segment.key === 'notes' ? COLORS.accent : COLORS.creamMuted }} />
+                    ) : null)}
+                  </View>
+                  {mix.segments.map(segment => (
+                    <View key={segment.key} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 7 }}>
+                      <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 8, backgroundColor: segment.key === 'completed' ? area.dot : segment.key === 'notes' ? COLORS.accent : COLORS.creamMuted }} />
+                      <Text style={{ flex: 1, color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{segment.label}</Text>
+                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{segment.value}</Text>
+                    </View>
+                  ))}
+                  <Text style={{ ...kicker, marginTop: 20, marginBottom: 8 }}>What moved this week</Text>
+                  {evidenceMovedThisWeek(attribute.recentItems, today).length ? evidenceMovedThisWeek(attribute.recentItems, today).map((item, itemIndex) => (
+                    <View key={`${item.date}-${item.name}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
+                      <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1, marginRight: 12 }}>{item.name}</Text>
+                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{item.date}</Text>
+                    </View>
+                  )) : <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>No new evidence recorded in the last seven days. Your earlier history stays here.</Text>}
+                  <Text style={{ ...kicker, marginTop: 20, marginBottom: 6 }}>How it works</Text>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
+                    This view reflects actions you have recorded and attributed here. A baseline takes time; unrecorded days are not treated as failures. Your history remains visible while we learn your usual rhythm.
+                  </Text>
+                </View>
+              ) : null}
             </MotionItem>
           );
         })}
       </View>
-      {selected ? <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: 20, padding: 16, marginTop: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 26 }}>{GROWTH_AREAS.find(area => area.key === selectedArea)?.label}</Text>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', marginTop: 8 }}>{Number(selected.lifetime.toFixed(2))} lifetime credits</Text>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', marginTop: 6 }}>{selectedArea && overview.scores[selectedArea] != null ? `Evidence score: ${overview.scores[selectedArea]}` : 'Evidence score unavailable'}</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6 }}>{selected.activeDays} active days · {selected.activeWeeks} active weeks</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6 }}>{selected.paused ? 'Learning paused' : selected.status === 'Calibrating' ? 'Learning your normal' : `${selected.momentum ?? 'Not enough baseline yet'}${selected.status === 'Provisional' ? ' · Early estimate' : ''}${selected.updatingHabits.length ? ' · Updating' : ''}`}</Text>
-      </View> : null}
-      </> : null}
+      {overview && GROWTH_AREAS.every(area => (overview.attributes[area.key]?.recorded ?? 0) === 0) ? (
+        <View style={{ borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginTop: 16 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Your first recorded action will appear here. There’s no need to fill every category.</Text>
+          <MotionProgress progress={0} style={{ height: 3, marginTop: 12 }} />
+        </View>
+      ) : null}
     </Screen>
   );
 }

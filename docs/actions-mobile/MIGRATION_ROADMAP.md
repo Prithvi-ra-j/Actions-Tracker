@@ -212,9 +212,11 @@ Steps:
 
 Steps:
 - P6.1 **Cache derived values**: compute scores and snapshots incrementally and store them (`statSnapshots`); never recompute from full log history at launch.
-- P6.2 Day-one state: one hero element + ghosted preview of the radar/grid, minimal copy.
-- P6.3 Activity grid (28 days), progress summary, attribute detail sheets, radar chart (`react-native-svg` or Skia; one heavy graphic max).
-- P6.4 Preserve the calibration gating rules from `src/core/calibration` (do not change the logic).
+- P6.2 Day-one state: one calm hero element + preview of the activity grid, minimal copy.
+- P6.3 Activity grid (28 days), five-attribute evidence summaries, attribute details, evidence-mix bar, and weekly movement; do not show the legacy 0–99 scores or radar presentation.
+- P6.4 Preserve the calibration gating rules from `src/core/calibration` (do not change the logic); use calm copy and explain evidence without adding Growth Model v2 points or caps.
+- P6.5 Weekly story recap with sharing, monthly recap, and past-month navigation.
+- P6.6 You profile and identity line; evidence-log view/edit/delete; privacy, about/licences, help, and feedback.
 
 **Done when:**
 - [ ] Stats opens without a visible stall with 6 months of generated test data (create a seed script in the new repo)
@@ -308,3 +310,4 @@ Steps:
 - [ ] Expo data writes are persistent, validated, and covered by tests; credential and destructive-data handling are verified.
 - [ ] All targeted tests, typecheck, lint, and release build pass.
 - [ ] Critical flows pass on a physical Android device; external service/store steps are completed or clearly identified as blockers.
+> Superseded by `ROADMAP_POLISH.md` for current Expo prioritisation. Ved and Audits remain deferred until later phases.

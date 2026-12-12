@@ -56,7 +56,7 @@ export default function VedScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>More · Ved · On device</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Ved · On device</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Ask, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>then decide.</Text></Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 16 }}>Local activity summaries. AI is not connected.</Text>
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface }} /> : error ? <Button label="Retry" onPress={() => void load()} /> : (

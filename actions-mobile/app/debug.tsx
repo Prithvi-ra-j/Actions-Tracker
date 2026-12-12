@@ -28,6 +28,10 @@ export default function DebugScreen() {
   const [results, setResults] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    if (!__DEV__) {
+      router.replace('/(tabs)/today');
+      return;
+    }
     const entries: [string, Repository<DocumentRecord>][] = [
       ['settings', settingsRepository],
       ['appMeta', appMetaRepository],

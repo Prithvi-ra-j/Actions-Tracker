@@ -6,14 +6,16 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Geist_400Regular, Geist_700Bold } from '@expo-google-fonts/geist';
 import { GeistMono_400Regular, GeistMono_500Medium } from '@expo-google-fonts/geist-mono';
 import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
-import { View } from 'react-native';
+import { AppState, View } from 'react-native';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
 import { COLORS } from '../src/theme/colors';
 import { MotionPreferenceProvider } from '../src/theme/MotionPreference';
-import { completeReminderHabit } from '../src/native/notifications';
+import { completeReminderHabit, syncHabitReminders } from '../src/native/notifications';
 import { localDateStr } from '../src/core/dateHelpers';
 import { UpdateNotification } from '../src/ui/UpdateNotification';
+import { getDatabase } from '../src/db/sqlite';
+import { flushDatabaseSnapshot } from '../src/db/snapshots';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_700Bold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
@@ -33,7 +35,7 @@ export default function RootLayout() {
       if (action === 'SNOOZE') {
         void Notifications.scheduleNotificationAsync({
           content: {
-            title: response.notification.request.content.title ?? 'Actions Tracker',
+            title: response.notification.request.content.title ?? 'Actions',
             body: response.notification.request.content.body ?? 'Take one step.',
             categoryIdentifier: 'habit_reminder',
             data: response.notification.request.content.data,
@@ -53,6 +55,17 @@ export default function RootLayout() {
     }).catch(() => undefined);
     return () => { active = false; subscription.remove(); };
   }, [fontsLoaded, fontError]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void syncHabitReminders().catch(() => undefined);
+      if (state === 'background' || state === 'inactive') {
+        void (async () => {
+          await flushDatabaseSnapshot(await getDatabase()).catch(() => undefined);
+        })();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

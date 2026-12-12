@@ -57,11 +57,11 @@ export default function OnboardingScreen() {
               </View>
             ))}
           </View>
-          <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 14 }}>A personal operating system</Text>
+          <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 14 }}>A personal operating system</Text>
           <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 40, fontFamily: 'InstrumentSerif_400Regular' }}>Without action, nothing <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>changes.</Text></Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21, marginTop: 14, marginBottom: 18 }}>Small things, done daily. Growth comes from real actions.</Text>
           <Button label="Begin" onPress={() => setWelcome(false)} />
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, textAlign: 'center', marginTop: 14 }}>No account. Your data stays on this phone.</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textAlign: 'center', marginTop: 14 }}>No account. Your data stays on this phone.</Text>
         </View>
       </Screen>
     );

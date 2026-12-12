@@ -290,3 +290,4 @@ Steps:
 ## 7. After launch (backlog, in the user's order of choice)
 
 Ved and Audits, Food & Fitness, iOS, free/pro entitlements. When any of these starts, write a new phase block here using the same format (Goal, Steps, Done when) before coding.
+> Superseded by `ROADMAP_POLISH.md` for current Expo prioritisation. Ved and Audits remain deferred until later phases.

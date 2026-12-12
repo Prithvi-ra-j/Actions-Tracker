@@ -12,6 +12,7 @@ export type GrowthAttribute = {
   momentum: 'Building' | 'Steady' | 'Resting' | null;
   paused: boolean;
   updatingHabits: { id: string; name: string; activeDays: number }[];
+  recentItems: { date: string; name: string; weight: number }[];
 };
 
 export type GrowthOverview = {

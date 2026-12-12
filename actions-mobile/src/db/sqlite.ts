@@ -4,10 +4,16 @@ import { SCHEMA_V1 } from './schema';
 
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+function markSnapshotDirty() {
+  void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty()).catch(() => undefined);
+}
+
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
     databasePromise = SQLite.openDatabaseAsync('actions-tracker.db').then(async db => {
       await db.execAsync(SCHEMA_V1);
+      const { restoreSnapshotIfEmpty } = await import('./snapshots');
+      await restoreSnapshotIfEmpty(db);
       return db;
     });
   }
@@ -57,6 +63,8 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
         keyValue,
         json,
       );
+      markSnapshotDirty();
+      void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty());
       return { ...record };
     }
     const columnNames = this.derivedColumns.map(item => item.column);
@@ -68,11 +76,15 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
       ...values,
       json,
     );
+    void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty()    );
+    markSnapshotDirty();
     return { ...record };
   }
 
   async delete(id: string): Promise<void> {
     const db = await this.db();
     await db.runAsync(`DELETE FROM ${this.table} WHERE ${String(this.keyColumn)} = ?`, id);
+    markSnapshotDirty();
+    void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty());
   }
 }

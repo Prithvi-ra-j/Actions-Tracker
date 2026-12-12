@@ -63,7 +63,7 @@ export default function LearnScreen() {
 
   return (
     <Screen scroll={false}>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Learning</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Learning</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 14 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
       <ChapterFilter selected="learn" />
       {creating ? (
@@ -103,9 +103,9 @@ export default function LearnScreen() {
           keyExtractor={item => item.id}
           renderItem={({ item, index }) => (
             <MotionItem index={index} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
-              <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>Learning · {item.status}</Text>
+              <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>Learning · {item.status}</Text>
               <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, marginTop: 8 }}>{item.practiceCount ?? 0} practices</Text>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>{item.practiceCount ?? 0} practices</Text>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                 <View style={{ flex: 1 }}><Button label="Log practice" onPress={() => void logPractice(item)} /></View>
                 <View style={{ flex: 1 }}><Button label="Edit" onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>

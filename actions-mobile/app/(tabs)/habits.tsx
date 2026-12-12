@@ -40,7 +40,7 @@ export default function HabitsScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>More · Habits</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Habits</Text>
       <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Every habit, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in view.</Text></Text>
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface, marginBottom: 8 }} /> : error ? <View style={{ marginBottom: 8 }}><Button label="Retry" onPress={() => void load()} /></View> : habits.map((habit, index) => {
         const mine = occurrences.filter(item => item.habitId === habit.id);
@@ -52,10 +52,10 @@ export default function HabitsScreen() {
             <Pressable accessibilityLabel={`Complete ${habit.name}`} accessibilityState={{ checked: done, disabled: !canComplete }} disabled={!canComplete} onPress={() => { if (todays) void complete(habit, todays); }} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: done ? COLORS.cream : COLORS.muted, backgroundColor: done ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
               {done ? <PrototypeIcon name="check" size={16} color={COLORS.ink} /> : null}
             </Pressable>
-            <View style={{ flex: 1 }}>
+            <Pressable accessibilityLabel={`View ${habit.name} habit details`} onPress={() => router.push(`/habit/${habit.id}`)} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
               <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 16 }}>{habit.name}</Text>
-              {habit.cue ? <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10, textTransform: 'uppercase', marginTop: 3 }}>{habit.cue}</Text> : null}
-            </View>
+              {habit.cue ? <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textTransform: 'uppercase', marginTop: 3 }}>{habit.cue}</Text> : null}
+            </Pressable>
             <View style={{ flexDirection: 'row', gap: 3 }}>
               {week.map(date => <View key={date} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: mine.some(item => item.scheduledFor === date && item.status === 'completed') ? COLORS.text : COLORS.border }} />)}
             </View>

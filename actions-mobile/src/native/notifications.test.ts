@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelHabitReminders, completeReminderHabit, scheduleHabitReminder } from './notifications';
+import { cancelHabitReminders, completeReminderHabit, isWithinQuietHours, parseReminderTime, scheduleHabitReminder } from './notifications';
 
 const notifications = vi.hoisted(() => ({
   getAllScheduledNotificationsAsync: vi.fn(),
@@ -67,5 +67,14 @@ describe('habit reminders', () => {
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
     expect(notifications.scheduleNotificationAsync).toHaveBeenNthCalledWith(1, expect.objectContaining({ trigger: expect.objectContaining({ type: 'weekly', weekday: 2 }) }));
     expect(notifications.scheduleNotificationAsync).toHaveBeenNthCalledWith(2, expect.objectContaining({ trigger: expect.objectContaining({ type: 'weekly', weekday: 4 }) }));
+  });
+
+  it('parses local reminder times and respects quiet hours across midnight', () => {
+    expect(parseReminderTime('18:35')).toEqual({ hour: 18, minute: 35 });
+    expect(parseReminderTime('25:00')).toEqual({ hour: 8, minute: 0 });
+    expect(isWithinQuietHours('23:30', { start: '22:00', end: '07:00' })).toBe(true);
+    expect(isWithinQuietHours('06:59', { start: '22:00', end: '07:00' })).toBe(true);
+    expect(isWithinQuietHours('07:00', { start: '22:00', end: '07:00' })).toBe(false);
+    expect(isWithinQuietHours('12:00', { start: '22:00', end: '07:00' })).toBe(false);
   });
 });

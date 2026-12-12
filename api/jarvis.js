@@ -1,4 +1,8 @@
 const MAX_BODY_BYTES = 256 * 1024;
+const MAX_TOKENS = 1024;
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_LIMIT = 20;
+const rateLimit = new Map();
 
 function json(res, status, body, headers = {}) {
   const response = res.status(status)
@@ -15,6 +19,25 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') {
     return json(res, 405, { error: 'Method not allowed', requestId });
+  }
+
+  const gatewayToken = process.env.AI_GATEWAY_TOKEN;
+  if (gatewayToken) {
+    const supplied = req.headers.authorization?.replace(/^Bearer\s+/i, '');
+    if (supplied !== gatewayToken) {
+      return json(res, 401, { error: 'Unauthorized.', requestId });
+    }
+  }
+
+  const clientIp = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+  const now = Date.now();
+  const state = rateLimit.get(clientIp);
+  const nextState = !state || now - state.startedAt >= RATE_WINDOW_MS
+    ? { startedAt: now, count: 1 }
+    : { startedAt: state.startedAt, count: state.count + 1 };
+  rateLimit.set(clientIp, nextState);
+  if (nextState.count > RATE_LIMIT) {
+    return json(res, 429, { error: 'Rate limit exceeded. Try again shortly.', requestId }, { 'Retry-After': '60' });
   }
 
   const providerKey = process.env.AI_PROVIDER_API_KEY || process.env.GROQ_API_KEY;
@@ -38,6 +61,22 @@ export default async function handler(req, res) {
     if (!body || !Array.isArray(body.messages) || body.messages.length === 0) {
       return json(res, 400, { error: 'messages[] is required.', requestId });
     }
+    if (body.messages.length > 40) {
+      return json(res, 400, { error: 'Too many messages.', requestId });
+    }
+
+    const allowedModels = (process.env.AI_ALLOWED_MODELS || process.env.AI_PROVIDER_MODEL || 'openai/gpt-oss-20b')
+      .split(',')
+      .map(model => model.trim())
+      .filter(Boolean);
+    const model = body.model || allowedModels[0];
+    if (!allowedModels.includes(model)) {
+      return json(res, 400, { error: 'Model is not allowed.', requestId });
+    }
+    const requestedTokens = Number(body.max_tokens);
+    const maxTokens = Number.isFinite(requestedTokens)
+      ? Math.max(1, Math.min(MAX_TOKENS, Math.floor(requestedTokens)))
+      : MAX_TOKENS;
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS || 30000));
@@ -54,10 +93,10 @@ export default async function handler(req, res) {
         'X-Request-Id': String(requestId),
       },
       body: JSON.stringify({
-        model: body.model || process.env.AI_PROVIDER_MODEL || 'openai/gpt-oss-20b',
+        model,
         messages: body.messages,
         temperature: body.temperature ?? 0.3,
-        max_tokens: body.max_tokens ?? 1024,
+        max_tokens: maxTokens,
         ...(body.response_format ? { response_format: body.response_format } : {}),
       }),
       signal: controller.signal,

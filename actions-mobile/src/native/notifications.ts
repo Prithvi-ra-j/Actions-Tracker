@@ -31,7 +31,7 @@ export async function prepareHabitReminders() {
 }
 
 export async function scheduleHabitReminder(habitName: string, hour: number, minute: number, habitId: string, frequency: HabitFrequency) {
-  const content = { title: 'Actions Tracker', body: `Take one step: ${habitName}`, categoryIdentifier: 'habit_reminder', data: { habitName, habitId } };
+  const content = { title: 'Actions', body: `Take one step: ${habitName}`, categoryIdentifier: 'habit_reminder', data: { habitName, habitId } };
   if (frequency.type === 'daily') {
     return [await Notifications.scheduleNotificationAsync({ content, trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute, channelId: 'habit-reminders' } })];
   }
@@ -41,6 +41,43 @@ export async function scheduleHabitReminder(habitName: string, hour: number, min
     identifiers.push(await Notifications.scheduleNotificationAsync({ content, trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: day + 1, hour, minute, channelId: 'habit-reminders' } }));
   }
   return identifiers;
+}
+
+export function parseReminderTime(value: unknown): { hour: number; minute: number } {
+  if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return { hour: 8, minute: 0 };
+  const [hour, minute] = value.split(':').map(Number);
+  return { hour: hour!, minute: minute! };
+}
+
+export function isWithinQuietHours(time: string, quietHours: { start?: string; end?: string } | null): boolean {
+  if (!quietHours?.start || !quietHours.end) return false;
+  const current = parseReminderTime(time);
+  const start = parseReminderTime(quietHours.start);
+  const end = parseReminderTime(quietHours.end);
+  const value = current.hour * 60 + current.minute;
+  const from = start.hour * 60 + start.minute;
+  const to = end.hour * 60 + end.minute;
+  if (from === to) return false;
+  return from < to ? value >= from && value < to : value >= from || value < to;
+}
+
+export async function syncHabitReminders() {
+  const enabled = await settingsRepository.getById('remindersEnabled');
+  if (enabled?.value !== true) return;
+  await cancelHabitReminders();
+  const [habits, quietHours] = await Promise.all([
+    habitsRepository.getAll(),
+    settingsRepository.getById('quietHours'),
+  ]);
+  const quiet = quietHours?.value && typeof quietHours.value === 'object'
+    ? quietHours.value as { start?: string; end?: string }
+    : { start: '22:00', end: '07:00' };
+  for (const habit of habits.filter(item => item.status === 'active' && item.reminderEnabled !== false)) {
+    const time = typeof habit.reminderTime === 'string' ? habit.reminderTime : '08:00';
+    if (isWithinQuietHours(time, quiet)) continue;
+    const { hour, minute } = parseReminderTime(time);
+    await scheduleHabitReminder(habit.name, hour, minute, habit.id, habit.frequency ?? { type: 'daily' });
+  }
 }
 
 export async function completeReminderHabit(habitId: string, reminderDate: string) {

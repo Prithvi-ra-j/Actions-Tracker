@@ -1,5 +1,6 @@
 const expoConfig = require('eslint-config-expo/flat');
 const base = Array.isArray(expoConfig) ? expoConfig : [expoConfig];
+const globals = require('globals');
 
 module.exports = [
   ...base,
@@ -17,6 +18,12 @@ module.exports = [
       'no-restricted-imports': ['error', {
         patterns: ['src/db/sqlite', 'expo-sqlite'],
       }],
+    },
+  },
+  {
+    files: ['update-server/**/*.mjs'],
+    languageOptions: {
+      globals: globals.node,
     },
   },
 ];

@@ -2,57 +2,138 @@ import { useCallback, useState } from 'react';
 import { Share, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
-import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
-import { weeklySummary } from '../../src/core/weeklySummary';
-import { occurrencesRepository, OccurrenceRecord } from '../../src/db/launchRepositories';
+import { localDateStr } from '../../src/core/dateHelpers';
+import { monthRange, recapWeekLabel, summarizeRecap, weekRange } from '../../src/core/recapSummary';
+import { logsRepository, occurrencesRepository, OccurrenceRecord } from '../../src/db/launchRepositories';
+import { DocumentRecord } from '../../src/db/repositories';
 import { COLORS } from '../../src/theme/colors';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { MotionItem } from '../../src/ui/MotionItem';
 
+const kicker = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
+
+function monthTitle(date: string) {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  return new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(year, month - 1, 1));
+}
+
 export default function RecapsScreen() {
   const [occurrences, setOccurrences] = useState<OccurrenceRecord[]>([]);
+  const [logs, setLogs] = useState<DocumentRecord[]>([]);
   const [week, setWeek] = useState(0);
-  const [card, setCard] = useState(0);
+  const [month, setMonth] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [notice, setNotice] = useState('');
+  const today = localDateStr();
 
   const load = useCallback(async () => {
     setError(false);
-    try { setOccurrences(await occurrencesRepository.getAll()); } catch { setError(true); } finally { setLoading(false); }
+    try {
+      const [nextOccurrences, nextLogs] = await Promise.all([occurrencesRepository.getAll(), logsRepository.getAll()]);
+      setOccurrences(nextOccurrences);
+      setLogs(nextLogs);
+    } catch { setError(true); } finally { setLoading(false); }
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const summary = weeklySummary(occurrences, subtractDays(localDateStr(), week * 7));
-  const cards = [
-    { label: 'Habits', value: String(summary.completed), detail: summary.completed === 1 ? 'habit completed' : 'habits completed' },
-    { label: 'Active days', value: String(summary.activeDays), detail: 'days with an action' },
-    { label: 'Rest', value: String(summary.restDays), detail: 'days marked for rest' },
-  ];
-  const current = cards[card]!;
+  const weekPeriod = weekRange(today, week);
+  const weekSummary = summarizeRecap(occurrences, logs, weekPeriod.startDate, weekPeriod.endDate);
+  const monthPeriod = monthRange(today, month);
+  const monthSummary = summarizeRecap(occurrences, logs, monthPeriod.startDate, monthPeriod.endDate);
+
+  async function share(kind: 'week' | 'month') {
+    const summary = kind === 'week' ? weekSummary : monthSummary;
+    const period = kind === 'week' ? recapWeekLabel(summary.startDate, summary.endDate) : monthTitle(summary.startDate);
+    const message = `${kind === 'week' ? 'My weekly recap' : 'My monthly recap'} · ${period}\nActions were recorded on ${summary.activeDays} ${summary.activeDays === 1 ? 'day' : 'days'}. ${summary.completed} habit ${summary.completed === 1 ? 'completion' : 'completions'} and ${summary.restDays} ${summary.restDays === 1 ? 'rest day' : 'rest days'} were recorded.`;
+    try {
+      await Share.share({ message });
+      setNotice('Your recap is ready to share.');
+    } catch {
+      setNotice('Sharing is not available right now.');
+    }
+  }
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>More · Recaps</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Your week, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in order.</Text></Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-        <Pressable accessibilityLabel="Previous week" onPress={() => { setWeek(value => value + 1); setCard(0); }} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={20} /></Pressable>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 10 }}>{summary.startDate} · {summary.endDate}</Text>
-        <Pressable accessibilityLabel="Next week" disabled={week === 0} onPress={() => { setWeek(value => Math.max(0, value - 1)); setCard(0); }} style={{ width: 48, height: 48, opacity: week === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={20} /></Pressable>
-      </View>
-      <View style={{ flexDirection: 'row', gap: 4, marginBottom: 16 }}>{cards.map((item, index) => <View key={item.label} style={{ flex: 1, height: 3, borderRadius: 2, backgroundColor: index <= card ? COLORS.text : COLORS.border }} />)}</View>
-      {loading ? <View style={{ height: 300, backgroundColor: COLORS.surface, borderRadius: 20 }} /> : error ? <Button label="Retry" onPress={() => void load()} /> : (
-        <MotionItem key={card} variant="pop" style={{ minHeight: 300, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20, padding: 20, justifyContent: 'space-between' }}>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 10, textTransform: 'uppercase' }}>{current.label}</Text>
-          <View><Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 96, lineHeight: 100 }}>{current.value}</Text><Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 16 }}>{current.detail}</Text></View>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Pressable accessibilityLabel="Previous recap card" disabled={card === 0} onPress={() => setCard(value => Math.max(0, value - 1))} style={{ width: 48, height: 48, opacity: card === 0 ? 0.3 : 1, justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={20} /></Pressable>
-            <Pressable accessibilityLabel="Next recap card" disabled={card === cards.length - 1} onPress={() => setCard(value => Math.min(cards.length - 1, value + 1))} style={{ width: 48, height: 48, opacity: card === cards.length - 1 ? 0.3 : 1, alignItems: 'flex-end', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={20} /></Pressable>
+      <Text style={{ ...kicker }}>More · Recaps</Text>
+      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 8 }}>
+        Your actions, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in view.</Text>
+      </Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginBottom: 20 }}>
+        A factual look back. Quiet days are simply quiet days.
+      </Text>
+      {loading ? <View style={{ height: 300, backgroundColor: COLORS.surface, borderRadius: 20 }} /> : error ? (
+        <View style={{ marginBottom: 20 }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>Could not load your recaps.</Text><Button label="Retry" onPress={() => void load()} /></View>
+      ) : (
+        <>
+          <Text style={{ ...kicker, marginBottom: 10 }}>This week</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+            <Pressable accessibilityLabel="Previous week" onPress={() => setWeek(value => value + 1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={20} /></Pressable>
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{recapWeekLabel(weekSummary.startDate, weekSummary.endDate)}</Text>
+            <Pressable accessibilityLabel="Next week" disabled={week === 0} onPress={() => setWeek(value => Math.max(0, value - 1))} style={{ width: 48, height: 48, opacity: week === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={20} /></Pressable>
           </View>
-        </MotionItem>
+          <MotionItem key={`week-${week}`} variant="pop">
+            <View style={{ minHeight: 290, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20, padding: 20, justifyContent: 'space-between' }}>
+              <View>
+                <Text style={{ ...kicker }}>A week in your records</Text>
+                <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 35, lineHeight: 40, marginTop: 16 }}>
+                  {weekSummary.activeDays === 0 ? 'A little room to begin.' : `Actions found a place on ${weekSummary.activeDays} ${weekSummary.activeDays === 1 ? 'day' : 'days'}.`}
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', gap: 12 }}>
+                {[
+                  { value: weekSummary.completed, label: 'Habit completions' },
+                  { value: weekSummary.activeDays, label: 'Active days' },
+                  { value: weekSummary.restDays, label: 'Rest days' },
+                ].map(item => (
+                  <View key={item.label} style={{ flex: 1 }}>
+                    <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 34 }}>{item.value}</Text>
+                    <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12 }}>{item.label}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
+                {weekSummary.completed} habit {weekSummary.completed === 1 ? 'completion' : 'completions'} and {weekSummary.restDays} {weekSummary.restDays === 1 ? 'rest day' : 'rest days'} are in this week’s log.
+              </Text>
+            </View>
+          </MotionItem>
+          <Button label="Share weekly recap" onPress={() => void share('week')} style={{ marginTop: 12 }} />
+
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 10 }}>
+            <Text style={{ ...kicker }}>Monthly recap</Text>
+            <View style={{ flexDirection: 'row' }}>
+              <Pressable accessibilityLabel="Previous month" onPress={() => setMonth(value => value + 1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={18} /></Pressable>
+              <Pressable accessibilityLabel="Next month" disabled={month === 0} onPress={() => setMonth(value => Math.max(0, value - 1))} style={{ width: 44, height: 44, opacity: month === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={18} /></Pressable>
+            </View>
+          </View>
+          <View style={{ padding: 18, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
+            <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 27 }}>{monthTitle(monthSummary.startDate)}</Text>
+            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 8 }}>
+              You recorded actions on {monthSummary.activeDays} {monthSummary.activeDays === 1 ? 'day' : 'days'}, with {monthSummary.completed} habit {monthSummary.completed === 1 ? 'completion' : 'completions'} and {monthSummary.restDays} {monthSummary.restDays === 1 ? 'rest day' : 'rest days'}.
+            </Text>
+            <Button label="Share monthly recap" onPress={() => void share('month')} secondary style={{ marginTop: 14 }} />
+          </View>
+
+          <Text style={{ ...kicker, marginTop: 28, marginBottom: 10 }}>Past recaps</Text>
+          <View style={{ borderRadius: 18, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10 }}>
+            {Array.from({ length: 5 }, (_, index) => index + 1).map(offset => {
+              const range = monthRange(today, offset);
+              const title = monthTitle(range.startDate);
+              return (
+                <Pressable key={range.startDate} accessibilityLabel={`View ${title} recap`} onPress={() => setMonth(offset)} style={{ minHeight: 52, borderBottomWidth: offset === 5 ? 0 : 1, borderBottomColor: COLORS.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 }}>
+                  <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{title}</Text>
+                  {month === offset ? <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>Viewing</Text> : <PrototypeIcon name="forward" color={COLORS.muted} size={17} />}
+                </Pressable>
+              );
+            })}
+          </View>
+          {notice ? <Text accessibilityRole="status" style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12 }}>{notice}</Text> : null}
+        </>
       )}
-      {!loading && !error ? <View style={{ marginTop: 16 }}><Button label="Share recap" onPress={() => { void Share.share({ message: `My Actions recap (${summary.startDate} to ${summary.endDate}): ${summary.completed} habit completions, ${summary.activeDays} active days, ${summary.restDays} rest days.` }).catch(() => setError(true)); }} /></View> : null}
     </Screen>
   );
 }
