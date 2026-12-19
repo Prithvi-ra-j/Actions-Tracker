@@ -235,27 +235,23 @@ Goal: users never think about backup, and a reinstall or new phone restores thei
 
 ### 6.1 What exists today
 
-Food logs with six nutrients (calories, protein, carbs, fat, fiber, sodium), optional targets, recent-food repeat/remove, weekly workout plan, exercise sessions, benchmark attempts, personal bests.
+Train supports per-set strength and bodyweight logging, cardio time/distance, a searchable curated movement list with recents, active session timing, a rest timer, starter templates, weekly routines, workout editing, and recorded lift bests.
+
+Fuel supports manual food logging for six nutrients, optional self-chosen targets, hide-numbers mode, recent and saved meal reuse, water/sleep entries, and food-entry removal. Selecting a recent or saved food prefills its previously entered serving and nutrition values. Curated Indian food suggestions are names only.
 
 ### 6.2 Gaps, in build order
 
 **Train**
-1. **Per-set logging** (`sets[]` with reps and weight each), replacing the single `{sets, reps, weight}` per exercise.
-2. **Exercise library + picker** with search and recents. Candidate open exercise dataset **[unverified: check licence before bundling]**; otherwise a small curated list of ~150 common movements.
-3. **Active workout screen** (thumb-zone, one-handed, large tap targets), **rest timer**, **workout summary**, session detail.
-4. Programs/templates: users can build their own; ship 3–4 simple starter templates (e.g. full body 3x, upper/lower). Progressive-overload hints are *suggestions only* (same nudge rules).
-5. Personal best detail.
+1. A separate workout detail/summary view and personal-best history are still outstanding; current entries can be edited in the session list.
+2. User-created, reusable workout programs are not yet supported; current weekly routines and starter templates are the available planning tools.
 
 **Fuel**
-6. **Food search** against the bundled India database (6.3). Recents first, then frequency.
-7. **Saved meals** (e.g. your daily whey + egg whites + soya).
-8. **Custom foods.** Create-in-flow, never a dead end.
-9. Meal detail; optional targets.
-10. Barcode scanning for packaged foods **after beta** (needs camera permission and a data source).
+1. Nutrition lookup remains manual: do not bundle a third-party dataset until its redistribution terms are verified. Recipes and serving sizes can vary, so never invent values for the name-only suggestions.
+2. A separate reusable custom-food library and serving-unit helpers (for example roti/katori/glass and raw/cooked distinctions) are still outstanding.
+3. Barcode scanning and packaged-food lookup remain later work, after dataset licensing and India coverage are assessed.
 
 **Records / quick-log tiles**
-11. **Water** and **Sleep** entry screens (tiles exist, screens don't).
-12. Personal bests and weekly Train/Fuel summaries (no judgment words).
+1. Personal-best history and richer weekly Train/Fuel summaries remain future work; water and sleep entry are already available in Fuel.
 
 ### 6.3 India-first food database
 

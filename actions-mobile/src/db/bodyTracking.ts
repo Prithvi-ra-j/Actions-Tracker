@@ -66,11 +66,23 @@ const HIDE_NUTRITION_SETTING = 'bodyHideNutritionNumbers';
 const SAVED_MEALS_SETTING = 'bodySavedMeals';
 
 export const COMMON_EXERCISES = [
-  'Bodyweight squat', 'Goblet squat', 'Barbell squat', 'Reverse lunge', 'Step-up',
-  'Push-up', 'Dumbbell bench press', 'Barbell bench press', 'Overhead press',
-  'One-arm dumbbell row', 'Bent-over row', 'Lat pulldown', 'Assisted pull-up',
-  'Romanian deadlift', 'Glute bridge', 'Hip thrust', 'Calf raise',
-  'Plank', 'Dead bug', 'Bird dog', 'Jumping jack', 'Brisk walk', 'Easy jog',
+  'Bodyweight squat', 'Goblet squat', 'Barbell squat', 'Front squat', 'Box squat',
+  'Reverse lunge', 'Walking lunge', 'Split squat', 'Bulgarian split squat', 'Step-up',
+  'Leg press', 'Leg extension', 'Hamstring curl', 'Calf raise', 'Romanian deadlift',
+  'Conventional deadlift', 'Sumo deadlift', 'Trap-bar deadlift', 'Good morning',
+  'Glute bridge', 'Hip thrust', 'Kettlebell swing', 'Farmer carry',
+  'Push-up', 'Incline push-up', 'Knee push-up', 'Diamond push-up', 'Dumbbell bench press',
+  'Barbell bench press', 'Incline dumbbell press', 'Incline barbell press', 'Chest fly',
+  'Overhead press', 'Dumbbell shoulder press', 'Lateral raise', 'Front raise',
+  'Triceps pushdown', 'Overhead triceps extension', 'Bench dip',
+  'One-arm dumbbell row', 'Bent-over row', 'Cable row', 'Seated cable row',
+  'Chest-supported row', 'T-bar row', 'Lat pulldown', 'Assisted pull-up',
+  'Pull-up', 'Chin-up', 'Face pull', 'Reverse fly', 'Dumbbell curl', 'Hammer curl',
+  'Plank', 'Side plank', 'Dead bug', 'Bird dog', 'Crunch', 'Bicycle crunch',
+  'Leg raise', 'Hanging knee raise', 'Russian twist', 'Mountain climber', 'Burpee',
+  'Jumping jack', 'High knees', 'Brisk walk', 'Hiking', 'Easy jog', 'Running',
+  'Stationary bike', 'Outdoor cycling', 'Indoor rowing', 'Swimming', 'Elliptical',
+  'Stair climbing', 'Jump rope', 'Dancing',
 ] as const;
 
 export const STARTER_WORKOUT_TEMPLATES = [
@@ -80,8 +92,8 @@ export const STARTER_WORKOUT_TEMPLATES = [
   { title: 'Gentle movement', exercises: ['Brisk walk', 'Bodyweight squat', 'Bird dog'] },
 ] as const;
 
-const CARDIO_NAME = /\b(cardio|run|running|jog|jogging|walk|walking|bike|biking|cycle|cycling|rowing|rower|swim|swimming|elliptical|treadmill|jump rope|spin class)\b/i;
-const BODYWEIGHT_NAME = /\b(plank|push.?up|bodyweight|dead bug|bird dog|jumping jack|burpee|mountain climber)\b/i;
+const CARDIO_NAME = /\b(cardio|run|running|jog|jogging|walk|walking|bike|biking|cycle|cycling|rowing|rower|swim|swimming|elliptical|treadmill|jump rope|spin class|hike|hiking|stair climbing|dancing)\b/i;
+const BODYWEIGHT_NAME = /\b(plank|push.?up|bodyweight|dead bug|bird dog|jumping jack|burpee|mountain climber|crunch|leg raise|high knees)\b/i;
 
 export function inferExerciseKind(name: string): ExerciseKind {
   if (CARDIO_NAME.test(name)) return 'cardio';
@@ -90,6 +102,13 @@ export function inferExerciseKind(name: string): ExerciseKind {
 }
 
 export type SavedMeal = Pick<FoodEntry, 'title' | 'meal' | 'serving' | 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'sodium'>;
+export type FoodSuggestion = {
+  title: string;
+  serving: string;
+  meal?: MealName;
+  source: 'recent' | 'saved' | 'curated';
+  nutrition?: Pick<FoodEntry, 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'sodium'>;
+};
 export type BodyWellnessEntry = DocumentRecord & {
   date: string;
   axis: 'body';
@@ -105,6 +124,58 @@ export const CURATED_INDIA_FOODS = [
   'Paneer bhurji', 'Curd / dahi', 'Khichdi', 'Aloo paratha', 'Besan chilla',
   'Vegetable pulao', 'Lemon rice', 'Thepla', 'Sprouts chaat', 'Banana',
 ] as const;
+
+export function getFoodSuggestions(
+  query: string,
+  recent: readonly SavedMeal[],
+  savedMeals: readonly SavedMeal[],
+): FoodSuggestion[] {
+  const normalizedQuery = query.trim().toLocaleLowerCase();
+  const loggedOptions: FoodSuggestion[] = [
+    ...recent.map(entry => ({
+      title: entry.title,
+      serving: entry.serving,
+      meal: entry.meal,
+      source: 'recent' as const,
+      nutrition: {
+        calories: entry.calories,
+        protein: entry.protein,
+        carbs: entry.carbs,
+        fat: entry.fat,
+        fiber: entry.fiber,
+        sodium: entry.sodium,
+      },
+    })),
+    ...savedMeals.map(entry => ({
+      title: entry.title,
+      serving: entry.serving,
+      meal: entry.meal,
+      source: 'saved' as const,
+      nutrition: {
+        calories: entry.calories,
+        protein: entry.protein,
+        carbs: entry.carbs,
+        fat: entry.fat,
+        fiber: entry.fiber,
+        sodium: entry.sodium,
+      },
+    })),
+  ];
+  const knownTitles = new Set(loggedOptions.map(option => option.title.trim().toLocaleLowerCase()));
+  const curatedOptions: FoodSuggestion[] = CURATED_INDIA_FOODS
+    .filter(title => !knownTitles.has(title.toLocaleLowerCase()))
+    .map(title => ({ title, serving: '', source: 'curated' }));
+  const seen = new Set<string>();
+  return [...loggedOptions, ...curatedOptions]
+    .filter(option => !normalizedQuery || option.title.toLocaleLowerCase().includes(normalizedQuery))
+    .filter(option => {
+      const key = `${option.title.trim().toLocaleLowerCase()}|${option.serving.trim().toLocaleLowerCase()}`;
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 12);
+}
 
 function requireDate(value: string) {
   if (!parseLocalDate(value)) throw new Error('Choose a valid date.');
@@ -194,7 +265,7 @@ export function getExerciseLibrary(query = '', recent: string[] = []): string[] 
     seen.add(key);
     return true;
   });
-  return ordered.filter(name => !normalizedQuery || name.toLocaleLowerCase().includes(normalizedQuery));
+  return ordered.filter(name => !normalizedQuery || name.toLocaleLowerCase().includes(normalizedQuery)).slice(0, 12);
 }
 
 function validateSavedMeals(value: unknown): SavedMeal[] {

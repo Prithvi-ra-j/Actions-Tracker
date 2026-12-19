@@ -4,9 +4,6 @@ node_modules/
 # Local self-hosted GitHub Actions runner (may contain credentials)
 /actions-runner/
 
-# Machine-specific OTA runbook
-/docs/actions-mobile/update-server/LOCAL-RUNBOOK.md
-
 # Build output (Vite)
 dist/
 
@@ -53,6 +50,7 @@ keystore_b64.txt
 
 # Planning docs, reference notes, screenshots and local tooling
 ACTIONS-TRACKER-2.0-MASTER-BLUEPRINT.md
+MASTER_PLAN.md
 TESTING-IMPLEMENTATION-PLAN.md
 references/
 impeccable-skills/

@@ -1,6 +1,6 @@
 import { ComponentProps, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, useWindowDimensions, View } from 'react-native';
-import { Tabs, router, usePathname } from 'expo-router';
+import { Href, Tabs, router, usePathname } from 'expo-router';
 import Animated, { Easing, FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../src/theme/colors';
@@ -27,11 +27,12 @@ const bodyItems: (NavItem & { key: BodySection })[] = [
   { key: 'Fuel', title: 'Fuel', icon: 'meal' },
   { key: 'Records', title: 'Records', icon: 'bars' },
 ];
-const moreItems: { name: string; title: string; icon: PrototypeIconName }[] = [
-  { name: 'habits', title: 'Habits', icon: 'habit' },
-  { name: 'recaps', title: 'Recaps', icon: 'recaps' },
-  { name: 'you', title: 'You', icon: 'user' },
-  { name: 'settings', title: 'Settings', icon: 'settings' },
+const moreItems: { name: string; title: string; icon: PrototypeIconName; href: Href }[] = [
+  { name: 'habits', title: 'Habits', icon: 'habit', href: '/(tabs)/habits' },
+  { name: 'recaps', title: 'Recaps', icon: 'recaps', href: '/(tabs)/recaps' },
+  { name: 'audits', title: 'Audits', icon: 'check', href: '/(tabs)/audits' },
+  { name: 'you', title: 'You', icon: 'user', href: '/(tabs)/you' },
+  { name: 'settings', title: 'Settings', icon: 'settings', href: '/(tabs)/settings' },
 ];
 const moreRoutes = moreItems.map(item => item.name);
 
@@ -199,7 +200,7 @@ function MoreMenu({ bottom, onClose }: { bottom: number; onClose: () => void }) 
       </Animated.View>
       <Animated.View entering={FadeInDown.duration(340).easing(ease)} exiting={FadeOut.duration(200)} accessibilityViewIsModal style={{ backgroundColor: COLORS.cream, borderRadius: RADII.menu, padding: 10, marginBottom: 60 }}>
         {moreItems.map(item => (
-          <Pressable key={item.name} accessibilityLabel={item.title} onPress={() => { onClose(); router.navigate(`/${item.name}`); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 18, borderRadius: 22, backgroundColor: pathname === `/${item.name}` ? COLORS.selectedCream : 'transparent' }}>
+          <Pressable key={item.name} accessibilityRole="button" accessibilityLabel={item.title} onPress={() => { onClose(); router.push(item.href); }} style={{ minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, borderRadius: 22, backgroundColor: pathname === `/${item.name}` || pathname === item.href ? COLORS.selectedCream : 'transparent' }}>
             <PrototypeIcon name={item.icon} size={22} color={COLORS.ink} />
             <Text style={{ flex: 1, color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 17 }}>{item.title}</Text>
             <View style={{ opacity: 0.45 }}><PrototypeIcon name="forward" size={18} color={COLORS.ink} /></View>

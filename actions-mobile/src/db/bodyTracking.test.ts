@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getExerciseLibrary, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry } from './bodyTracking';
+import { getExerciseLibrary, getFoodSuggestions, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry } from './bodyTracking';
 
 const getDatabaseMock = vi.hoisted(() => vi.fn());
 const gymSessionsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
@@ -51,6 +51,7 @@ describe('body workout tracking', () => {
       weight: 0,
       setRows: [],
     });
+    expect(normalizeExerciseEntry({ name: 'Outdoor cycling', sets: 3, reps: 10, weight: 20 }).kind).toBe('cardio');
   });
 
   it('preserves valid per-set values and fills incomplete legacy rows safely', () => {
@@ -66,7 +67,49 @@ describe('body workout tracking', () => {
 
   it('offers recent and curated movements with case-insensitive search', () => {
     const options = getExerciseLibrary('row', ['Cable row', 'Cable row']);
-    expect(options).toEqual(['Cable row', 'One-arm dumbbell row', 'Bent-over row']);
+    expect(options).toEqual([
+      'Cable row',
+      'One-arm dumbbell row',
+      'Bent-over row',
+      'Seated cable row',
+      'Chest-supported row',
+      'T-bar row',
+      'Indoor rowing',
+    ]);
+  });
+
+  it('searches an expanded movement library and caps the unfiltered picker list', () => {
+    expect(getExerciseLibrary('bulgarian')).toEqual(['Bulgarian split squat']);
+    expect(getExerciseLibrary()).toHaveLength(12);
+  });
+
+  it('reuses nutrition values from recent and saved foods without inventing curated values', () => {
+    const recent = [{
+      title: 'Oats', meal: 'Breakfast' as const, serving: '50 g',
+      calories: 190, protein: 7, carbs: 33, fat: 4, fiber: 5, sodium: 2,
+    }];
+    const saved = [{
+      title: 'Paneer bowl', meal: 'Lunch' as const, serving: '1 bowl',
+      calories: 420, protein: 28, carbs: 34, fat: 20, fiber: 6, sodium: 410,
+    }];
+
+    expect(getFoodSuggestions('oat', recent, saved)).toEqual([{
+      title: 'Oats',
+      serving: '50 g',
+      meal: 'Breakfast',
+      source: 'recent',
+      nutrition: { calories: 190, protein: 7, carbs: 33, fat: 4, fiber: 5, sodium: 2 },
+    }]);
+    expect(getFoodSuggestions('paneer', recent, saved)[0]).toMatchObject({
+      title: 'Paneer bowl',
+      source: 'saved',
+      nutrition: { calories: 420, protein: 28 },
+    });
+    expect(getFoodSuggestions('banana', recent, saved)[0]).toEqual({
+      title: 'Banana',
+      serving: '',
+      source: 'curated',
+    });
   });
 
   it('persists independent set values and rejects set-count mismatches', async () => {

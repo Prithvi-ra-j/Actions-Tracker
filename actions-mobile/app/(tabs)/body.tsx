@@ -21,7 +21,9 @@ import {
   SavedMeal,
   STARTER_WORKOUT_TEMPLATES,
   ExerciseKind,
+  FoodSuggestion,
   getExerciseLibrary,
+  getFoodSuggestions,
   formatBodyDate,
   getWeekday,
   inferExerciseKind,
@@ -317,18 +319,47 @@ function BodyContent({ tab }: { tab: BodySection }) {
   }, [sessions]);
   const exerciseOptions = useMemo(() => getExerciseLibrary(exerciseSearch, recentExercises), [exerciseSearch, recentExercises]);
   const searchableFoods = useMemo(() => {
-    const recent = [...logs].filter(entry => entry.type === 'meal')
+    const recent = [...logs].filter((entry): entry is DocumentRecord & FoodEntry =>
+      entry.type === 'meal'
+      && typeof entry.date === 'string'
+      && entry.axis === 'body'
+      && typeof entry.title === 'string'
+      && MEALS.includes(entry.meal as MealName)
+      && typeof entry.serving === 'string'
+      && typeof entry.createdAt === 'string'
+      && NUTRITION_FIELDS.every(({ key }) => typeof entry[key] === 'number' && Number.isFinite(entry[key])),
+    )
       .sort((a, b) => display(b.createdAt).localeCompare(display(a.createdAt)))
-      .map(entry => display(entry.title));
-    const query = foodSearch.trim().toLocaleLowerCase();
-    return [...new Set([...recent, ...CURATED_INDIA_FOODS])]
-      .filter(name => !query || name.toLocaleLowerCase().includes(query)).slice(0, 12);
-  }, [foodSearch, logs]);
+      .filter((entry, index, entries) => entries.findIndex(candidate =>
+        `${candidate.title.trim().toLocaleLowerCase()}|${candidate.serving.trim().toLocaleLowerCase()}`
+        === `${entry.title.trim().toLocaleLowerCase()}|${entry.serving.trim().toLocaleLowerCase()}`,
+      ) === index)
+      .slice(0, 8);
+    return getFoodSuggestions(foodSearch, recent, savedMeals);
+  }, [foodSearch, logs, savedMeals]);
   const waterTotal = logs.filter(entry => entry.date === date && entry.type === 'water').reduce((sum, entry) => sum + numeric(entry.amount), 0);
   const sleepTotal = logs.filter(entry => entry.date === date && entry.type === 'sleep').reduce((sum, entry) => sum + numeric(entry.amount), 0);
 
   function setFoodField<K extends keyof FoodDraft>(key: K, value: FoodDraft[K]) {
     setFoodDraft(current => ({ ...current, [key]: value }));
+  }
+
+  function selectFoodSuggestion(suggestion: FoodSuggestion) {
+    setFoodDraft(current => ({
+      ...current,
+      name: suggestion.title,
+      ...(suggestion.meal ? { meal: suggestion.meal } : {}),
+      ...(suggestion.nutrition ? {
+        serving: suggestion.serving,
+        calories: String(suggestion.nutrition.calories),
+        protein: String(suggestion.nutrition.protein),
+        carbs: String(suggestion.nutrition.carbs),
+        fat: String(suggestion.nutrition.fat),
+        fiber: String(suggestion.nutrition.fiber),
+        sodium: String(suggestion.nutrition.sodium),
+      } : {}),
+    }));
+    setFoodSearch('');
   }
 
   function setExerciseField(index: number, field: 'name' | 'sets' | 'reps' | 'weight' | 'durationMinutes' | 'distanceKm' | 'holdSeconds', value: string) {
@@ -908,9 +939,18 @@ function BodyContent({ tab }: { tab: BodySection }) {
             <View style={cardStyle}>
               <Text style={{ ...labelStyle, marginBottom: 12 }}>LOG FOOD</Text>
               <Field label="Food name" value={foodDraft.name} onChange={value => setFoodField('name', value)} />
-              <Field label="Search recent & curated foods" value={foodSearch} onChange={setFoodSearch} />
+              <Field label="Search recent, saved & curated foods" value={foodSearch} onChange={setFoodSearch} />
               <View style={{ backgroundColor: COLORS.surface2, borderRadius: 16, paddingHorizontal: 10, marginBottom: 10 }}>
-                {searchableFoods.map(name => <Pressable key={name} accessibilityRole="button" onPress={() => { setFoodField('name', name); setFoodSearch(''); }} style={{ minHeight: 42, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: COLORS.border }}><Text style={{ color: COLORS.text }}>{name}</Text></Pressable>)}
+                {searchableFoods.map((suggestion, index) => {
+                  const source = suggestion.source === 'recent' ? 'Recent' : suggestion.source === 'saved' ? 'Saved meal' : 'Curated name';
+                  const detail = suggestion.serving ? `${source} · ${suggestion.serving}` : suggestion.source === 'curated' ? `${source} · add nutrition values` : source;
+                  return (
+                    <Pressable key={`${suggestion.title}-${suggestion.serving}-${suggestion.source}-${index}`} accessibilityRole="button" accessibilityLabel={`${suggestion.title}, ${detail}`} onPress={() => selectFoodSuggestion(suggestion)} style={{ minHeight: 52, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+                      <Text style={{ color: COLORS.text }}>{suggestion.title}</Text>
+                      <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{detail}</Text>
+                    </Pressable>
+                  );
+                })}
               </View>
               <Text style={fieldLabelStyle}>Meal</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 }}>

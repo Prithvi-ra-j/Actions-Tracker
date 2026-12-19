@@ -13,7 +13,6 @@ import { COLORS } from '../src/theme/colors';
 import { MotionPreferenceProvider } from '../src/theme/MotionPreference';
 import { completeReminderHabit, syncHabitReminders } from '../src/native/notifications';
 import { localDateStr } from '../src/core/dateHelpers';
-import { UpdateNotification } from '../src/ui/UpdateNotification';
 import { getDatabase } from '../src/db/sqlite';
 import { flushDatabaseSnapshot } from '../src/db/snapshots';
 
@@ -78,7 +77,6 @@ export default function RootLayout() {
             <Stack.Screen name="debug" />
             <Stack.Screen name="habit-create" options={{ presentation: 'modal' }} />
           </Stack>
-          <UpdateNotification />
         </BottomSheetModalProvider></MotionPreferenceProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

@@ -212,7 +212,7 @@ export default function TodayScreen() {
         </Pressable>
         <Pressable
           accessibilityLabel="Open settings"
-          onPress={() => router.push('/settings')}
+          onPress={() => router.push('/(tabs)/settings')}
           style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface }}
         >
           <PrototypeIcon name="settings" size={22} color={COLORS.text} />
@@ -223,7 +223,7 @@ export default function TodayScreen() {
           {[
             { label: 'Rest day', action: () => void markRestDay() },
             { label: 'Log a note', action: () => { setOverflowOpen(false); setQuickLogOpen(true); } },
-            { label: 'Manage habits', action: () => router.push('/habits') },
+            { label: 'Manage habits', action: () => router.push('/(tabs)/habits') },
           ].map(item => (
             <Pressable
               key={item.label}

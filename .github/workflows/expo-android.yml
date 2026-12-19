@@ -1,10 +1,10 @@
-name: Build Expo Android APK
+name: Build and release Expo Android APK
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: expo-android-${{ github.ref }}
@@ -13,6 +13,7 @@ concurrency:
 jobs:
   build-apk:
     name: Build standalone Expo APK
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -30,6 +31,25 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: actions-mobile/package-lock.json
+
+      - name: Stamp increasing Android release version
+        id: release-version
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          const parts = config.expo.version.split('.');
+          const runNumber = Number(process.env.GITHUB_RUN_NUMBER);
+          if (parts.length !== 3 || parts.some(part => !/^\d+$/.test(part)) || !Number.isInteger(runNumber) || runNumber < 1) {
+            throw new Error('Expected a three-part app version and a valid GitHub run number.');
+          }
+          const version = `${parts[0]}.${parts[1]}.${runNumber}`;
+          config.expo.version = version;
+          config.expo.android.versionCode = 20000 + runNumber;
+          fs.writeFileSync('app.json', `${JSON.stringify(config, null, 2)}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=v${version}\n`);
+          console.log(`Release version: ${version}`);
+          NODE
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -85,48 +105,66 @@ jobs:
             sleep "$delay"
           done
 
-      - name: Sign APK for device testing
+      - name: Sign APK with the persistent release key
         working-directory: actions-mobile
+        env:
+          ACTIONS_RELEASE_KEYSTORE_BASE64: ${{ secrets.ACTIONS_RELEASE_KEYSTORE_BASE64 }}
+          ACTIONS_RELEASE_STORE_PASSWORD: ${{ secrets.ACTIONS_RELEASE_STORE_PASSWORD }}
+          ACTIONS_RELEASE_KEY_PASSWORD: ${{ secrets.ACTIONS_RELEASE_KEY_PASSWORD }}
+          ACTIONS_RELEASE_KEY_ALIAS: ${{ secrets.ACTIONS_RELEASE_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK_DIR="android/app/build/outputs/apk/release"
           APK_UNSIGNED="$APK_DIR/app-release-unsigned.apk"
-          APK_EXISTING="$APK_DIR/app-release.apk"
           APK_INPUT="$RUNNER_TEMP/app-release-to-sign.apk"
           APK_RELEASE="$APK_DIR/app-release.apk"
+          KEYSTORE="$RUNNER_TEMP/actions-tracker-release.p12"
+
+          if [[ -z "$ACTIONS_RELEASE_KEYSTORE_BASE64" || -z "$ACTIONS_RELEASE_STORE_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_ALIAS" ]]; then
+            echo "::error::Configure all four ACTIONS_RELEASE_* signing secrets before publishing."
+            exit 1
+          fi
+
+          printf '%s' "$ACTIONS_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          trap 'rm -f "$KEYSTORE" "$APK_INPUT" "$RUNNER_TEMP/app-release-signed.apk"' EXIT
 
           if [ -f "$APK_UNSIGNED" ]; then
             cp "$APK_UNSIGNED" "$APK_INPUT"
-          elif [ -f "$APK_EXISTING" ]; then
-            cp "$APK_EXISTING" "$APK_INPUT"
           else
             echo "No release APK was produced:"
             find android/app/build/outputs/apk -maxdepth 3 -type f -print || true
             exit 1
           fi
 
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/actions-tracker-test.keystore" \
-            -storepass changeit -keypass changeit \
-            -alias actions-tracker-test \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -dname "CN=Actions Test,O=Local Testing,C=IN"
-
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" sign \
-            --ks "$RUNNER_TEMP/actions-tracker-test.keystore" \
-            --ks-pass pass:changeit \
-            --key-pass pass:changeit \
+            --ks "$KEYSTORE" \
+            --ks-key-alias "$ACTIONS_RELEASE_KEY_ALIAS" \
+            --ks-pass "env:ACTIONS_RELEASE_STORE_PASSWORD" \
+            --key-pass "env:ACTIONS_RELEASE_KEY_PASSWORD" \
             --out "$RUNNER_TEMP/app-release-signed.apk" \
             "$APK_INPUT"
           "$APKSIGNER" verify --verbose "$RUNNER_TEMP/app-release-signed.apk"
           mv "$RUNNER_TEMP/app-release-signed.apk" "$APK_RELEASE"
-          echo "Signed standalone APK: $APK_RELEASE"
+          echo "Signed release APK: $APK_RELEASE"
 
-      - name: Upload standalone APK
+      - name: Publish GitHub Release
+        working-directory: actions-mobile
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.release-version.outputs.version }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            "android/app/build/outputs/apk/release/app-release.apk" \
+            --title "Actions Tracker $RELEASE_VERSION" \
+            --notes "Android release for Actions Tracker $RELEASE_VERSION." \
+            --latest
+
+      - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: actions-tracker-android-release-test-${{ github.run_number }}
+          name: actions-tracker-android-${{ steps.release-version.outputs.version }}
           path: actions-mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30

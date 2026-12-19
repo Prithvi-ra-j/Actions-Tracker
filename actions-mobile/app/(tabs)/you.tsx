@@ -231,7 +231,7 @@ export default function YouScreen() {
 
       <Text style={{ ...label, marginTop: 24, marginBottom: 8 }}>Preferences & support</Text>
       <View style={{ borderRadius: 18, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10 }}>
-        <Pressable accessibilityLabel="Appearance and motion settings" onPress={() => router.push('/settings')} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+        <Pressable accessibilityLabel="Appearance and motion settings" onPress={() => router.push('/(tabs)/settings')} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
           <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Appearance & motion</Text><Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Manage preferences</Text></View>
           <PrototypeIcon name="forward" color={COLORS.muted} size={17} />
         </Pressable>
@@ -244,7 +244,7 @@ export default function YouScreen() {
           <PrototypeIcon name="forward" color={COLORS.muted} size={17} />
         </Pressable>
       </View>
-      <View style={{ marginTop: 12 }}><Button label="Open privacy & data settings" secondary onPress={() => router.push('/settings')} /></View>
+      <View style={{ marginTop: 12 }}><Button label="Open privacy & data settings" secondary onPress={() => router.push('/(tabs)/settings')} /></View>
 
       {overview ? (
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, textAlign: 'center', marginTop: 18 }}>

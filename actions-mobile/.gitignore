@@ -30,11 +30,6 @@ yarn-error.*
 # macOS
 .DS_Store
 *.pem
-!update-server/certs/certificate.pem
-update-server/LOCAL-RUNBOOK.md
-update-server/logs/
-update-server/storage/
-
 # local env files
 .env*.local
 
