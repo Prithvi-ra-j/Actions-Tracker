@@ -51,13 +51,6 @@ jobs:
           console.log(`Release version: ${version}`);
           NODE
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-
       - name: Configure Android SDK
         run: |
           echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
@@ -77,6 +70,13 @@ jobs:
 
       - name: Generate native Android project
         run: npx expo prebuild --platform android --non-interactive
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
 
       - name: Build standalone release APK
         working-directory: actions-mobile/android
