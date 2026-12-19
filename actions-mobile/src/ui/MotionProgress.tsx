@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { COLORS } from '../theme/colors';
-import { MOTION_EASING } from '../theme/motion';
+import { DURATION } from '../theme/motion';
 
 export function MotionProgress({
   progress,
@@ -17,7 +17,7 @@ export function MotionProgress({
   const target = Math.max(0, Math.min(1, progress));
 
   useEffect(() => {
-    value.set(withTiming(target, { duration: 900, easing: MOTION_EASING }));
+    value.set(withTiming(target, { duration: DURATION.fill, easing: Easing.linear }));
   }, [target, value]);
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: value.value }] }));

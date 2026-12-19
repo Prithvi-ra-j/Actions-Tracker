@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
 import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
 import { isHabitDue } from '../../src/core/occurrenceEngine';
 import { habitsRepository, occurrencesRepository, settingsRepository, HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
@@ -84,17 +86,17 @@ export default function HabitDetailScreen() {
       <Pressable accessibilityLabel="Back to habits" onPress={() => router.back()} style={{ minHeight: 44, justifyContent: 'center', marginBottom: 8 }}>
         <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>‹ Habits</Text>
       </Pressable>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular' }}>{habit.name}</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>{habit.name}</Text>
       {habit.cue ? <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, marginTop: 14 }}>Cue · {habit.cue}</Text> : null}
       {habit.tinyVersion ? <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15, marginTop: 8 }}>Tiny version · {habit.tinyVersion}</Text> : null}
       {daysAway !== null && daysAway >= 2 ? (
         <View style={{ backgroundColor: COLORS.surface, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginTop: 18 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold', fontSize: 16 }}>Welcome back.</Text>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Welcome back.</Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 5 }}>No need to make up for missed days. Start again with the tiny version if that helps.</Text>
         </View>
       ) : null}
       <View style={{ marginTop: 24, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold', fontSize: 18 }}>Last 30 days</Text>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 18 }}>Last 30 days</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>Most recent on the right</Text>
       </View>
       <View accessibilityLabel="Habit activity for the last 30 days" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>

@@ -1,11 +1,14 @@
 import { useCallback, useState } from 'react';
-import { Alert, Share, Text, TextInput, View } from 'react-native';
+import { Alert, Share, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { GROWTH_AREAS } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
 import { EvidenceLogRecord, deleteEvidenceLog, listEvidenceLog, updateEvidenceLog } from '../../src/db/evidenceLog';
 import { occurrencesRepository, settingsRepository } from '../../src/db/launchRepositories';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
+import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { RADII } from '../../src/theme/radii';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
@@ -18,7 +21,7 @@ const inputStyle = { minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Re
 function entryTitle(entry: EvidenceLogRecord) {
   if (typeof entry.title === 'string' && entry.title.trim()) return entry.title;
   if (typeof entry.value === 'string' && entry.value.trim()) return entry.value;
-  return String(entry.type ?? 'Evidence').replaceAll('_', ' ');
+  return String(entry.type ?? 'Activity').replaceAll('_', ' ');
 }
 
 function entryType(type?: string) {
@@ -31,7 +34,7 @@ function entryType(type?: string) {
     finished_piece: 'Finished work',
     personal_record: 'Personal record',
   };
-  return type ? labels[type] ?? type.replaceAll('_', ' ') : 'Evidence';
+  return type ? labels[type] ?? type.replaceAll('_', ' ') : 'Activity';
 }
 
 export default function YouScreen() {
@@ -91,7 +94,7 @@ export default function YouScreen() {
     try {
       await updateEvidenceLog(entry.id, entryDraft);
       setEditingEntry(null);
-      setNotice('Evidence updated.');
+      setNotice('Activity updated.');
       await load();
     } catch (caught) {
       setNotice(caught instanceof Error ? caught.message : 'Could not update this entry.');
@@ -99,14 +102,14 @@ export default function YouScreen() {
   }
 
   function confirmDelete(entry: EvidenceLogRecord) {
-    Alert.alert('Delete this evidence?', 'This removes the entry and any directly linked evidence. This cannot be undone.', [
+    Alert.alert('Delete this activity entry?', 'This removes the entry and its directly linked details. This cannot be undone.', [
       { text: 'Keep', style: 'cancel' },
       {
         text: 'Delete',
         style: 'destructive',
         onPress: () => {
           void deleteEvidenceLog(entry.id).then(async () => {
-            setNotice('Evidence deleted.');
+            setNotice('Activity deleted.');
             setEntries(current => current.filter(item => item.id !== entry.id));
             await load();
           }).catch(() => setNotice('Could not delete this entry. Please try again.'));
@@ -142,7 +145,7 @@ export default function YouScreen() {
   return (
     <Screen>
       <Text style={label}>More · You</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10 }}>A record of you.</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>A record of you.</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, marginTop: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card }}>
         <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: COLORS.ink, fontSize: 27, fontFamily: 'InstrumentSerif_400Regular' }}>A</Text>
@@ -173,8 +176,8 @@ export default function YouScreen() {
         )}
       </View>
 
-      <Text style={{ ...label, marginTop: 24, marginBottom: 8 }}>Your evidence</Text>
-      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginBottom: 10 }}>View an entry to see its details, or edit and delete it whenever you need.</Text>
+      <Text style={{ ...label, marginTop: 24, marginBottom: 8 }}>Your activity</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginBottom: 10 }}>Review an entry, or edit and remove it whenever you need.</Text>
       {loading ? <View style={{ height: 100, backgroundColor: COLORS.surface, borderRadius: 18 }} /> : error ? (
         <Button label="Retry" onPress={() => void load()} />
       ) : entries.length ? (
@@ -196,7 +199,7 @@ export default function YouScreen() {
                     {editing ? (
                       <>
                         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 6 }}>Entry title</Text>
-                        <TextInput value={entryDraft} onChangeText={setEntryDraft} maxLength={160} accessibilityLabel="Edit evidence title" style={inputStyle} />
+                        <TextInput value={entryDraft} onChangeText={setEntryDraft} maxLength={160} accessibilityLabel="Edit activity title" style={inputStyle} />
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                           <Button label="Save entry" onPress={() => void saveEntry(entry)} style={{ flex: 1 }} />
                           <Button label="Cancel" secondary onPress={() => setEditingEntry(null)} style={{ flex: 1 }} />
@@ -235,7 +238,7 @@ export default function YouScreen() {
         {sectionRow('Privacy', 'Your data and controls', 'Your activity is stored in this app’s local database. It is not sent to an analytics service. Sharing a recap or exporting a backup sends data only when you choose to use your device’s share sheet. Visit Settings to export, back up, restore, or erase local data.')}
         {sectionRow('About Actions', 'A little about this app', 'Actions is a private place to record habits, learning, training and the small steps that matter to you. Progress descriptions reflect recorded history; they are not a score, diagnosis or promise.')}
         {sectionRow('Open-source licences', 'Core app libraries', 'Expo, React, React Native, Expo SQLite and Phosphor React Native are distributed under the MIT licence. Their licence texts are included with the corresponding packages in this app’s dependencies.')}
-        {sectionRow('Help', 'Using your progress and evidence', 'Record an action from Today or the quick-log button. Use Progress to review your five attributes and evidence mix. Recaps summarize only recorded activity; unrecorded days are not treated as missed. You can edit or remove evidence from this page.')}
+        {sectionRow('Help', 'Using your progress and activity log', 'Record an action from Today or the quick-log button. Use Progress to review your five growth areas and activity breakdown. Recaps summarize only recorded activity; unrecorded days are not treated as missed. You can edit or remove entries here.')}
         <Pressable accessibilityLabel="Send feedback" onPress={() => void sendFeedback()} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 }}>
           <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Feedback</Text><Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Share a note using your device</Text></View>
           <PrototypeIcon name="forward" color={COLORS.muted} size={17} />

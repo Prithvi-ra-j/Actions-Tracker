@@ -1,7 +1,7 @@
 import { ReactNode, useMemo } from 'react';
 import { StyleProp, ViewStyle } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
-import { CONTENT_STAGGER, MOTION_EASING } from '../theme/motion';
+import { CONTENT_STAGGER, CONTENT_STAGGER_CAP, DURATION, MOTION_EASING } from '../theme/motion';
 
 export function MotionItem({
   children,
@@ -17,8 +17,8 @@ export function MotionItem({
   const entering = useMemo(() => {
     const builder = variant === 'pop' ? ZoomIn : FadeInDown;
     return builder
-      .delay(Math.min(index, 8) * CONTENT_STAGGER)
-      .duration(600)
+      .delay(Math.min(index, CONTENT_STAGGER_CAP) * CONTENT_STAGGER)
+      .duration(DURATION.enter)
       .easing(MOTION_EASING);
   }, [index, variant]);
 

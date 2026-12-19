@@ -1,17 +1,16 @@
-import { Text, View } from 'react-native';
+import { AppText as Text } from './AppText';
 import { COLORS } from '../theme/colors';
+import { RADII } from '../theme/radii';
 import { Pressable } from './Pressable';
 
 export function Chip({
   label,
   selected = false,
   onPress,
-  dot,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
-  dot?: string;
 }) {
   return (
     <Pressable
@@ -23,14 +22,13 @@ export function Chip({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
-        borderRadius: 18,
+        borderRadius: RADII.chip,
         borderWidth: 1,
         borderColor: selected ? COLORS.cream : COLORS.border,
         backgroundColor: selected ? COLORS.cream : 'transparent',
         paddingHorizontal: 14,
       }}
     >
-      {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
       <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: 'Geist_400Regular' }}>{label}</Text>
     </Pressable>
   );

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { KeyboardTypeOptions, Text, TextInput, View } from 'react-native';
+import { KeyboardTypeOptions, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
+import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { addDays, localDateStr, subtractDays } from '../../src/core/dateHelpers';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { DocumentRecord } from '../../src/db/repositories';
@@ -17,9 +20,11 @@ import {
   WorkoutPlan,
   SavedMeal,
   STARTER_WORKOUT_TEMPLATES,
+  ExerciseKind,
   getExerciseLibrary,
   formatBodyDate,
   getWeekday,
+  inferExerciseKind,
   loadBodyTrackingSettings,
   normalizeExerciseEntry,
   removeFoodEntry,
@@ -30,6 +35,7 @@ import {
   saveNutritionTargets,
   saveWorkoutEntry,
   saveWorkoutPlan,
+  updateWorkoutEntry,
 } from '../../src/db/bodyTracking';
 import { gymSessionsRepository, logsRepository } from '../../src/db/launchRepositories';
 import { Button } from '../../src/ui/Button';
@@ -58,7 +64,18 @@ type FoodDraft = {
   sodium: string;
 };
 type SetDraft = { reps: string; weight: string; completed?: boolean };
-type ExerciseDraft = { name: string; sets: string; reps: string; weight: string; setRows: SetDraft[] };
+type ExerciseDraft = {
+  name: string;
+  kind: ExerciseKind;
+  kindExplicit: boolean;
+  sets: string;
+  reps: string;
+  weight: string;
+  durationMinutes: string;
+  distanceKm: string;
+  holdSeconds: string;
+  setRows: SetDraft[];
+};
 type WorkoutDraft = {
   title: string;
   durationMinutes: string;
@@ -72,8 +89,21 @@ function emptyFood(): FoodDraft {
 }
 
 function blankExercise(name = ''): ExerciseDraft {
-  const setRows = Array.from({ length: 3 }, () => ({ reps: '10', weight: '', completed: false }));
-  return { name, sets: '3', reps: '10', weight: '', setRows };
+  const kind = inferExerciseKind(name);
+  const defaultReps = kind === 'bodyweight' ? '' : '10';
+  const setRows = Array.from({ length: 3 }, () => ({ reps: defaultReps, weight: '', completed: false }));
+  return {
+    name,
+    kind,
+    kindExplicit: false,
+    sets: '3',
+    reps: defaultReps,
+    weight: '',
+    durationMinutes: '',
+    distanceKm: '',
+    holdSeconds: '',
+    setRows,
+  };
 }
 
 function formatClock(seconds: number) {
@@ -128,10 +158,11 @@ function maxWeightRecords(sessions: WorkoutEntry[]) {
     for (const exercise of session.exercises as ExerciseEntry[]) {
       if (!exercise || typeof exercise.name !== 'string') continue;
       const normalized = normalizeExerciseEntry(exercise);
+      if (normalized.kind !== 'strength') continue;
       const maxSetWeight = Math.max(0, ...(normalized.setRows ?? []).map(set => set.weight));
       const weight = normalized.setRows?.length ? maxSetWeight : normalized.weight;
       const key = normalized.name.trim().toLowerCase();
-      if (!key) continue;
+      if (!key || weight <= 0) continue;
       const previous = best.get(key);
       if (!previous || weight > previous.weight) {
         best.set(key, { name: normalized.name, weight, date: session.date, sets: normalized.sets, reps: normalized.reps });
@@ -139,6 +170,30 @@ function maxWeightRecords(sessions: WorkoutEntry[]) {
     }
   }
   return [...best.values()].sort((first, second) => second.weight - first.weight);
+}
+
+function formatExerciseSummary(exercise: ExerciseEntry | Record<string, unknown>) {
+  const normalized = normalizeExerciseEntry(exercise);
+  if (normalized.kind === 'cardio') {
+    const details = [
+      normalized.durationMinutes ? `${normalized.durationMinutes} min` : '',
+      normalized.distanceKm ? `${normalized.distanceKm} km` : '',
+    ].filter(Boolean);
+    return `${normalized.name}${details.length ? `: ${details.join(' · ')}` : ''}`;
+  }
+  if (normalized.kind === 'bodyweight') {
+    const reps = normalized.reps || normalized.setRows?.find(set => set.reps > 0)?.reps || 0;
+    const details = [
+      `${normalized.sets} ${normalized.sets === 1 ? 'set' : 'sets'}`,
+      reps > 0 ? `${reps} reps` : '',
+      normalized.holdSeconds ? `${normalized.holdSeconds} sec hold` : '',
+    ].filter(Boolean);
+    return `${normalized.name}: ${details.join(' · ')}`;
+  }
+  const rows = normalized.setRows ?? [];
+  return `${normalized.name}: ${rows.map((set, index) =>
+    `S${index + 1} ${set.reps} reps${set.weight > 0 ? ` · ${set.weight} kg` : ''}${set.completed ? ' ✓' : ''}`,
+  ).join(', ')}`;
 }
 
 export default function BodyScreen() {
@@ -161,6 +216,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
   const [adding, setAdding] = useState(false);
   const [foodDraft, setFoodDraft] = useState<FoodDraft>(emptyFood);
   const [workoutDraft, setWorkoutDraft] = useState<WorkoutDraft | null>(null);
+  const [editingWorkoutId, setEditingWorkoutId] = useState<string | null>(null);
   const [exercisePicker, setExercisePicker] = useState<number | null>(null);
   const [exerciseSearch, setExerciseSearch] = useState('');
   const [foodSearch, setFoodSearch] = useState('');
@@ -275,17 +331,53 @@ function BodyContent({ tab }: { tab: BodySection }) {
     setFoodDraft(current => ({ ...current, [key]: value }));
   }
 
-  function setExerciseField(index: number, field: keyof ExerciseDraft, value: string) {
+  function setExerciseField(index: number, field: 'name' | 'sets' | 'reps' | 'weight' | 'durationMinutes' | 'distanceKm' | 'holdSeconds', value: string) {
     setWorkoutDraft(current => current ? ({
       ...current,
       exercises: current.exercises.map((exercise, exerciseIndex) => {
         if (exerciseIndex !== index) return exercise;
+        if (field === 'name') {
+          const kind = exercise.kindExplicit ? exercise.kind : inferExerciseKind(value);
+          const changedKind = kind !== exercise.kind;
+          const defaultReps = kind === 'bodyweight' ? '' : '10';
+          return {
+            ...exercise,
+            name: value,
+            kind,
+            ...(changedKind ? {
+              reps: defaultReps,
+              setRows: exercise.setRows.map(set => ({ ...set, reps: defaultReps })),
+            } : {}),
+          };
+        }
         if (field === 'sets') {
           const count = Math.max(1, Math.min(20, Number.parseInt(value, 10) || 1));
-          const setRows = Array.from({ length: count }, (_, setIndex) => exercise.setRows[setIndex] ?? { reps: exercise.reps || '10', weight: '' });
+          const defaultReps = exercise.kind === 'bodyweight' ? '' : exercise.reps || '10';
+          const setRows = Array.from({ length: count }, (_, setIndex) => exercise.setRows[setIndex] ?? { reps: defaultReps, weight: '' });
           return { ...exercise, sets: value, setRows };
         }
         return { ...exercise, [field]: value };
+      }),
+    }) : current);
+  }
+
+  function setExerciseKind(index: number, kind: ExerciseKind) {
+    setWorkoutDraft(current => current ? ({
+      ...current,
+      exercises: current.exercises.map((exercise, exerciseIndex) => {
+        if (exerciseIndex !== index) return exercise;
+        const returningFromCardio = exercise.kind === 'cardio' && kind !== 'cardio';
+        const defaultReps = kind === 'bodyweight' ? '' : '10';
+        return {
+          ...exercise,
+          kind,
+          kindExplicit: true,
+          ...(returningFromCardio ? {
+            sets: '3',
+            reps: defaultReps,
+            setRows: Array.from({ length: 3 }, () => ({ reps: defaultReps, weight: '' })),
+          } : {}),
+        };
       }),
     }) : current);
   }
@@ -316,6 +408,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
       isBenchmarkAttempt: false,
       exercises: todayPlan?.exercises.length ? todayPlan.exercises.map(name => blankExercise(name)) : [blankExercise()],
     });
+    setEditingWorkoutId(null);
     setError(null);
     setNotice(null);
     const startedAt = clockNow || 1;
@@ -326,11 +419,46 @@ function BodyContent({ tab }: { tab: BodySection }) {
 
   function beginTemplate(title: string, exercises: readonly string[]) {
     setWorkoutDraft({ title, durationMinutes: '', notes: '', isBenchmarkAttempt: false, exercises: exercises.map(blankExercise) });
+    setEditingWorkoutId(null);
     const startedAt = clockNow || 1;
     setActiveSince(startedAt);
     setRestUntil(null);
     setError(null);
     setNotice(null);
+    setAdding(true);
+  }
+
+  function beginEditWorkout(session: WorkoutEntry) {
+    setWorkoutDraft({
+      title: session.title,
+      durationMinutes: String(numeric(session.durationMinutes ?? session.minutes)),
+      notes: session.notes,
+      isBenchmarkAttempt: session.isBenchmarkAttempt,
+      exercises: session.exercises.map(exercise => {
+        const normalized = normalizeExerciseEntry(exercise);
+        return {
+          ...blankExercise(normalized.name),
+          kind: normalized.kind,
+          kindExplicit: true,
+          sets: String(normalized.sets),
+          reps: normalized.reps ? String(normalized.reps) : '',
+          weight: normalized.weight ? String(normalized.weight) : '',
+          durationMinutes: normalized.durationMinutes ? String(normalized.durationMinutes) : '',
+          distanceKm: normalized.distanceKm ? String(normalized.distanceKm) : '',
+          holdSeconds: normalized.holdSeconds ? String(normalized.holdSeconds) : '',
+          setRows: (normalized.setRows ?? []).map(set => ({
+            reps: set.reps ? String(set.reps) : '',
+            weight: set.weight ? String(set.weight) : '',
+            completed: set.completed,
+          })),
+        };
+      }),
+    });
+    setEditingWorkoutId(session.id);
+    setError(null);
+    setNotice(null);
+    setActiveSince(null);
+    setRestUntil(null);
     setAdding(true);
   }
 
@@ -475,13 +603,31 @@ function BodyContent({ tab }: { tab: BodySection }) {
     setNotice(null);
     try {
       const elapsedMinutes = activeSince ? Math.max(1, Math.round((Date.now() - activeSince) / 60000)) : 0;
-      await saveWorkoutEntry({ ...workoutDraft, durationMinutes: workoutDraft.durationMinutes || elapsedMinutes, date });
+      const input = {
+        ...workoutDraft,
+        durationMinutes: workoutDraft.durationMinutes || elapsedMinutes,
+        date,
+        exercises: workoutDraft.exercises.map(exercise => ({
+          name: exercise.name,
+          kind: exercise.kind,
+          sets: exercise.sets,
+          reps: exercise.reps,
+          weight: exercise.weight,
+          durationMinutes: exercise.durationMinutes,
+          distanceKm: exercise.distanceKm,
+          holdSeconds: exercise.holdSeconds,
+          setRows: exercise.setRows,
+        })),
+      };
+      if (editingWorkoutId) await updateWorkoutEntry(editingWorkoutId, input);
+      else await saveWorkoutEntry(input);
       setWorkoutDraft(null);
       setAdding(false);
+      setEditingWorkoutId(null);
       setActiveSince(null);
       setRestUntil(null);
       await load();
-      setNotice('Workout saved and added to your Body activity.');
+      setNotice(editingWorkoutId ? 'Workout updated.' : 'Workout saved and added to your Body activity.');
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Workout could not be saved.');
     } finally {
@@ -518,7 +664,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
   return (
     <Screen transitionKey={tab}>
       <Text style={labelStyle}>BODY · {tab}</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 39, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 6 }}>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 6 }}>
         {tab === 'Train' ? 'Train, ' : tab === 'Fuel' ? 'Fuel, ' : 'Personal '}
         <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>{tab === 'Train' ? 'quietly.' : tab === 'Fuel' ? 'without scolding.' : 'bests.'}</Text>
       </Text>
@@ -531,7 +677,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
           <Text style={{ color: COLORS.text, fontSize: 22 }}>‹</Text>
         </Pressable>
         <View style={{ alignItems: 'center' }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{formatBodyDate(date)}</Text>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{formatBodyDate(date)}</Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 3 }}>{date}</Text>
         </View>
         <Pressable accessibilityLabel="Next day" onPress={() => setDate(current => addDays(current, 1))} style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: COLORS.surface2 }}>
@@ -548,7 +694,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
         <>
           <View style={{ backgroundColor: COLORS.cream, borderRadius: 24, padding: 18, marginBottom: 18 }}>
             <Text style={{ ...labelStyle, color: COLORS.creamMuted }}>YOUR TRAINING</Text>
-            <Text style={{ color: COLORS.ink, fontFamily: 'Geist_700Bold', fontSize: 23, marginTop: 12 }}>{plannedDay?.focus || 'Make room to move.'}</Text>
+            <Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold', fontSize: 23, marginTop: 12 }}>{plannedDay?.focus || 'Make room to move.'}</Text>
             <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', marginTop: 5 }}>
               {plannedDay?.exercises.length ? plannedDay.exercises.join(' · ') : `${todaySessions.length} workout${todaySessions.length === 1 ? '' : 's'} logged on this day.`}
             </Text>
@@ -572,7 +718,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
                 {DAYS.map((day, index) => (
                   <Pressable key={day} accessibilityLabel={`${day} plan`} accessibilityState={{ selected: selectedDay === index }} onPress={() => setSelectedDay(index)} style={{ minWidth: 48, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 10, borderRadius: 18, borderWidth: 1, borderColor: selectedDay === index ? COLORS.cream : COLORS.border, backgroundColor: selectedDay === index ? COLORS.cream : COLORS.surface }}>
-                    <Text style={{ color: selectedDay === index ? COLORS.ink : COLORS.text, fontFamily: 'Geist_700Bold', fontSize: 12 }}>{day.slice(0, 3)}</Text>
+                    <Text style={{ color: selectedDay === index ? COLORS.ink : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>{day.slice(0, 3)}</Text>
                     <Text style={{ color: selectedDay === index ? COLORS.ink : COLORS.muted, fontSize: 12 }}>{plan.days[index]?.focus ? 'Plan' : 'Rest'}</Text>
                   </Pressable>
                 ))}
@@ -583,7 +729,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               <Text style={{ marginTop: 14, marginBottom: 6, ...fieldLabelStyle }}>YOUR WEEK</Text>
               {DAYS.map((day, index) => (
                 <View key={day} style={{ paddingVertical: 9, borderTopWidth: 1, borderTopColor: COLORS.border }}>
-                  <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{day}</Text>
+                  <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{day}</Text>
                   <Text style={{ color: COLORS.muted, marginTop: 3 }}>{plan.days[index]?.focus || 'No workout planned'}{plan.days[index]?.exercises.length ? ` · ${plan.days[index].exercises.join(', ')}` : ''}</Text>
                 </View>
               ))}
@@ -605,14 +751,16 @@ function BodyContent({ tab }: { tab: BodySection }) {
 
           {adding && workoutDraft ? (
             <View style={cardStyle}>
-              <Text style={{ ...labelStyle, marginBottom: 10 }}>WORKOUT DETAILS</Text>
-              <View style={{ backgroundColor: COLORS.surface2, borderRadius: 16, padding: 12, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View><Text style={fieldLabelStyle}>ACTIVE WORKOUT</Text><Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 22, marginTop: 4 }}>{formatClock(Math.floor((clockNow - (activeSince ?? clockNow)) / 1000))}</Text></View>
-                {restUntil && restUntil > clockNow ? <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>Rest {formatClock(Math.ceil((restUntil - clockNow) / 1000))}</Text> : <Button label="Start 90s rest" secondary onPress={() => setRestUntil(clockNow + 90000)} style={{ minHeight: 44 }} />}
-              </View>
+              <Text style={{ ...labelStyle, marginBottom: 10 }}>{editingWorkoutId ? 'EDIT WORKOUT' : 'WORKOUT DETAILS'}</Text>
+              {!editingWorkoutId ? (
+                <View style={{ backgroundColor: COLORS.surface2, borderRadius: 16, padding: 12, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <View><Text style={fieldLabelStyle}>ACTIVE WORKOUT</Text><Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 22, marginTop: 4 }}>{formatClock(Math.floor((clockNow - (activeSince ?? clockNow)) / 1000))}</Text></View>
+                  {restUntil && restUntil > clockNow ? <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>Rest {formatClock(Math.ceil((restUntil - clockNow) / 1000))}</Text> : <Button label="Start 90s rest" secondary onPress={() => setRestUntil(clockNow + 90000)} style={{ minHeight: 44 }} />}
+                </View>
+              ) : null}
               <Field label="Workout name (optional)" value={workoutDraft.title} onChange={value => setWorkoutDraft(current => current ? { ...current, title: value } : current)} />
               <Field label="Duration in minutes (optional)" value={workoutDraft.durationMinutes} onChange={value => setWorkoutDraft(current => current ? { ...current, durationMinutes: value } : current)} keyboardType="decimal-pad" />
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold', marginVertical: 10 }}>Exercises</Text>
+              <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', marginVertical: 10 }}>Exercises</Text>
               {workoutDraft.exercises.map((exercise, index) => (
                 <View key={index} style={{ borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 12, marginBottom: 4 }}>
                   <Text style={{ ...fieldLabelStyle, marginBottom: 8 }}>EXERCISE {index + 1}</Text>
@@ -625,28 +773,54 @@ function BodyContent({ tab }: { tab: BodySection }) {
                       {exerciseOptions.length === 0 ? <Text style={{ color: COLORS.muted, padding: 8 }}>No matching movement. You can enter a custom name.</Text> : null}
                     </View>
                   ) : null}
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <Field label="Sets" value={exercise.sets} onChange={value => setExerciseField(index, 'sets', value)} keyboardType="number-pad" />
+                  <View accessibilityRole="radiogroup" accessibilityLabel={`Exercise ${index + 1} type`} style={{ flexDirection: 'row', gap: 6, marginBottom: 8 }}>
+                    {([
+                      ['strength', 'Strength'],
+                      ['bodyweight', 'Bodyweight'],
+                      ['cardio', 'Cardio'],
+                    ] as const).map(([kind, label]) => {
+                      const selected = exercise.kind === kind;
+                      return (
+                        <Pressable key={kind} accessibilityRole="button" accessibilityState={{ checked: selected }} onPress={() => setExerciseKind(index, kind)} style={{ minHeight: 44, flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderRadius: 14, borderWidth: 1, borderColor: selected ? COLORS.accent : COLORS.border, backgroundColor: selected ? COLORS.accent : COLORS.surface2 }}>
+                          <Text numberOfLines={1} style={{ color: selected ? COLORS.onAccent : COLORS.muted, fontFamily: 'Geist_600SemiBold', fontSize: 11 }}>{label}</Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
-                  <View style={{ gap: 4 }}>
-                    {exercise.setRows.map((set, setIndex) => (
-                      <View key={setIndex} style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-                        <View style={{ width: 52, minHeight: 48, justifyContent: 'center' }}>
-                          <Text style={{ ...fieldLabelStyle, textAlign: 'center' }}>SET {setIndex + 1}</Text>
-                        </View>
-                        <Field label="Reps" value={set.reps} onChange={value => setExerciseSet(index, setIndex, 'reps', value)} keyboardType="number-pad" />
-                        <Field label="Weight (kg)" value={set.weight} onChange={value => setExerciseSet(index, setIndex, 'weight', value)} keyboardType="decimal-pad" />
-                        <Button label={set.completed ? 'Done' : 'Set done'} secondary onPress={() => {
-                          const completed = !set.completed;
-                          setWorkoutDraft(current => current ? ({ ...current, exercises: current.exercises.map((item, i) => i === index ? { ...item, setRows: item.setRows.map((row, r) => r === setIndex ? { ...row, completed } : row) } : item) }) : current);
-                          if (completed) {
-                            const restStartedAt = Date.now();
-                            setRestUntil(restStartedAt + 90000);
-                          }
-                        }} style={{ minHeight: 48, paddingHorizontal: 8 }} />
+                  {exercise.kind === 'cardio' ? (
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <Field label="Time (min, optional)" value={exercise.durationMinutes} onChange={value => setExerciseField(index, 'durationMinutes', value)} keyboardType="decimal-pad" />
+                      <Field label="Distance (km, optional)" value={exercise.distanceKm} onChange={value => setExerciseField(index, 'distanceKm', value)} keyboardType="decimal-pad" />
+                    </View>
+                  ) : (
+                    <>
+                      <Field label="Sets" value={exercise.sets} onChange={value => setExerciseField(index, 'sets', value)} keyboardType="number-pad" />
+                      {exercise.kind === 'bodyweight' ? (
+                        <Field label="Hold per set (sec, optional)" value={exercise.holdSeconds} onChange={value => setExerciseField(index, 'holdSeconds', value)} keyboardType="number-pad" />
+                      ) : null}
+                      <View style={{ gap: 8 }}>
+                        {exercise.setRows.map((set, setIndex) => (
+                          <View key={setIndex} style={{ backgroundColor: COLORS.surface2, borderRadius: 14, padding: 10 }}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                              <Text style={fieldLabelStyle}>SET {setIndex + 1}</Text>
+                              <Button label={set.completed ? 'Done' : 'Set done'} secondary onPress={() => {
+                                const completed = !set.completed;
+                                setWorkoutDraft(current => current ? ({ ...current, exercises: current.exercises.map((item, i) => i === index ? { ...item, setRows: item.setRows.map((row, r) => r === setIndex ? { ...row, completed } : row) } : item) }) : current);
+                                if (completed) {
+                                  const restStartedAt = Date.now();
+                                  setRestUntil(restStartedAt + 90000);
+                                }
+                              }} style={{ minHeight: 44, paddingHorizontal: 12 }} />
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 8 }}>
+                              <Field label={exercise.kind === 'bodyweight' ? 'Reps (optional)' : 'Reps'} value={set.reps} onChange={value => setExerciseSet(index, setIndex, 'reps', value)} keyboardType="number-pad" />
+                              {exercise.kind === 'strength' ? <Field label="Weight (kg)" value={set.weight} onChange={value => setExerciseSet(index, setIndex, 'weight', value)} keyboardType="decimal-pad" /> : null}
+                            </View>
+                          </View>
+                        ))}
                       </View>
-                    ))}
-                  </View>
+                    </>
+                  )}
                   {workoutDraft.exercises.length > 1 ? <Button label={`Remove exercise ${index + 1}`} secondary onPress={() => setWorkoutDraft(current => current ? { ...current, exercises: current.exercises.filter((_, itemIndex) => itemIndex !== index) } : current)} style={{ marginBottom: 8 }} /> : null}
                 </View>
               ))}
@@ -659,24 +833,26 @@ function BodyContent({ tab }: { tab: BodySection }) {
               </Pressable>
               <Field label="Notes (optional)" value={workoutDraft.notes} onChange={value => setWorkoutDraft(current => current ? { ...current, notes: value } : current)} multiline />
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1 }}><Button label="Cancel" secondary onPress={() => { setWorkoutDraft(null); setAdding(false); setActiveSince(null); setRestUntil(null); }} /></View>
-                <View style={{ flex: 1 }}><Button label={saving ? 'Saving…' : 'Save workout'} disabled={saving} onPress={() => void submitWorkout()} /></View>
+                <View style={{ flex: 1 }}><Button label="Cancel" secondary onPress={() => { setWorkoutDraft(null); setEditingWorkoutId(null); setAdding(false); setActiveSince(null); setRestUntil(null); }} /></View>
+                <View style={{ flex: 1 }}><Button label={saving ? 'Saving…' : editingWorkoutId ? 'Save changes' : 'Save workout'} disabled={saving} onPress={() => void submitWorkout()} /></View>
               </View>
             </View>
           ) : null}
 
           <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>WORKOUTS · {date}</Text>
-          {todaySessions.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No workouts logged for this day yet.</Text></View> : todaySessions.map((session, index) => (
-            <MotionItem key={session.id} index={index} style={cardStyle}>
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{session.title || 'Workout'}{session.isBenchmarkAttempt ? ' · Benchmark' : ''}</Text>
-              <Text style={{ color: COLORS.muted, marginTop: 5 }}>{numeric(session.durationMinutes ?? session.minutes) ? `${numeric(session.durationMinutes ?? session.minutes)} min · ` : ''}{Array.isArray(session.exercises) ? session.exercises.map(exercise => {
-                const normalized = normalizeExerciseEntry(exercise);
-                return `${normalized.name}: ${(normalized.setRows ?? []).map((set, setIndex) => `S${setIndex + 1} ${set.reps}×${set.weight}kg${set.completed ? ' ✓' : ''}`).join(', ')}`;
-              }).join(' · ') : display(session.detail)}</Text>
-              <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 6 }}>Session summary · {Array.isArray(session.exercises) ? session.exercises.reduce((count, exercise) => count + normalizeExerciseEntry(exercise).sets, 0) : 0} sets</Text>
-              {session.notes ? <Text style={{ color: COLORS.muted, marginTop: 6 }}>{session.notes}</Text> : null}
-            </MotionItem>
-          ))}
+          {todaySessions.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No workouts logged for this day yet.</Text></View> : todaySessions.map((session, index) => {
+            const exercises = Array.isArray(session.exercises) ? session.exercises as ExerciseEntry[] : [];
+            const setCount = exercises.reduce((count, exercise) => count + normalizeExerciseEntry(exercise).sets, 0);
+            return (
+              <MotionItem key={session.id} index={index} style={cardStyle}>
+                <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{session.title || 'Workout'}{session.isBenchmarkAttempt ? ' · Benchmark' : ''}</Text>
+                <Text style={{ color: COLORS.muted, marginTop: 5 }}>{numeric(session.durationMinutes ?? session.minutes) ? `${numeric(session.durationMinutes ?? session.minutes)} min · ` : ''}{exercises.length ? exercises.map(formatExerciseSummary).join(' · ') : display(session.detail)}</Text>
+                <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 6 }}>{setCount ? `${setCount} ${setCount === 1 ? 'set' : 'sets'} recorded` : `${exercises.length} ${exercises.length === 1 ? 'activity' : 'activities'} recorded`}</Text>
+                {session.notes ? <Text style={{ color: COLORS.muted, marginTop: 6 }}>{session.notes}</Text> : null}
+                <Button label="Edit workout" secondary onPress={() => beginEditWorkout(session)} style={{ marginTop: 8 }} />
+              </MotionItem>
+            );
+          })}
         </>
       ) : null}
 
@@ -690,7 +866,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 setEditingTargets(value => !value);
                 setError(null);
               }} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
-                <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold', fontSize: 12 }}>{editingTargets ? 'Close targets' : 'Set targets'}</Text>
+                <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>{editingTargets ? 'Close targets' : 'Set targets'}</Text>
               </Pressable>
             </View>
             <Text style={{ color: COLORS.muted, marginBottom: 12 }}>Targets are optional and self-chosen. This tracker does not prescribe nutrition goals.</Text>
@@ -738,7 +914,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               </View>
               <Text style={fieldLabelStyle}>Meal</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 }}>
-                {MEALS.map(meal => <Pressable key={meal} accessibilityLabel={meal} accessibilityState={{ selected: foodDraft.meal === meal }} onPress={() => setFoodField('meal', meal)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 18, borderWidth: 1, borderColor: foodDraft.meal === meal ? COLORS.cream : COLORS.border, backgroundColor: foodDraft.meal === meal ? COLORS.cream : COLORS.surface }}><Text style={{ color: foodDraft.meal === meal ? COLORS.ink : COLORS.text, fontFamily: foodDraft.meal === meal ? 'Geist_700Bold' : 'Geist_400Regular', fontSize: 13 }}>{meal}</Text></Pressable>)}
+                {MEALS.map(meal => <Pressable key={meal} accessibilityLabel={meal} accessibilityState={{ selected: foodDraft.meal === meal }} onPress={() => setFoodField('meal', meal)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 15, borderRadius: 18, borderWidth: 1, borderColor: foodDraft.meal === meal ? COLORS.cream : COLORS.border, backgroundColor: foodDraft.meal === meal ? COLORS.cream : COLORS.surface }}><Text style={{ color: foodDraft.meal === meal ? COLORS.ink : COLORS.text, fontFamily: foodDraft.meal === meal ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>{meal}</Text></Pressable>)}
               </View>
               <Field label="Serving size (optional)" value={foodDraft.serving} onChange={value => setFoodField('serving', value)} />
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -760,7 +936,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
           {foodEntries.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No food logged for this date yet.</Text></View> : foodEntries.map((entry, index) => (
             <MotionItem key={entry.id} index={index} style={[cardStyle, { flexDirection: 'row', gap: 8 }]}>
               <View style={{ flex: 1 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Meal details for ${entry.title}`} onPress={() => setSelectedMealId(selectedMealId === entry.id ? null : entry.id)}><Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{entry.title}</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Meal details for ${entry.title}`} onPress={() => setSelectedMealId(selectedMealId === entry.id ? null : entry.id)}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{entry.title}</Text></Pressable>
                 <Text style={{ color: COLORS.muted, marginTop: 4 }}>{entry.meal || 'Meal'}{entry.serving ? ` · ${entry.serving}` : ''}</Text>
                 {!hideNutritionNumbers ? <Text style={{ color: COLORS.text, marginTop: 6, lineHeight: 20 }}>{numeric(entry.calories)} kcal · P {numeric(entry.protein)} g · C {numeric(entry.carbs)} g · F {numeric(entry.fat)} g</Text> : null}
                 {selectedMealId === entry.id && !hideNutritionNumbers ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Fiber {numeric(entry.fiber)} g · Sodium {numeric(entry.sodium)} mg · Serving {entry.serving || 'not specified'}</Text> : null}
@@ -776,7 +952,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               {recentFoods.map((entry, index) => (
                 <MotionItem key={entry.id} index={index} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{display(entry.title)}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{display(entry.title)}</Text>
                     <Text style={{ color: COLORS.muted, marginTop: 3 }}>{display(entry.serving) || display(entry.meal)}</Text>
                   </View>
                   <Button label="Add" onPress={() => void repeatFood(entry)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
@@ -789,7 +965,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>SAVED MEALS</Text>
               {savedMeals.map((meal, index) => (
                 <MotionItem key={`${meal.title}-${meal.serving}`} index={index} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{meal.title}</Text><Text style={{ color: COLORS.muted, marginTop: 3 }}>{meal.serving || meal.meal}{hideNutritionNumbers ? '' : ` · ${meal.calories} kcal`}</Text></View>
+                  <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{meal.title}</Text><Text style={{ color: COLORS.muted, marginTop: 3 }}>{meal.serving || meal.meal}{hideNutritionNumbers ? '' : ` · ${meal.calories} kcal`}</Text></View>
                   <Button label="Add" onPress={() => void repeatSavedMeal(meal)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
                 </MotionItem>
               ))}
@@ -816,9 +992,9 @@ function BodyContent({ tab }: { tab: BodySection }) {
         <>
           <View style={cardStyle}>
             <Text style={{ ...labelStyle, marginBottom: 12 }}>BEST RECORDED LIFTS</Text>
-            {bestLifts.length === 0 ? <Text style={{ color: COLORS.muted }}>Log a workout with exercise weights to build your records.</Text> : bestLifts.map(record => (
+            {bestLifts.length === 0 ? <Text style={{ color: COLORS.muted }}>Log a strength workout with a load to build your records.</Text> : bestLifts.map(record => (
               <View key={record.name} style={{ minHeight: 52, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{record.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>{record.date} · {record.sets}×{record.reps}</Text></View>
+                <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{record.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>{record.date} · {record.sets}×{record.reps}</Text></View>
                 <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{record.weight} kg</Text>
               </View>
             ))}
@@ -837,11 +1013,11 @@ function BodyContent({ tab }: { tab: BodySection }) {
           ) : null}
           <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>BENCHMARK ATTEMPTS</Text>
           {sessions.filter(session => session.isBenchmarkAttempt).length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No benchmark attempts marked yet.</Text></View> : sessions.filter(session => session.isBenchmarkAttempt).map(session => (
-            <View key={session.id} style={cardStyle}><Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{session.title || 'Workout'}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{session.date} · {Array.isArray(session.exercises) ? session.exercises.map(exercise => `${exercise.name} ${exercise.weight} kg`).join(' · ') : ''}</Text></View>
+            <View key={session.id} style={cardStyle}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{session.title || 'Workout'}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{session.date} · {Array.isArray(session.exercises) ? session.exercises.map(formatExerciseSummary).join(' · ') : ''}</Text></View>
           ))}
           <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>PERSONAL RECORDS</Text>
           {manualRecords.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No manually recorded bests yet.</Text></View> : manualRecords.map(record => (
-            <View key={record.id} style={cardStyle}><Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>{display(record.title)}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{display(record.date)} · {display(record.detail)}</Text></View>
+            <View key={record.id} style={cardStyle}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{display(record.title)}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{display(record.date)} · {display(record.detail)}</Text></View>
           ))}
         </>
       ) : null}

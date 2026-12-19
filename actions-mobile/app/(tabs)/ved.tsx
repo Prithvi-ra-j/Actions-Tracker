@@ -1,11 +1,14 @@
 import { useCallback, useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { localDateStr } from '../../src/core/dateHelpers';
 import { weeklySummary } from '../../src/core/weeklySummary';
 import { goalsRepository, habitsRepository, occurrencesRepository, GoalRecord, HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
+import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
@@ -57,7 +60,7 @@ export default function VedScreen() {
   return (
     <Screen>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Ved · On device</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Ask, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>then decide.</Text></Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 16 }}>Ask, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>then decide.</Text></Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 16 }}>Local activity summaries. AI is not connected.</Text>
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface }} /> : error ? <Button label="Retry" onPress={() => void load()} /> : (
         <>

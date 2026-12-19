@@ -15,13 +15,6 @@ export const COLORS = {
   selectedSurface: '#33332f',
   selectedCream: '#e2d8c8',
   shadow: '#000000',
-  danger: '#e5484d',
-  domains: {
-    body: '#58c4dc',
-    discipline: '#e8b84a',
-    knowledge: '#5b8def',
-    social: '#e879b5',
-    creativity: '#9b75d6',
-    strategy: '#67a96b',
-  },
+  overlay: 'rgba(13, 13, 12, 0.64)',
+  danger: '#ff5b36',
 } as const;

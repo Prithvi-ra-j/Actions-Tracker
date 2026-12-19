@@ -3,7 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useFonts, Geist_400Regular, Geist_700Bold } from '@expo-google-fonts/geist';
+import { useFonts, Geist_400Regular, Geist_600SemiBold } from '@expo-google-fonts/geist';
 import { GeistMono_400Regular, GeistMono_500Medium } from '@expo-google-fonts/geist-mono';
 import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
 import { AppState, View } from 'react-native';
@@ -18,7 +18,7 @@ import { getDatabase } from '../src/db/sqlite';
 import { flushDatabaseSnapshot } from '../src/db/snapshots';
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_700Bold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
+  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_600SemiBold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
   useEffect(() => {
     if (!fontsLoaded && !fontError) return;
     let active = true;

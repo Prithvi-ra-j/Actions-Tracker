@@ -2,7 +2,7 @@ import { localDateStr, parseLocalDate } from '../core/dateHelpers';
 import { notifyActivityChanged } from '../core/dataEvents';
 import { DocumentRecord } from './repositories';
 import { getDatabase } from './sqlite';
-import { settingsRepository } from './launchRepositories';
+import { factsRepository, gymSessionsRepository, logsRepository, settingsRepository } from './launchRepositories';
 
 export const NUTRITION_FIELDS = [
   { key: 'calories', label: 'Calories', unit: 'kcal' },
@@ -31,8 +31,19 @@ export type FoodEntry = DocumentRecord & {
   sodium: number;
   createdAt: string;
 };
+export type ExerciseKind = 'strength' | 'bodyweight' | 'cardio';
 export type SetEntry = { reps: number; weight: number; completed?: boolean; rpe?: number };
-export type ExerciseEntry = { name: string; sets: number; reps: number; weight: number; setRows?: SetEntry[] };
+export type ExerciseEntry = {
+  name: string;
+  kind: ExerciseKind;
+  sets: number;
+  reps: number;
+  weight: number;
+  durationMinutes?: number;
+  distanceKm?: number;
+  holdSeconds?: number;
+  setRows?: SetEntry[];
+};
 export type WorkoutEntry = DocumentRecord & {
   date: string;
   axis: 'body';
@@ -68,6 +79,15 @@ export const STARTER_WORKOUT_TEMPLATES = [
   { title: 'Lower body', exercises: ['Goblet squat', 'Romanian deadlift', 'Reverse lunge', 'Calf raise'] },
   { title: 'Gentle movement', exercises: ['Brisk walk', 'Bodyweight squat', 'Bird dog'] },
 ] as const;
+
+const CARDIO_NAME = /\b(cardio|run|running|jog|jogging|walk|walking|bike|biking|cycle|cycling|rowing|rower|swim|swimming|elliptical|treadmill|jump rope|spin class)\b/i;
+const BODYWEIGHT_NAME = /\b(plank|push.?up|bodyweight|dead bug|bird dog|jumping jack|burpee|mountain climber)\b/i;
+
+export function inferExerciseKind(name: string): ExerciseKind {
+  if (CARDIO_NAME.test(name)) return 'cardio';
+  if (BODYWEIGHT_NAME.test(name)) return 'bodyweight';
+  return 'strength';
+}
 
 export type SavedMeal = Pick<FoodEntry, 'title' | 'meal' | 'serving' | 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'sodium'>;
 export type BodyWellnessEntry = DocumentRecord & {
@@ -123,23 +143,46 @@ function validateTargets(value: unknown): NutritionValues {
 export function normalizeExerciseEntry(exercise: ExerciseEntry | Record<string, unknown>): ExerciseEntry {
   const raw = exercise && typeof exercise === 'object' ? exercise as Record<string, unknown> : {};
   const name = typeof raw.name === 'string' ? raw.name : 'Exercise';
+  const kind: ExerciseKind = raw.kind === 'strength' || raw.kind === 'bodyweight' || raw.kind === 'cardio'
+    ? raw.kind
+    : inferExerciseKind(name);
   const finiteNumber = (value: unknown, fallback: number) =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : fallback;
-  const legacySets = Math.max(1, Math.min(20, Math.floor(finiteNumber(raw.sets, 1))));
-  const legacyReps = Math.max(1, Math.floor(finiteNumber(raw.reps, 1)));
-  const legacyWeight = finiteNumber(raw.weight, 0);
-  const sourceRows = Array.isArray(raw.setRows) ? raw.setRows : [];
+  const legacySets = kind === 'cardio' ? 0 : Math.max(1, Math.min(20, Math.floor(finiteNumber(raw.sets, 1))));
+  const legacyReps = kind === 'cardio'
+    ? 0
+    : kind === 'bodyweight'
+      ? Math.floor(finiteNumber(raw.reps, 0))
+      : Math.max(1, Math.floor(finiteNumber(raw.reps, 1)));
+  const legacyWeight = kind === 'strength' ? finiteNumber(raw.weight, 0) : 0;
+  const sourceRows = kind === 'cardio' || !Array.isArray(raw.setRows) ? [] : raw.setRows;
   const setRows = sourceRows.slice(0, 20).map(row => {
     const set = row && typeof row === 'object' ? row as Record<string, unknown> : {};
     return {
-      reps: Math.max(1, Math.floor(finiteNumber(set.reps, legacyReps))),
-      weight: finiteNumber(set.weight, legacyWeight),
+      reps: kind === 'bodyweight'
+        ? Math.floor(finiteNumber(set.reps, legacyReps))
+        : Math.max(1, Math.floor(finiteNumber(set.reps, legacyReps))),
+      weight: kind === 'strength' ? finiteNumber(set.weight, legacyWeight) : 0,
       ...(typeof set.completed === 'boolean' ? { completed: set.completed } : {}),
       ...(typeof set.rpe === 'number' && Number.isFinite(set.rpe) && set.rpe >= 1 && set.rpe <= 10 ? { rpe: set.rpe } : {}),
     };
   });
   while (setRows.length < legacySets) setRows.push({ reps: legacyReps, weight: legacyWeight });
-  return { name, sets: setRows.length, reps: legacyReps, weight: legacyWeight, setRows };
+  return {
+    name,
+    kind,
+    sets: setRows.length,
+    reps: legacyReps,
+    weight: legacyWeight,
+    ...(kind === 'cardio' ? {
+      ...(finiteNumber(raw.durationMinutes, 0) > 0 ? { durationMinutes: finiteNumber(raw.durationMinutes, 0) } : {}),
+      ...(finiteNumber(raw.distanceKm, 0) > 0 ? { distanceKm: finiteNumber(raw.distanceKm, 0) } : {}),
+    } : {}),
+    ...(kind === 'bodyweight' && finiteNumber(raw.holdSeconds, 0) > 0
+      ? { holdSeconds: finiteNumber(raw.holdSeconds, 0) }
+      : {}),
+    setRows,
+  };
 }
 
 export function getExerciseLibrary(query = '', recent: string[] = []): string[] {
@@ -320,7 +363,7 @@ export async function removeFoodEntry(id: string) {
   notifyActivityChanged();
 }
 
-export async function saveWorkoutEntry(input: {
+export type WorkoutEntryInput = {
   date: string;
   title: string;
   durationMinutes: string | number;
@@ -328,49 +371,81 @@ export async function saveWorkoutEntry(input: {
   isBenchmarkAttempt: boolean;
   exercises: {
     name: string;
+    kind?: ExerciseKind;
     sets: string | number;
     reps: string | number;
     weight: string | number;
+    durationMinutes?: string | number;
+    distanceKm?: string | number;
+    holdSeconds?: string | number;
     setRows?: { reps: string | number; weight: string | number; completed?: boolean; rpe?: string | number }[];
   }[];
-}): Promise<WorkoutEntry> {
-  requireDate(input.date);
-  if (!input.exercises.length) throw new Error('Add at least one exercise.');
-  const exercises = input.exercises.map((exercise, index) => {
+};
+
+function normalizeWorkoutExercises(input: WorkoutEntryInput['exercises']): ExerciseEntry[] {
+  if (!input.length) throw new Error('Add at least one exercise.');
+  return input.map((exercise, index) => {
     const name = exercise.name.trim();
     if (!name) throw new Error(`Exercise ${index + 1} needs a name.`);
+    const kind: ExerciseKind = exercise.kind === 'strength' || exercise.kind === 'bodyweight' || exercise.kind === 'cardio'
+      ? exercise.kind
+      : inferExerciseKind(name);
+    if (kind === 'cardio') {
+      return {
+        name: name.slice(0, 100),
+        kind,
+        sets: 0,
+        reps: 0,
+        weight: 0,
+        ...(parseAmount(exercise.durationMinutes, `Exercise ${index + 1} duration`) > 0
+          ? { durationMinutes: parseAmount(exercise.durationMinutes, `Exercise ${index + 1} duration`) }
+          : {}),
+        ...(parseAmount(exercise.distanceKm, `Exercise ${index + 1} distance`) > 0
+          ? { distanceKm: parseAmount(exercise.distanceKm, `Exercise ${index + 1} distance`) }
+          : {}),
+      };
+    }
+
     const sets = parseAmount(exercise.sets, `Exercise ${index + 1} sets`, true);
-    const reps = parseAmount(exercise.reps, `Exercise ${index + 1} reps`, true);
-    if (!Number.isInteger(sets) || sets < 1 || !Number.isInteger(reps) || reps < 1) {
-      throw new Error(`Exercise ${index + 1} sets and reps must be whole numbers greater than zero.`);
+    const reps = parseAmount(exercise.reps, `Exercise ${index + 1} reps`, kind === 'strength');
+    const holdSeconds = kind === 'bodyweight'
+      ? parseAmount(exercise.holdSeconds, `Exercise ${index + 1} hold time`)
+      : 0;
+    if (!Number.isInteger(sets) || sets < 1 || sets > 20 || !Number.isInteger(reps) || reps < (kind === 'strength' ? 1 : 0)) {
+      throw new Error(`Exercise ${index + 1} needs 1–20 sets and a valid rep count.`);
     }
     const setRows = exercise.setRows?.map((set, setIndex) => {
-      const setReps = parseAmount(set.reps, `Exercise ${index + 1} set ${setIndex + 1} reps`, true);
-      if (!Number.isInteger(setReps) || setReps < 1) {
-        throw new Error(`Exercise ${index + 1} set ${setIndex + 1} reps must be a whole number greater than zero.`);
+      const setReps = parseAmount(set.reps, `Exercise ${index + 1} set ${setIndex + 1} reps`, kind === 'strength');
+      if (!Number.isInteger(setReps) || setReps < (kind === 'strength' ? 1 : 0)) {
+        throw new Error(`Exercise ${index + 1} set ${setIndex + 1} reps must be a whole number.`);
       }
       const rpe = set.rpe === undefined ? undefined : parseAmount(set.rpe, `Exercise ${index + 1} set ${setIndex + 1} effort`);
       if (rpe !== undefined && (rpe < 1 || rpe > 10)) throw new Error(`Exercise ${index + 1} set ${setIndex + 1} effort must be between 1 and 10.`);
       return {
         reps: setReps,
-        weight: parseAmount(set.weight, `Exercise ${index + 1} set ${setIndex + 1} weight`),
+        weight: kind === 'strength' ? parseAmount(set.weight, `Exercise ${index + 1} set ${setIndex + 1} weight`) : 0,
         ...(typeof set.completed === 'boolean' ? { completed: set.completed } : {}),
         ...(rpe === undefined ? {} : { rpe }),
       };
     });
     if (setRows && setRows.length !== sets) throw new Error(`Exercise ${index + 1} needs one entry for each set.`);
+    const hasReps = setRows ? setRows.some(set => set.reps > 0) : reps > 0;
+    if (kind === 'bodyweight' && !hasReps && holdSeconds === 0) {
+      throw new Error(`Exercise ${index + 1} needs reps or a hold time.`);
+    }
     return {
       name: name.slice(0, 100),
+      kind,
       sets,
       reps,
-      weight: parseAmount(exercise.weight, `Exercise ${index + 1} weight`),
+      weight: kind === 'strength' ? parseAmount(exercise.weight, `Exercise ${index + 1} weight`) : 0,
+      ...(kind === 'bodyweight' && holdSeconds > 0 ? { holdSeconds } : {}),
       ...(setRows?.length ? { setRows } : {}),
     };
   });
-  const now = new Date();
-  const createdAt = now.toISOString();
-  const id = `workout_${now.getTime()}_${Math.random().toString(36).slice(2)}`;
-  const factId = `${id}_fact`;
+}
+
+function createWorkoutRecords(input: WorkoutEntryInput, id: string, createdAt: string, exercises: ExerciseEntry[], factId: string) {
   const title = input.title.trim().slice(0, 100);
   const durationMinutes = parseAmount(input.durationMinutes, 'Duration');
   const notes = input.notes.trim().slice(0, 1000);
@@ -422,6 +497,17 @@ export async function saveWorkoutEntry(input: {
     correctionOf: null,
     supersedes: null,
   };
+  return { session, log, fact };
+}
+
+export async function saveWorkoutEntry(input: WorkoutEntryInput): Promise<WorkoutEntry> {
+  requireDate(input.date);
+  const exercises = normalizeWorkoutExercises(input.exercises);
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const id = `workout_${now.getTime()}_${Math.random().toString(36).slice(2)}`;
+  const factId = `${id}_fact`;
+  const { session, log, fact } = createWorkoutRecords(input, id, createdAt, exercises, factId);
   const db = await getDatabase();
   await db.withExclusiveTransactionAsync(async transaction => {
     await transaction.runAsync(
@@ -446,6 +532,54 @@ export async function saveWorkoutEntry(input: {
       fact.objectId,
       fact.localDate,
       JSON.stringify(fact),
+    );
+  });
+  notifyActivityChanged();
+  return session;
+}
+
+export async function updateWorkoutEntry(id: string, input: WorkoutEntryInput): Promise<WorkoutEntry> {
+  if (!id) throw new Error('A workout ID is required.');
+  requireDate(input.date);
+  const existing = await gymSessionsRepository.getById(id) as WorkoutEntry | null;
+  if (!existing) throw new Error('This workout is no longer available.');
+  const exercises = normalizeWorkoutExercises(input.exercises);
+  const factId = existing.supportingFactIds?.[0] || `${id}_fact`;
+  const logId = `${id}_log`;
+  const [existingLog, existingFact] = await Promise.all([
+    logsRepository.getById(logId),
+    factsRepository.getById(factId),
+  ]);
+  const createdAt = typeof existing.createdAt === 'string' ? existing.createdAt : new Date().toISOString();
+  const { session: updatedSession, log, fact } = createWorkoutRecords(input, id, createdAt, exercises, factId);
+  const session = { ...existing, ...updatedSession };
+  const logRecord = { ...existingLog, ...log, id: existingLog?.id ?? logId };
+  const factRecord = { ...existingFact, ...fact };
+  const db = await getDatabase();
+  await db.withExclusiveTransactionAsync(async transaction => {
+    const result = await transaction.runAsync(
+      'UPDATE gymSessions SET date = ?, axis = ?, data = ? WHERE id = ?',
+      session.date,
+      session.axis,
+      JSON.stringify(session),
+      id,
+    );
+    if (!result.changes) throw new Error('This workout is no longer available.');
+    await transaction.runAsync(
+      'INSERT INTO logs (id, date, axis, type, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET date = excluded.date, axis = excluded.axis, type = excluded.type, data = excluded.data',
+      logRecord.id,
+      input.date,
+      'body',
+      'gym_session',
+      JSON.stringify(logRecord),
+    );
+    await transaction.runAsync(
+      'INSERT INTO facts (id, type, objectId, localDate, data) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET type = excluded.type, objectId = excluded.objectId, localDate = excluded.localDate, data = excluded.data',
+      factRecord.id,
+      factRecord.type,
+      factRecord.objectId,
+      factRecord.localDate,
+      JSON.stringify(factRecord),
     );
   });
   notifyActivityChanged();

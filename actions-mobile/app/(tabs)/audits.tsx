@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { runMonthlyAudit } from '../../src/core/monthlyAudit';
 import { AuditFindingState, AuditRecord, auditsRepository, getAllAudits } from '../../src/db/launchRepositories';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
@@ -82,13 +84,13 @@ export default function AuditsScreen() {
   return (
     <Screen>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Audits</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 8 }}>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 8 }}>
         A closer <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>look.</Text>
       </Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 18 }}>A gentle review of patterns in your recent activity.</Text>
       {latest ? (
         <View style={{ padding: 14, marginBottom: 16, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold' }}>Latest 30-day audit</Text>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Latest 30-day audit</Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 5 }}>
             {latest.period.start.slice(0, 10)} — {latest.period.end.slice(0, 10)} · {latest.supportingEvidenceIds.length} cited records
           </Text>
@@ -118,7 +120,7 @@ export default function AuditsScreen() {
             </Text>
           ) : visible.map((finding, index) => {
             const resolved = latest.findingStates?.[finding.id]?.status === 'ignored';
-            const color = finding.severity === 'high' ? COLORS.danger : finding.severity === 'medium' ? COLORS.domains.discipline : COLORS.muted;
+            const color = finding.severity === 'high' ? COLORS.accent : finding.severity === 'medium' ? COLORS.text : COLORS.muted;
             return (
               <MotionItem key={finding.id} index={index} style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, borderLeftWidth: 4, borderLeftColor: color, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
                 <Text style={{ color, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>{finding.severity} · {finding.type}</Text>

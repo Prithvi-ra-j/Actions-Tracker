@@ -1,6 +1,8 @@
-import { Text, ViewStyle } from 'react-native';
+import { ViewStyle } from 'react-native';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
+import { TYPOGRAPHY } from '../theme/typography';
+import { AppText as Text } from './AppText';
 import { Pressable } from './Pressable';
 
 export function Button({
@@ -33,7 +35,7 @@ export function Button({
         opacity: disabled ? 0.45 : 1,
       }, style]}
     >
-      <Text style={{ color: secondary ? COLORS.text : COLORS.ink, fontFamily: 'Geist_700Bold' }}>{label}</Text>
+      <Text style={{ ...TYPOGRAPHY.button, color: secondary ? COLORS.text : COLORS.ink }}>{label}</Text>
     </Pressable>
   );
 }

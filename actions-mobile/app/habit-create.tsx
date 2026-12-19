@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Switch, Text, TextInput, View } from 'react-native';
+import { Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { GROWTH_AREAS } from '../src/data/growthAreas';
 import { habitsRepository, HabitRecord } from '../src/db/launchRepositories';
@@ -8,6 +8,9 @@ import { Screen } from '../src/ui/Screen';
 import { Chip } from '../src/ui/Chip';
 import { Button } from '../src/ui/Button';
 import { COLORS } from '../src/theme/colors';
+import { TYPOGRAPHY } from '../src/theme/typography';
+import { AppText as Text } from '../src/ui/AppText';
+import { AppTextInput as TextInput } from '../src/ui/AppTextInput';
 
 export default function HabitCreateScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -66,7 +69,7 @@ export default function HabitCreateScreen() {
   return (
     <Screen>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>{existing ? 'Edit habit' : 'New habit'}</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 20 }}>{existing ? 'Make it fit.' : 'Start small.'}</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 20 }}>{existing ? 'Make it fit.' : 'Start small.'}</Text>
       <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Habit name</Text>
       <TextInput
         value={name}
@@ -109,7 +112,7 @@ export default function HabitCreateScreen() {
           <Chip
             key={area.key}
             label={area.label}
-            dot={area.dot}
+
             selected={domain === area.key}
             onPress={() => setDomain(area.key)}
           />

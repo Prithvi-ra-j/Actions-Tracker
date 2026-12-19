@@ -1,18 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getExerciseLibrary, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry } from './bodyTracking';
+import { getExerciseLibrary, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry } from './bodyTracking';
 
 const getDatabaseMock = vi.hoisted(() => vi.fn());
+const gymSessionsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
+const logsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
+const factsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
 
 vi.mock('./sqlite', () => ({ getDatabase: getDatabaseMock }));
-vi.mock('./launchRepositories', () => ({ settingsRepository: { getById: vi.fn(), create: vi.fn() } }));
+vi.mock('./launchRepositories', () => ({
+  settingsRepository: { getById: vi.fn(), create: vi.fn() },
+  gymSessionsRepository: gymSessionsRepositoryMock,
+  logsRepository: logsRepositoryMock,
+  factsRepository: factsRepositoryMock,
+}));
 vi.mock('../core/dataEvents', () => ({ notifyActivityChanged: vi.fn() }));
 
 describe('body workout tracking', () => {
-  beforeEach(() => getDatabaseMock.mockReset());
+  beforeEach(() => {
+    getDatabaseMock.mockReset();
+    gymSessionsRepositoryMock.getById.mockReset();
+    logsRepositoryMock.getById.mockReset();
+    factsRepositoryMock.getById.mockReset();
+  });
 
   it('upgrades legacy aggregate exercise records into per-set rows', () => {
     expect(normalizeExerciseEntry({ name: 'Squat', sets: 3, reps: 8, weight: 40 })).toEqual({
       name: 'Squat',
+      kind: 'strength',
       sets: 3,
       reps: 8,
       weight: 40,
@@ -21,6 +35,21 @@ describe('body workout tracking', () => {
         { reps: 8, weight: 40 },
         { reps: 8, weight: 40 },
       ],
+    });
+  });
+
+  it('recognizes bodyweight and cardio entries and removes irrelevant load values', () => {
+    expect(normalizeExerciseEntry({ name: 'Plank', sets: 3, reps: 10, weight: 20 })).toMatchObject({
+      kind: 'bodyweight',
+      weight: 0,
+      setRows: [{ weight: 0 }, { weight: 0 }, { weight: 0 }],
+    });
+    expect(normalizeExerciseEntry({ name: 'Easy jog', sets: 3, reps: 10, weight: 20 })).toMatchObject({
+      kind: 'cardio',
+      sets: 0,
+      reps: 0,
+      weight: 0,
+      setRows: [],
     });
   });
 
@@ -62,6 +91,7 @@ describe('body workout tracking', () => {
         setRows: [{ reps: 10, weight: 20 }, { reps: 8, weight: 25, completed: true }],
       }],
     });
+
     expect(session.exercises[0]?.setRows).toEqual([
       { reps: 10, weight: 20 },
       { reps: 8, weight: 25, completed: true },
@@ -77,6 +107,101 @@ describe('body workout tracking', () => {
       isBenchmarkAttempt: false,
       exercises: [{ name: 'Squat', sets: 2, reps: 8, weight: 0, setRows: [{ reps: 8, weight: 0 }] }],
     })).rejects.toThrow('needs one entry for each set');
+  });
+
+  it('saves cardio time and distance without strength-only fields', async () => {
+    const runAsync = vi.fn().mockResolvedValue({ changes: 1 });
+    getDatabaseMock.mockResolvedValue({
+      withExclusiveTransactionAsync: vi.fn(async callback => callback({ runAsync })),
+    });
+
+    const session = await saveWorkoutEntry({
+      date: '2026-12-12',
+      title: 'Run',
+      durationMinutes: 25,
+      notes: '',
+      isBenchmarkAttempt: false,
+      exercises: [{ name: 'Easy jog', kind: 'cardio', sets: '', reps: '', weight: '', durationMinutes: 25, distanceKm: 3 }],
+    });
+
+    expect(session.exercises[0]).toMatchObject({
+      name: 'Easy jog',
+      kind: 'cardio',
+      sets: 0,
+      weight: 0,
+      durationMinutes: 25,
+      distanceKm: 3,
+    });
+    expect(JSON.parse(String(runAsync.mock.calls[0]?.[4])).exercises[0].weight).toBe(0);
+  });
+
+  it('saves timed bodyweight exercises without a load', async () => {
+    const runAsync = vi.fn().mockResolvedValue({ changes: 1 });
+    getDatabaseMock.mockResolvedValue({
+      withExclusiveTransactionAsync: vi.fn(async callback => callback({ runAsync })),
+    });
+
+    const session = await saveWorkoutEntry({
+      date: '2026-12-12',
+      title: 'Core',
+      durationMinutes: 10,
+      notes: '',
+      isBenchmarkAttempt: false,
+      exercises: [{
+        name: 'Plank',
+        kind: 'bodyweight',
+        sets: 3,
+        reps: '',
+        weight: '',
+        holdSeconds: 30,
+        setRows: [{ reps: '', weight: '' }, { reps: '', weight: '' }, { reps: '', weight: '' }],
+      }],
+    });
+
+    expect(session.exercises[0]).toMatchObject({
+      kind: 'bodyweight',
+      weight: 0,
+      holdSeconds: 30,
+      setRows: [{ reps: 0, weight: 0 }, { reps: 0, weight: 0 }, { reps: 0, weight: 0 }],
+    });
+  });
+
+  it('updates a saved workout and its linked records without adding a second session', async () => {
+    const existing = {
+      id: 'workout_existing',
+      date: '2026-12-12',
+      axis: 'body',
+      title: 'Old workout',
+      exercises: [],
+      durationMinutes: 20,
+      notes: '',
+      isBenchmarkAttempt: false,
+      supportingFactIds: ['workout_existing_fact'],
+      createdAt: '2026-12-12T10:00:00.000Z',
+    };
+    gymSessionsRepositoryMock.getById.mockResolvedValueOnce(existing);
+    logsRepositoryMock.getById.mockResolvedValueOnce({ id: 'workout_existing_log', createdAt: existing.createdAt });
+    factsRepositoryMock.getById.mockResolvedValueOnce({ id: 'workout_existing_fact', recordedAt: existing.createdAt });
+    const runAsync = vi.fn().mockResolvedValue({ changes: 1 });
+    getDatabaseMock.mockResolvedValue({
+      withExclusiveTransactionAsync: vi.fn(async callback => callback({ runAsync })),
+    });
+
+    const session = await updateWorkoutEntry('workout_existing', {
+      date: existing.date,
+      title: 'Easy run',
+      durationMinutes: 25,
+      notes: 'Updated notes',
+      isBenchmarkAttempt: false,
+      exercises: [{ name: 'Easy jog', kind: 'cardio', sets: '', reps: '', weight: '', durationMinutes: 25, distanceKm: 3 }],
+    });
+
+    expect(session).toMatchObject({ id: existing.id, title: 'Easy run', createdAt: existing.createdAt });
+    expect(session.exercises[0]).toMatchObject({ kind: 'cardio', distanceKm: 3 });
+    expect(runAsync).toHaveBeenCalledTimes(3);
+    expect(String(runAsync.mock.calls[0]?.[0])).toContain('UPDATE gymSessions');
+    expect(String(runAsync.mock.calls[1]?.[0])).toContain('ON CONFLICT(id) DO UPDATE');
+    expect(String(runAsync.mock.calls[2]?.[0])).toContain('ON CONFLICT(id) DO UPDATE');
   });
 
   it('stores optional water and sleep logs with bounded input', async () => {

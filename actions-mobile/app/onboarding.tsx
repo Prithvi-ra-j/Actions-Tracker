@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { GROWTH_AREAS } from '../src/data/growthAreas';
 import { STARTER_HABITS } from '../src/data/habitTemplates';
@@ -15,6 +15,8 @@ import { Screen } from '../src/ui/Screen';
 import { Chip } from '../src/ui/Chip';
 import { Button } from '../src/ui/Button';
 import { COLORS } from '../src/theme/colors';
+import { TYPOGRAPHY } from '../src/theme/typography';
+import { AppText as Text } from '../src/ui/AppText';
 
 export default function OnboardingScreen() {
   const [welcome, setWelcome] = useState(true);
@@ -58,7 +60,7 @@ export default function OnboardingScreen() {
             ))}
           </View>
           <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 14 }}>A personal operating system</Text>
-          <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 40, fontFamily: 'InstrumentSerif_400Regular' }}>Without action, nothing <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>changes.</Text></Text>
+          <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>Without action, nothing <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>changes.</Text></Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21, marginTop: 14, marginBottom: 18 }}>Small things, done daily. Growth comes from real actions.</Text>
           <Button label="Begin" onPress={() => setWelcome(false)} />
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textAlign: 'center', marginTop: 14 }}>No account. Your data stays on this phone.</Text>
@@ -69,7 +71,7 @@ export default function OnboardingScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 8 }}>Build your rhythm</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 8 }}>Build your rhythm</Text>
       <Text style={{ color: COLORS.muted, fontSize: 16, lineHeight: 24, marginBottom: 24 }}>
         Choose areas to begin. You can change these later.
       </Text>
@@ -78,7 +80,6 @@ export default function OnboardingScreen() {
           <Chip
             key={area.key}
             label={area.label}
-            dot={area.dot}
             selected={selected.includes(area.key)}
             onPress={() => setSelected(current =>
               current.includes(area.key) ? current.filter(item => item !== area.key) : [...current, area.key],
@@ -86,7 +87,7 @@ export default function OnboardingScreen() {
           />
         ))}
       </View>
-      <Text style={{ color: COLORS.text, fontSize: 20, fontWeight: '700', marginTop: 32, marginBottom: 12 }}>
+      <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginTop: 32, marginBottom: 12 }}>
         Start with one habit
       </Text>
       {STARTER_HABITS.map((item, index) => (

@@ -1,11 +1,12 @@
 import { ReactNode, useCallback } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { useFocusEffect, usePathname } from 'expo-router';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme/colors';
 import { MOTION_EASING, SCREEN_TRANSITION_DURATION } from '../theme/motion';
 import { useMotionPreference } from '../theme/MotionPreference';
+import { SPACE } from '../theme/spacing';
 
 const SCREEN_ORDER: Record<string, number> = {
   today: 0,
@@ -31,6 +32,7 @@ export function Screen({ children, scroll = true, transitionKey = '' }: { childr
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
   const route = pathname.split('/').filter(Boolean).pop() ?? 'today';
+  const bottomClearance = scroll && route in SCREEN_ORDER ? SPACE.contentBottom : SPACE.xl;
   const focusedScreen = `${route}:${transitionKey}`;
   const { liteMotion } = useMotionPreference();
   const opacity = useSharedValue(1);
@@ -54,15 +56,25 @@ export function Screen({ children, scroll = true, transitionKey = '' }: { childr
     opacity: opacity.value,
     transform: [{ translateX: translateX.value }],
   }));
-  const content = <Animated.View style={[styles.content, { paddingTop: insets.top + 12 }, transitionStyle]}>{children}</Animated.View>;
+  const content = <Animated.View style={[styles.content, { paddingTop: insets.top + SPACE.sm, paddingBottom: bottomClearance }, transitionStyle]}>{children}</Animated.View>;
   return (
-    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
-      {scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled">{content}</ScrollView> : content}
-    </View>
+    <KeyboardAvoidingView
+      style={[styles.screen, { paddingBottom: insets.bottom }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+    >
+      {scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>{content}</ScrollView> : content}
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: COLORS.bg },
-  content: { flexGrow: 1, paddingHorizontal: 18, paddingBottom: 24 },
+  content: {
+    flexGrow: 1,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: 430,
+    paddingHorizontal: SPACE.screen,
+    paddingBottom: SPACE.xl,
+  },
 });

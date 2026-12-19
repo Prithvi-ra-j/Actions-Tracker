@@ -1,5 +1,6 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { COLORS } from '../theme/colors';
+import { AppText as Text } from './AppText';
 import { Button } from './Button';
 
 export function EmptyState({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {

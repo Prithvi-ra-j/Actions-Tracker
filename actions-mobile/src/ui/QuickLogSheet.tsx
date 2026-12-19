@@ -1,11 +1,15 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { parseQuickLog, QuickLogKind } from '../core/parseQuickLog';
 import { notifyActivityChanged } from '../core/dataEvents';
 import { GROWTH_AREAS } from '../data/growthAreas';
 import { recordQuickLog } from '../db/recordQuickLog';
 import { COLORS } from '../theme/colors';
+import { RADII } from '../theme/radii';
+import { SPACE } from '../theme/spacing';
+import { AppText as Text } from './AppText';
+import { AppTextInput as TextInput } from './AppTextInput';
 import { Button } from './Button';
 import { Pressable } from './Pressable';
 import { PrototypeIcon, PrototypeIconName } from './PrototypeIcon';
@@ -59,9 +63,9 @@ export function QuickLogSheet({ visible, onClose }: { visible: boolean; onClose:
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.65)' }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.overlay }}>
         <Pressable accessibilityLabel="Close quick log" onPress={close} style={{ flex: 1 }}><View /></Pressable>
-        <View accessibilityViewIsModal style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 18, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 18), maxHeight: '85%' }}>
+        <View accessibilityViewIsModal style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.screen, paddingTop: SPACE.sm, paddingBottom: Math.max(insets.bottom, SPACE.screen), maxHeight: '85%' }}>
           <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 16 }} />
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 12 }}>{kind ? `Review · ${kind}` : 'Quick log · On device'}</Text>

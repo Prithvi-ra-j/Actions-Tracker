@@ -1,7 +1,9 @@
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
 import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
 import { completeOccurrence } from '../../src/core/occurrenceEngine';
 import { habitsRepository, occurrencesRepository, HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
@@ -41,7 +43,7 @@ export default function HabitsScreen() {
   return (
     <Screen>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Habits</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Every habit, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in view.</Text></Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 16 }}>Every habit, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in view.</Text></Text>
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface, marginBottom: 8 }} /> : error ? <View style={{ marginBottom: 8 }}><Button label="Retry" onPress={() => void load()} /></View> : habits.map((habit, index) => {
         const mine = occurrences.filter(item => item.habitId === habit.id);
         const todays = mine.find(item => item.scheduledFor === today);
@@ -65,7 +67,7 @@ export default function HabitsScreen() {
       <View style={{ marginTop: 8 }}>
         <Pressable accessibilityLabel="New habit" onPress={() => router.push('/habit-create')} style={{ minHeight: 52, borderRadius: 26, backgroundColor: COLORS.cream, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <PrototypeIcon name="add" size={20} color={COLORS.ink} />
-          <Text style={{ color: COLORS.ink, fontFamily: 'Geist_700Bold' }}>New habit</Text>
+          <Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>New habit</Text>
         </Pressable>
       </View>
     </Screen>

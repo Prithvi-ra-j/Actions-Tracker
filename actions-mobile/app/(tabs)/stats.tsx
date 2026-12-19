@@ -1,7 +1,9 @@
 import { useCallback, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
 import { RADII } from '../../src/theme/radii';
 import { GROWTH_AREAS } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
@@ -15,6 +17,11 @@ import { MotionItem } from '../../src/ui/MotionItem';
 import { MotionProgress } from '../../src/ui/MotionProgress';
 
 const kicker = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
+function activityOpacity(key: string) {
+  if (key === 'notes') return 0.72;
+  if (key === 'milestones') return 0.44;
+  return 1;
+}
 
 export default function StatsScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
@@ -36,9 +43,9 @@ export default function StatsScreen() {
   return (
     <Screen>
       <Text style={{ ...kicker, marginBottom: 10 }}>Progress</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular' }}>Small actions add up.</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>Small actions add up.</Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 }}>
-        A quiet record of the evidence you leave behind. There are no grades or ranks here.
+        Your recorded actions, gathered over time. No grades or rankings.
       </Text>
 
       {error ? <View style={{ marginBottom: 20 }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>Could not load your progress.</Text><Button label="Retry" onPress={() => void load()} /></View> : null}
@@ -58,7 +65,7 @@ export default function StatsScreen() {
         </View>
       ) : null}
 
-      <Text style={{ ...kicker, marginBottom: 10 }}>Your attributes</Text>
+      <Text style={{ ...kicker, marginBottom: 10 }}>Your growth areas</Text>
       <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: RADII.card, padding: 6 }}>
         {GROWTH_AREAS.map((area, index) => {
           const attribute = overview?.attributes[area.key];
@@ -74,10 +81,10 @@ export default function StatsScreen() {
                 accessibilityState={{ expanded }}
                 style={{ minHeight: 62, borderRadius: 14, backgroundColor: expanded ? COLORS.surface2 : 'transparent', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
               >
-                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: area.dot }} />
+                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: COLORS.accent }} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 16 }}>{area.label}</Text>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Lifetime evidence · {attribute.recorded}</Text>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Activities recorded · {attribute.recorded}</Text>
                 </View>
                 <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{state}</Text>
               </Pressable>
@@ -86,29 +93,29 @@ export default function StatsScreen() {
                   <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
                     {calibrationCopy(attribute.status, attribute.activeDays, attribute.activeWeeks)}
                   </Text>
-                  <Text style={{ ...kicker, marginTop: 18, marginBottom: 8 }}>Evidence mix</Text>
-                  <View accessibilityLabel={`Evidence mix: ${mix.segments.map(item => `${item.label} ${item.value}`).join(', ')}`} style={{ height: 8, flexDirection: 'row', overflow: 'hidden', borderRadius: 6, backgroundColor: COLORS.border }}>
+                  <Text style={{ ...kicker, marginTop: 18, marginBottom: 8 }}>Activity breakdown</Text>
+                  <View accessibilityLabel={`Activity breakdown: ${mix.segments.map(item => `${item.label} ${item.value}`).join(', ')}`} style={{ height: 8, flexDirection: 'row', overflow: 'hidden', borderRadius: 6, backgroundColor: COLORS.border }}>
                     {mix.segments.map(segment => segment.share > 0 ? (
-                      <View key={segment.key} style={{ width: `${segment.share * 100}%`, height: '100%', backgroundColor: segment.key === 'completed' ? area.dot : segment.key === 'notes' ? COLORS.accent : COLORS.creamMuted }} />
+                      <View key={segment.key} style={{ width: `${segment.share * 100}%`, height: '100%', backgroundColor: COLORS.accent, opacity: activityOpacity(segment.key) }} />
                     ) : null)}
                   </View>
                   {mix.segments.map(segment => (
                     <View key={segment.key} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 7 }}>
-                      <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 8, backgroundColor: segment.key === 'completed' ? area.dot : segment.key === 'notes' ? COLORS.accent : COLORS.creamMuted }} />
+                      <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 8, backgroundColor: COLORS.accent, opacity: activityOpacity(segment.key) }} />
                       <Text style={{ flex: 1, color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{segment.label}</Text>
                       <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{segment.value}</Text>
                     </View>
                   ))}
-                  <Text style={{ ...kicker, marginTop: 20, marginBottom: 8 }}>What moved this week</Text>
+                  <Text style={{ ...kicker, marginTop: 20, marginBottom: 8 }}>This week</Text>
                   {evidenceMovedThisWeek(attribute.recentItems, today).length ? evidenceMovedThisWeek(attribute.recentItems, today).map((item, itemIndex) => (
                     <View key={`${item.date}-${item.name}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
                       <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1, marginRight: 12 }}>{item.name}</Text>
                       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{item.date}</Text>
                     </View>
-                  )) : <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>No new evidence recorded in the last seven days. Your earlier history stays here.</Text>}
+                  )) : <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>No activity logged in the last seven days. Your earlier history is still here.</Text>}
                   <Text style={{ ...kicker, marginTop: 20, marginBottom: 6 }}>How it works</Text>
                   <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
-                    This view reflects actions you have recorded and attributed here. A baseline takes time; unrecorded days are not treated as failures. Your history remains visible while we learn your usual rhythm.
+                    This view reflects the actions you choose to record. A baseline takes time; unrecorded days are not treated as failures. Your history stays visible while we learn your usual rhythm.
                   </Text>
                 </View>
               ) : null}

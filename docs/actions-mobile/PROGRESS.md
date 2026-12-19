@@ -1,5 +1,9 @@
 # Migration Progress
 
+## Design system v1 — 2026-12-20
+
+The Expo UI follows [Actions Design System.html](../../design-system/Actions%20Design%20System.html) as its visual source of truth. Shared typography, input, color, radius, spacing, and motion tokens are in `actions-mobile/src/theme` and `actions-mobile/src/ui`. Keep Capacitor until Expo workflow parity and legacy IndexedDB data migration are accepted.
+
 ## Prototype ZIP spec status
 
 The ZIP's phases require an Android device check before they are complete. None are device-verified yet; the older phase checkmarks below record earlier implementation steps, not full prototype parity.
@@ -9,7 +13,7 @@ The ZIP's phases require an Android device check before they are complete. None 
 - [ ] Phase 2: core scoring and SQLite repositories exist; indexed range queries, centralized activity writes, and the Ved memory migration remain.
 - [ ] Phase 3: local quick-log parsing and confirmation, attributed notes, workouts, sleep, and tiny habit completion exist; the Habits screen, full dashboard, and unified write path remain.
 - [ ] Phase 4: progress credits, calibration, gated scores, radar, and separate goal/learning screens exist; attribute details and combined Chapters remain.
-- [x] Phase 5: Body logging, structured exercise sessions, derived personal records, and optional nutrition targets are implemented; physical-device verification remains.
+- [x] Phase 5: Body logging, editable strength/bodyweight/cardio sessions, derived personal records, and optional nutrition targets are implemented; physical-device verification remains.
 - [x] Phase 6: five-attribute Progress details and calm calibration copy, weekly/monthly Recaps with sharing and history, You profile and evidence-log controls are implemented; Android verification remains. Growth Model v2 is explicitly deferred.
 - [ ] Phase 7: basic reminders and JSON export exist; per-habit times, configurable quiet hours, scheduled resync, snapshots/restore, and memory settings remain.
 - [ ] Phase 8: Ved provides local summaries only; conversation, proposals, undoable actions, and an AI connection remain.
@@ -23,7 +27,7 @@ The implementation order is: Body/Fitness, You/Recaps, reminders/settings/backup
 - [ ] P10.1 Audit active web workflows against current Expo implementation and define acceptance coverage. Partial inventory confirms Audits, full Ved, and several secondary workflows still need parity; this audit is not complete.
 - [ ] P10.2 Port Audits, including native persistence, finding lifecycle, evidence, and AI generation/setup. In progress: native audit persistence/screen, evidence-bounded generation, finding ignore/restore, and secure provider-key setup are implemented; legacy parity, provider integration, and Android device verification remain.
 - [ ] P10.3 Port Ved configuration, conversation/history, context, proposals/approval/undo, and memory/privacy.
-- [ ] P10.4 Complete Body/Food & Fitness and remaining active web workflows. The web Body tracker workflows are now ported: date-based food logs with six nutrient totals, optional targets, recent-food repeat/remove, weekly workout plans, detailed exercise sessions, benchmark attempts, and personal-best tracking. Expo You, evidence-log controls, and weekly/monthly recaps are implemented; broader workflow parity remains.
+- [ ] P10.4 Complete Body/Food & Fitness and remaining active web workflows. The web Body tracker workflows are now ported: date-based food logs with six nutrient totals, optional targets, recent-food repeat/remove, weekly workout plans, editable strength/bodyweight/cardio sessions, benchmark attempts, and personal-best tracking. Expo You, activity-log controls, and weekly/monthly recaps are implemented; broader workflow parity remains.
 - [ ] P10.5 Complete reminders, settings, and safe backup/restore parity.
 - [ ] P10.6 Finish regression, accessibility, Android-device, and release verification.
 

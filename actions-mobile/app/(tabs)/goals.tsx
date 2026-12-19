@@ -1,9 +1,12 @@
 import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
+import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { RADII } from '../../src/theme/radii';
 import { goalsRepository, GoalRecord, GoalTarget } from '../../src/db/launchRepositories';
 import { localDateStr } from '../../src/core/dateHelpers';
@@ -124,7 +127,7 @@ export default function GoalsScreen() {
   return (
     <Screen scroll={false}>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Goals</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginBottom: 14 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 14 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
       <ChapterFilter selected="goals" />
       {creating ? (
         <View style={{ marginBottom: 16 }}>

@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Pressable as NativePressable, Text, TextInput, View, Switch } from 'react-native';
+import { Pressable as NativePressable, View, Switch } from 'react-native';
 import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
+import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import {
   appMetaRepository,
   habitsRepository,
@@ -193,7 +196,7 @@ export default function SettingsScreen() {
   return (
     <Screen>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Settings</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 16 }}>Make it <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>yours.</Text></Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 16 }}>Make it <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>yours.</Text></Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Reminders</Text>
       <View style={{ minHeight: 72, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, marginBottom: 8 }}>
         <View style={{ flex: 1 }}>
@@ -226,7 +229,7 @@ export default function SettingsScreen() {
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Data</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold', fontSize: 16 }}>On-device backup</Text>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>On-device backup</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{backupCount === 0 ? 'No snapshots saved yet.' : `${backupCount} recent snapshot${backupCount === 1 ? '' : 's'} · newest kept on this device`}</Text>
         <Button label={backupBusy ? 'Working…' : 'Back up now'} onPress={() => void backupNow()} disabled={backupBusy} />
         <View style={{ marginTop: 8 }}><Button label="Restore latest backup" onPress={() => void restoreBackup()} secondary disabled={backupBusy || backupCount === 0} /></View>
@@ -234,7 +237,7 @@ export default function SettingsScreen() {
       </View>
       <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting} />
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold', fontSize: 16 }}>Erase everything</Text>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Erase everything</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes local records and all automatic snapshots. Export anything you want to keep first.</Text>
         {eraseArmed ? (
           <NativePressable
@@ -246,7 +249,7 @@ export default function SettingsScreen() {
             onPressOut={() => { if (!backupBusy) setEraseArmed(false); }}
             style={{ minHeight: 52, borderRadius: 26, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 }}
           >
-            <Text style={{ color: COLORS.text, fontFamily: 'Geist_700Bold', textAlign: 'center' }}>{backupBusy ? 'Erasing…' : 'Hold for 2 seconds to erase'}</Text>
+            <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', textAlign: 'center' }}>{backupBusy ? 'Erasing…' : 'Hold for 2 seconds to erase'}</Text>
           </NativePressable>
         ) : <Button label="Arm erase confirmation" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy} />}
       </View>

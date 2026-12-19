@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Share, Text, View } from 'react-native';
+import { Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { localDateStr } from '../../src/core/dateHelpers';
@@ -7,6 +7,8 @@ import { monthRange, recapWeekLabel, summarizeRecap, weekRange } from '../../src
 import { logsRepository, occurrencesRepository, OccurrenceRecord } from '../../src/db/launchRepositories';
 import { DocumentRecord } from '../../src/db/repositories';
 import { COLORS } from '../../src/theme/colors';
+import { TYPOGRAPHY } from '../../src/theme/typography';
+import { AppText as Text } from '../../src/ui/AppText';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
@@ -60,7 +62,7 @@ export default function RecapsScreen() {
   return (
     <Screen>
       <Text style={{ ...kicker }}>More · Recaps</Text>
-      <Text style={{ color: COLORS.text, fontSize: 38, lineHeight: 42, fontFamily: 'InstrumentSerif_400Regular', marginTop: 10, marginBottom: 8 }}>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 8 }}>
         Your actions, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in view.</Text>
       </Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginBottom: 20 }}>

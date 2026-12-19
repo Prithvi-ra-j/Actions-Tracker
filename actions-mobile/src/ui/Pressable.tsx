@@ -1,7 +1,8 @@
 import { ReactNode } from 'react';
 import { Pressable as RNPressable, StyleProp, ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { lightHaptic } from '../native/haptics';
+import { DURATION, PRESS_SCALE, SPRING } from '../theme/motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(RNPressable);
 
@@ -34,10 +35,10 @@ export function Pressable({
       accessibilityState={{ ...accessibilityState, disabled }}
       disabled={disabled}
       onPressIn={() => {
-        scale.set(withTiming(0.95, { duration: 100 }));
+        scale.set(withTiming(PRESS_SCALE, { duration: DURATION.press }));
       }}
       onPressOut={() => {
-        scale.set(withTiming(1, { duration: 200 }));
+        scale.set(withSpring(1, SPRING.pop));
       }}
       onPress={() => {
         if (haptic) void lightHaptic();

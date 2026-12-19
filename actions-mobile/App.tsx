@@ -1,11 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { COLORS } from './src/theme/colors';
+import { TYPOGRAPHY } from './src/theme/typography';
+import { AppText as Text } from './src/ui/AppText';
 
 export default function App() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Actions Tracker</Text>
-      <Text style={styles.subtitle}>Native foundation ready</Text>
+      <Text style={[TYPOGRAPHY.title, styles.title]}>Actions Tracker</Text>
+      <Text style={[TYPOGRAPHY.body, styles.subtitle]}>Native foundation ready</Text>
       <StatusBar style="light" />
     </View>
   );
@@ -14,17 +17,15 @@ export default function App() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0c0d0f',
+    backgroundColor: COLORS.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
-    color: '#e9e9e4',
-    fontSize: 28,
-    fontWeight: '700',
+    color: COLORS.text,
   },
   subtitle: {
-    color: '#8a8d93',
+    color: COLORS.muted,
     marginTop: 8,
   },
 });

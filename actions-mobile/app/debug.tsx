@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { router } from 'expo-router';
 import { DocumentRecord, Repository } from '../src/db/repositories';
 import {
@@ -23,6 +23,8 @@ import {
 import { Screen } from '../src/ui/Screen';
 import { Pressable } from '../src/ui/Pressable';
 import { COLORS } from '../src/theme/colors';
+import { TYPOGRAPHY } from '../src/theme/typography';
+import { AppText as Text } from '../src/ui/AppText';
 
 export default function DebugScreen() {
   const [results, setResults] = useState<Record<string, string>>({});
@@ -73,7 +75,7 @@ export default function DebugScreen() {
       <Pressable accessibilityLabel="Back" onPress={() => router.back()} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 12 }}>
         <Text style={{ color: COLORS.text, fontSize: 20 }}>‹</Text>
       </Pressable>
-      <Text style={{ color: COLORS.text, fontSize: 28, fontWeight: '800', marginBottom: 18 }}>Repository diagnostics</Text>
+      <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginBottom: 18 }}>Repository diagnostics</Text>
       {Object.entries(results).map(([name, result]) => (
         <View key={name} style={{ minHeight: 48, borderBottomWidth: 1, borderBottomColor: COLORS.surface2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ color: COLORS.text }}>{name}</Text>

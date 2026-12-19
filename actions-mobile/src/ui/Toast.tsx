@@ -1,7 +1,10 @@
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
+import { SPACE } from '../theme/spacing';
+import { TYPOGRAPHY } from '../theme/typography';
+import { AppText as Text } from './AppText';
 import { Button } from './Button';
 
 export function Toast({ message, action, onAction }: { message: string; action?: string; onAction?: () => void }) {
@@ -11,21 +14,21 @@ export function Toast({ message, action, onAction }: { message: string; action?:
       accessibilityRole="alert"
       style={{
         position: 'absolute',
-        left: 16,
-        right: 16,
-        bottom: 88,
-        minHeight: 64,
+        left: SPACE.md,
+        right: SPACE.md,
+        bottom: SPACE.contentBottom,
+        minHeight: 56,
         borderRadius: RADII.control,
-        backgroundColor: COLORS.text,
+        backgroundColor: COLORS.cream,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         paddingHorizontal: 16,
         borderWidth: 1,
-        borderColor: COLORS.surface,
+        borderColor: COLORS.border,
       }}
     >
-      <Text style={{ color: COLORS.ink, fontFamily: 'Geist_700Bold', flex: 1 }}>{message}</Text>
+      <Text style={{ ...TYPOGRAPHY.button, color: COLORS.ink, flex: 1 }}>{message}</Text>
       {action && onAction ? (
         <View style={{ width: 92, marginLeft: 12 }}>
           <Button label={action} onPress={onAction} secondary />
