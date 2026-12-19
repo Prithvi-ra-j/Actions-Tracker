@@ -2,7 +2,14 @@
 
 ## Design system v1 — 2026-12-20
 
-The Expo UI follows [Actions Design System.html](../../design-system/Actions%20Design%20System.html) as its visual source of truth. Shared typography, input, color, radius, spacing, and motion tokens are in `actions-mobile/src/theme` and `actions-mobile/src/ui`. Keep Capacitor until Expo workflow parity and legacy IndexedDB data migration are accepted.
+The Expo UI follows [Actions Design System.html](../../design-system/Actions%20Design%20System.html) as its visual source of truth. Shared typography, input, color, radius, spacing, and motion tokens are in `actions-mobile/src/theme` and `actions-mobile/src/ui`. Expo is the sole active app; the root web app and Capacitor wrapper are retired. There is no legacy user data to import.
+
+## Current product scope — 2026-12-20
+
+- Expo is the product source in `actions-mobile/`. The old web/Capacitor implementation is being removed.
+- Food & Fitness is active work; remaining scope is listed in `docs/ROADMAP_POLISH.md` section 6.2.
+- Full Ved and Audits are deferred for planning, not parity requirements. Their future scope is documented in `docs/ROADMAP_POLISH.md` section 11. Existing Expo placeholders stay hidden from navigation.
+- Physical Android testing remains pending and is owned by the user.
 
 ## Prototype ZIP spec status
 
@@ -20,9 +27,9 @@ The ZIP's phases require an Android device check before they are complete. None 
 
 Capacitor features additionally deferred from Expo include Audits and the full Ved provider, history, memory, and proposal workflows. User-data import is explicitly outside the ZIP's scope.
 
-## Full Expo completion — 2026-12-12
+## Expo work tracking — originally full parity (2026-12-12), superseded 2026-12-20
 
-The implementation order is: Body/Fitness, You/Recaps, reminders/settings/backup, hardening, then Ved and Audits last. The existing Expo feature set is not yet complete. Preserve Expo data. Legacy IndexedDB import remains outside the original migration scope pending a separate data-import specification.
+The previous full-web-parity goal is superseded by the Expo-only product decision above. Food & Fitness, device validation, and other accepted launch work remain; Ved and Audits are explicitly deferred.
 
 - [ ] P10.1 Audit active web workflows against current Expo implementation and define acceptance coverage. Partial inventory confirms Audits, full Ved, and several secondary workflows still need parity; this audit is not complete.
 - [ ] P10.2 Port Audits, including native persistence, finding lifecycle, evidence, and AI generation/setup. In progress: native audit persistence/screen, evidence-bounded generation, finding ignore/restore, and secure provider-key setup are implemented; legacy parity, provider integration, and Android device verification remain.

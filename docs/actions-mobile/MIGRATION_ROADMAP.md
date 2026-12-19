@@ -1,5 +1,7 @@
 # MIGRATION_ROADMAP.md — Actions: Capacitor web app → Expo (React Native)
 
+> **Status (2026-12-20):** This document is retained as historical migration context. Expo in `actions-mobile/` is now the sole active app; the root web app and Capacitor wrapper are retired. No legacy data import is needed. Food & Fitness remains active work; full Ved and Audits are deferred and documented in `docs/ROADMAP_POLISH.md` section 11.
+
 You are an AI coding agent. Follow this document **phase by phase, in order**. Read `UX_RULES.md` first; it governs every screen you build.
 
 ---

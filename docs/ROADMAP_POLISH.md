@@ -36,8 +36,8 @@ Effort sizes assume an AI coding agent writes most code and you review and test 
 | "5 active days / 4 weeks / 14 days → Resting" (#9) | First two match `ActionsTracker_Calibration_Design.md`. "14 days → Resting" does **not**: Resting is `z ≤ −1` against the user's own baseline. |
 | Remove Health Connect (#12) | Not in Expo. Only in the web app (`src/database/db.js`, one migration test). Moot if the web app is frozen. |
 | Backup (#14) | Only a JSON export exists. No restore, no automatic backup. Designed in section 5. |
-| Open AI gateway (#11) | **Confirmed.** `api/jarvis.js` has no auth, no rate limit, no model cap, and passes the client's `model` and `max_tokens` through. |
-| Root lint crash (#15) | **Confirmed and reproduced.** Root `eslint .` walks into `actions-mobile/`, whose config needs `eslint-config-expo` (not installed at root). Fix: ignore `actions-mobile/**` in root config. |
+| Legacy AI gateway (#11) | The web gateway source is being retired with the root app. Any already-deployed endpoint and its provider credentials still need to be disabled separately; do not port it into Expo. |
+| Root lint crash (#15) | Resolved by retiring the root web package; Expo lint runs from `actions-mobile/`. |
 | Privacy policy | Does not exist. |
 | Real users (#22) | `PRODUCT.md`: human validation still unverified; only synthetic test profiles exist. |
 | Notifications (#10) | Done/Snooze actions exist. No per-habit times, no quiet hours, firing after app close unverified. |
@@ -52,7 +52,7 @@ Effort sizes assume an AI coding agent writes most code and you review and test 
 6. **Level-up ceremony vs "no ranks".** Expo ships a level-up ceremony while the docs say "no scores, no titles while calibrating" and "never rank".
 7. **Doc sprawl.** About a dozen planning docs at repo root, plus duplicate `UX_RULES.md` and `MIGRATION_ROADMAP.md` files that already contradict each other.
 8. **Workout logging is thin.** `ExerciseEntry` is `{name, sets, reps, weight}`: one weight for all sets, free-text names, no exercise library. Real workout logging needs per-set data.
-9. **Open gateway** (above) is a live security hole in the deployed web app.
+9. **Legacy gateway retirement.** The source is removed with the web app; verify its hosting deployment and credentials are disabled separately.
 
 ---
 
@@ -491,7 +491,7 @@ Rough count: about 20 screens in NOW+BETA that matter for the first beta, the re
 
 - Hide Ved and Audits in release builds until ready (no "coming soon" screens).
 - **Bring-your-own-key only.** Key lives in secure storage; never in backups.
-- Rename Jarvis → Ved in code/docs; retire or lock `api/jarvis.js`.
+- Plan the Expo Ved experience before implementation. The retired web gateway (`api/jarvis.js`) is not part of the future design.
 - Audits become **Monthly look-back** inside Recaps: evidence-bounded, no judgment words.
 - Ved scope when built: setup/API key, "what is sent" privacy screen, conversation, proposals with approval and undo, memory view/clear, history, offline/error states.
 - Port order: P10.4 (rest of Body/You/recaps), P10.5 (reminders/backup), P10.6 (regression/a11y/device) **before** P10.2 (Audits) and P10.3 (Ved).

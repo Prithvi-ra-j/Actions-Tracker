@@ -64,15 +64,11 @@ Today also offers an optional daily energy, focus and mood check-in. Answer any 
 
 ## Meet Ved
 
-Ved is our **optional AI assistant prototype**. Think of it as a brainstorming partner who's still learning the ropes: it can help you reflect, explore plans, and suggest changes. You review and approve its proposals before they're applied.
-
-No AI key? No problem. You can skip the assistant setup and use the core local tracking features without it.
-
-If you do use Ved, it needs an internet connection. Your prompts and selected context are sent to the configured AI provider, directly or through an optional gateway.
+Ved and Audits are **deferred for product planning** and are not part of the current Expo feature scope. Their future requirements are recorded in [ROADMAP_POLISH.md](./ROADMAP_POLISH.md#11-ved--audits).
 
 ## Food & training
 
-Open **Body tracker** from Today to log foods by meal, serving, calories, protein, carbohydrates, fat, fiber, and sodium. Daily totals and recent-food repeat actions make routine logging quicker. Nutrition targets are optional and entered by you; the app does not prescribe them.
+Open **Body** in the Expo app to log foods by meal, serving, calories, protein, carbohydrates, fat, fiber, and sodium. Daily totals and recent-food repeat actions make routine logging quicker. Food and Fitness workflows are still being completed; remaining work is listed in the product roadmap. Nutrition targets are optional and entered by you; the app does not prescribe them.
 
 Create your own seven-day workout routine, leave rest days blank, and log completed sessions with exercises, sets, reps, optional weights, duration, and notes. Completed workouts are saved locally and included in Body activity scoring. Food entries and nutrition totals stay in the local tracker and are not medical advice or an automatic health assessment. No food service, Health Connect, or NutriLift sync is used.
 
@@ -84,14 +80,15 @@ You can export and import backups yourself. **Keep an extra copy somewhere safe*
 
 ## Try it out
 
-You'll need **Node.js 22 or newer**:
+The Expo project lives in `actions-mobile/`. You'll need **Node.js 22 or newer**:
 
 ```bash
-npm install
-npm run dev
+cd actions-mobile
+npm ci --legacy-peer-deps
+npm start
 ```
 
-For a production web build, run `npm run build`. To open the Android project in Android Studio, run `npm run cap:sync` followed by `npm run cap:android`.
+Run checks from `actions-mobile/` with `npm run lint`, `npm run typecheck`, and `npm test`. The former web app and Capacitor build are retired.
 
 ---
 
