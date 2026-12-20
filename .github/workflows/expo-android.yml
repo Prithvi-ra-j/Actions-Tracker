@@ -108,10 +108,10 @@ jobs:
       - name: Sign APK with the persistent release key
         working-directory: actions-mobile
         env:
-          ACTIONS_RELEASE_KEYSTORE_BASE64: ${{ secrets.ACTIONS_RELEASE_KEYSTORE_BASE64 }}
-          ACTIONS_RELEASE_STORE_PASSWORD: ${{ secrets.ACTIONS_RELEASE_STORE_PASSWORD }}
-          ACTIONS_RELEASE_KEY_PASSWORD: ${{ secrets.ACTIONS_RELEASE_KEY_PASSWORD }}
-          ACTIONS_RELEASE_KEY_ALIAS: ${{ secrets.ACTIONS_RELEASE_KEY_ALIAS }}
+          ACTIONS_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ACTIONS_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ACTIONS_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ACTIONS_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           set -euo pipefail
           APK_DIR="android/app/build/outputs/apk/release"
@@ -121,7 +121,7 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/actions-tracker-release.p12"
 
           if [[ -z "$ACTIONS_RELEASE_KEYSTORE_BASE64" || -z "$ACTIONS_RELEASE_STORE_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_ALIAS" ]]; then
-            echo "::error::Configure all four ACTIONS_RELEASE_* signing secrets before publishing."
+            echo "::error::Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, and ANDROID_KEY_ALIAS before publishing."
             exit 1
           fi
 

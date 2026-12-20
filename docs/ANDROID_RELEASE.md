@@ -22,10 +22,10 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions*
 
 | Secret | Value |
 |---|---|
-| `ACTIONS_RELEASE_KEYSTORE_BASE64` | Paste the clipboard value |
-| `ACTIONS_RELEASE_STORE_PASSWORD` | The password entered for `keytool` |
-| `ACTIONS_RELEASE_KEY_PASSWORD` | Use the same password for this PKCS12 keystore |
-| `ACTIONS_RELEASE_KEY_ALIAS` | `actions-tracker` |
+| `ANDROID_KEYSTORE_BASE64` | Paste the clipboard value |
+| `ANDROID_KEYSTORE_PASSWORD` | The password entered for `keytool` |
+| `ANDROID_KEY_PASSWORD` | Use the same password for this PKCS12 keystore |
+| `ANDROID_KEY_ALIAS` | `actions-tracker` |
 
 Keep the `.p12` file private and backed up in a secure location. The same keystore and passwords must be used for every release; never commit them or upload them as artifacts.
 
