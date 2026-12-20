@@ -29,7 +29,7 @@ In the GitHub repository, open **Settings → Secrets and variables → Actions*
 
 Keep the `.p12` file private and backed up in a secure location. The same keystore and passwords must be used for every release; never commit them or upload them as artifacts.
 
-From GitHub, run **Actions → Build and release Expo Android APK → Run workflow** on `main`. The workflow increments the Android version, signs the APK with the stable key, attaches `app-release.apk` to a versioned GitHub Release, and also uploads a 30-day build artifact.
+From GitHub, run **Actions → Build and release Expo Android APK → Run workflow** on `main`. Each release uses the latest published release tag and increments its final numeric component (for example, `1.6.0.0` becomes `1.6.0.1`). A failed build that does not publish a release does not consume a release version. Android `versionCode` uses the monotonically increasing Actions run number, so it can have gaps after failed runs. The workflow signs the APK with the stable key, attaches `app-release.apk` to the versioned GitHub Release, and also uploads a 30-day build artifact.
 
 In Obtainium, add `https://github.com/Prithvi-ra-j/Actions-Tracker` as a GitHub source and select the `app-release.apk` asset. Enable update notifications. After the initial setup, each new GitHub Release can be installed from Obtainium.
 

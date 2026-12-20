@@ -32,23 +32,34 @@ jobs:
           cache: npm
           cache-dependency-path: actions-mobile/package-lock.json
 
-      - name: Stamp increasing Android release version
+      - name: Stamp version after latest Android release
         id: release-version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           node <<'NODE'
           const fs = require('node:fs');
+          const { execFileSync } = require('node:child_process');
           const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-          const parts = config.expo.version.split('.');
+          const latestTag = execFileSync('gh', [
+            'release', 'view', '--json', 'tagName', '--jq', '.tagName'
+          ], { encoding: 'utf8' }).trim();
+          const parts = latestTag.replace(/^v/, '').split('.');
           const runNumber = Number(process.env.GITHUB_RUN_NUMBER);
-          if (parts.length !== 3 || parts.some(part => !/^\d+$/.test(part)) || !Number.isInteger(runNumber) || runNumber < 1) {
-            throw new Error('Expected a three-part app version and a valid GitHub run number.');
+          if (parts.length < 3 || parts.some(part => !/^\d+$/.test(part)) || !Number.isInteger(runNumber) || runNumber < 1) {
+            throw new Error(`Expected a numeric release tag and valid GitHub run number; got "${latestTag}".`);
           }
-          const version = `${parts[0]}.${parts[1]}.${runNumber}`;
+          const lastPart = Number(parts[parts.length - 1]);
+          if (!Number.isSafeInteger(lastPart) || lastPart === Number.MAX_SAFE_INTEGER) {
+            throw new Error(`The latest release tag has an invalid version number: "${latestTag}".`);
+          }
+          parts[parts.length - 1] = String(lastPart + 1);
+          const version = parts.join('.');
           config.expo.version = version;
           config.expo.android.versionCode = 20000 + runNumber;
           fs.writeFileSync('app.json', `${JSON.stringify(config, null, 2)}\n`);
           fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=v${version}\n`);
-          console.log(`Release version: ${version}`);
+          console.log(`Release version: ${version} (after ${latestTag})`);
           NODE
 
       - name: Configure Android SDK
@@ -116,6 +127,7 @@ jobs:
           set -euo pipefail
           APK_DIR="android/app/build/outputs/apk/release"
           APK_UNSIGNED="$APK_DIR/app-release-unsigned.apk"
+          APK_BUILT="$APK_DIR/app-release.apk"
           APK_INPUT="$RUNNER_TEMP/app-release-to-sign.apk"
           APK_RELEASE="$APK_DIR/app-release.apk"
           KEYSTORE="$RUNNER_TEMP/actions-tracker-release.p12"
@@ -130,6 +142,8 @@ jobs:
 
           if [ -f "$APK_UNSIGNED" ]; then
             cp "$APK_UNSIGNED" "$APK_INPUT"
+          elif [ -f "$APK_BUILT" ]; then
+            cp "$APK_BUILT" "$APK_INPUT"
           else
             echo "No release APK was produced:"
             find android/app/build/outputs/apk -maxdepth 3 -type f -print || true
