@@ -1,32 +1,45 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { COLORS } from '../../src/theme/colors';
+import { AXIS_COLORS, COLORS } from '../../src/theme/colors';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { RADII } from '../../src/theme/radii';
-import { GROWTH_AREAS } from '../../src/data/growthAreas';
+import { GROWTH_AREAS, GrowthAreaKey } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
-import { localDateStr } from '../../src/core/dateHelpers';
+import { localDateStr, parseLocalDate } from '../../src/core/dateHelpers';
 import { evidenceMix, evidenceMovedThisWeek, calibrationCopy } from '../../src/core/progressPresentation';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
+import { AxisRadarChart } from '../../src/ui/AxisRadarChart';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
-import { MotionItem } from '../../src/ui/MotionItem';
-import { MotionProgress } from '../../src/ui/MotionProgress';
 
 const kicker = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
+const AREA_COLORS: Record<string, string> = AXIS_COLORS;
+const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
 function activityOpacity(key: string) {
   if (key === 'notes') return 0.72;
   if (key === 'milestones') return 0.44;
   return 1;
 }
 
+function friendlyDate(date: string) {
+  const parsed = parseLocalDate(date);
+  if (!parsed) return date;
+  return parsed.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function activityLabel(count: number) {
+  return `${count} recorded ${count === 1 ? 'activity' : 'activities'}`;
+}
+
 export default function StatsScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
   const [error, setError] = useState(false);
-  const [selectedArea, setSelectedArea] = useState<string | null>(null);
+  const [selectedArea, setSelectedArea] = useState<GrowthAreaKey>('body');
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(false);
@@ -39,94 +52,168 @@ export default function StatsScreen() {
   }, [load]));
 
   const today = localDateStr();
+  const calendar = overview?.calendar ?? [];
+  const calendarRows = Array.from({ length: Math.ceil(calendar.length / 7) }, (_, rowIndex) =>
+    calendar.slice(rowIndex * 7, rowIndex * 7 + 7),
+  );
+  const selectedDay = selectedDate ? calendar.find(day => day.date === selectedDate) ?? null : null;
+  const totalCalendarCount = calendar.reduce((sum, day) => sum + day.count, 0);
+  const allAreasZero = overview ? GROWTH_AREAS.every(area => (overview.attributes[area.key]?.recorded ?? 0) === 0) : false;
+  const activeAreaMeta = GROWTH_AREAS.find(area => area.key === selectedArea) ?? GROWTH_AREAS[0]!;
+  const activeAttribute = overview?.attributes[activeAreaMeta.key];
+  const activeColor = AREA_COLORS[activeAreaMeta.key] ?? COLORS.accent;
+  const activeCounts = Object.fromEntries(
+    GROWTH_AREAS.map(area => [area.key, overview?.attributes[area.key]?.recorded ?? 0]),
+  ) as Partial<Record<GrowthAreaKey, number>>;
 
   return (
     <Screen>
-      <Text style={{ ...kicker, marginBottom: 10 }}>Progress</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>Small actions add up.</Text>
-      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 }}>
-        Your recorded actions, gathered over time. No grades or rankings.
-      </Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Progress.</Text>
 
       {error ? <View style={{ marginBottom: 20 }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>Could not load your progress.</Text><Button label="Retry" onPress={() => void load()} /></View> : null}
       {!overview && !error ? <View style={{ height: 140, borderRadius: 20, backgroundColor: COLORS.surface, marginBottom: 20 }} /> : null}
-      {overview && overview.calendar.length ? (
-        <View style={{ marginBottom: 24 }}>
-          <Text style={{ ...kicker, marginBottom: 10 }}>Last 28 days</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {overview.calendar.map(day => (
-              <View
-                key={day.date}
-                accessibilityLabel={`${day.date}: ${day.rest ? 'rest day, ' : ''}${day.count} recorded activities`}
-                style={{ width: 18, height: 18, borderRadius: 4, backgroundColor: day.rest ? COLORS.surface2 : day.count ? COLORS.accent : COLORS.border }}
-              />
+      {calendar.length === 28 ? (
+        <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: RADII.card, padding: 14, marginBottom: 20 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <Text style={kicker}>Last 28 days</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.border }} />
+                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Quiet</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent }} />
+                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Active</Text>
+              </View>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }}>
+            {calendarRows[0]?.map(day => {
+              const weekday = parseLocalDate(day.date)?.getDay() ?? 0;
+              return (
+                <Text key={`hdr-${day.date}`} style={{ flex: 1, textAlign: 'center', color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+                  {DAY_INITIALS[weekday]}
+                </Text>
+              );
+            })}
+          </View>
+          <View style={{ gap: 6 }}>
+            {calendarRows.map((row, rowIndex) => (
+              <View key={`row-${rowIndex}`} style={{ flexDirection: 'row', gap: 6 }}>
+                {row.map(day => {
+                  const isSelected = selectedDate === day.date;
+                  const fill = day.rest ? COLORS.surface2 : day.count > 0 ? COLORS.accent : COLORS.border;
+                  return (
+                    <Pressable
+                      key={day.date}
+                      accessibilityLabel={`${friendlyDate(day.date)}: ${day.rest ? 'rest day, ' : ''}${activityLabel(day.count)}`}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setSelectedDate(current => current === day.date ? null : day.date)}
+                      style={{
+                        flex: 1,
+                        aspectRatio: 1.4,
+                        maxHeight: 32,
+                        borderRadius: 6,
+                        backgroundColor: fill,
+                        borderWidth: isSelected ? 1.5 : day.date === today ? 1 : 0,
+                        borderColor: isSelected ? COLORS.cream : day.date === today ? COLORS.text : 'transparent',
+                        opacity: day.count > 1 ? 1 : day.count === 1 ? 0.8 : 1,
+                      }}
+                    >
+                      <View />
+                    </Pressable>
+                  );
+                })}
+              </View>
             ))}
           </View>
+          {selectedDay ? (
+            <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10 }}>
+              {friendlyDate(selectedDay.date)} · {selectedDay.rest ? 'Rest day · ' : ''}{activityLabel(selectedDay.count)}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
-      <Text style={{ ...kicker, marginBottom: 10 }}>Your growth areas</Text>
-      <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: RADII.card, padding: 6 }}>
-        {GROWTH_AREAS.map((area, index) => {
-          const attribute = overview?.attributes[area.key];
-          const expanded = selectedArea === area.key;
-          if (!attribute) return null;
-          const state = attribute.paused ? 'Paused' : attribute.momentum ?? (attribute.status === 'Calibrated' ? 'Steady' : 'Learning');
-          const mix = evidenceMix(attribute);
+      <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: RADII.card, padding: 14, marginBottom: 12 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text style={kicker}>Growth radar</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>Tap an axis</Text>
+        </View>
+        <AxisRadarChart counts={activeCounts} selectedKey={selectedArea} onSelect={setSelectedArea} />
+      </View>
+
+      <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: RADII.card, padding: 16 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: activeColor, opacity: activeAreaMeta.comingSoon ? 0.5 : 1 }} />
+            <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 28, lineHeight: 34 }}>{activeAreaMeta.label}</Text>
+          </View>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+            {activeAreaMeta.comingSoon
+              ? 'Coming soon'
+              : activeAttribute?.paused
+                ? 'Paused'
+                : activeAttribute?.momentum ?? (activeAttribute?.status === 'Calibrated' ? 'Steady' : 'Calibrating')}
+          </Text>
+        </View>
+
+        {activeAreaMeta.comingSoon ? (
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, marginTop: 10 }}>
+            {activeAreaMeta.label} is coming soon. We are focused on Vitality, Intellect, and Clarity first.
+          </Text>
+        ) : activeAttribute ? (() => {
+          const mix = evidenceMix(activeAttribute);
+          const recentWeek = evidenceMovedThisWeek(activeAttribute.recentItems, today);
           return (
-            <MotionItem key={area.key} index={index}>
-              <Pressable
-                accessibilityLabel={`${area.label} details`}
-                onPress={() => setSelectedArea(current => current === area.key ? null : area.key)}
-                accessibilityState={{ expanded }}
-                style={{ minHeight: 62, borderRadius: 14, backgroundColor: expanded ? COLORS.surface2 : 'transparent', paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}
-              >
-                <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: COLORS.accent }} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 16 }}>{area.label}</Text>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Activities recorded · {attribute.recorded}</Text>
-                </View>
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{state}</Text>
-              </Pressable>
-              {expanded ? (
-                <View style={{ paddingHorizontal: 14, paddingBottom: 16 }}>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
-                    {calibrationCopy(attribute.status, attribute.activeDays, attribute.activeWeeks)}
-                  </Text>
-                  <Text style={{ ...kicker, marginTop: 18, marginBottom: 8 }}>Activity breakdown</Text>
+            <View style={{ marginTop: 8 }}>
+              <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginBottom: 6 }}>
+                {activityLabel(activeAttribute.recorded)}
+              </Text>
+              <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
+                {calibrationCopy(activeAttribute.status, activeAttribute.activeDays, activeAttribute.activeWeeks)}
+              </Text>
+              {mix.total > 0 ? (
+                <>
+                  <Text style={{ ...kicker, marginTop: 16, marginBottom: 8 }}>Activity breakdown</Text>
                   <View accessibilityLabel={`Activity breakdown: ${mix.segments.map(item => `${item.label} ${item.value}`).join(', ')}`} style={{ height: 8, flexDirection: 'row', overflow: 'hidden', borderRadius: 6, backgroundColor: COLORS.border }}>
                     {mix.segments.map(segment => segment.share > 0 ? (
-                      <View key={segment.key} style={{ width: `${segment.share * 100}%`, height: '100%', backgroundColor: COLORS.accent, opacity: activityOpacity(segment.key) }} />
+                      <View key={segment.key} style={{ width: `${segment.share * 100}%`, height: '100%', backgroundColor: activeColor, opacity: activityOpacity(segment.key) }} />
                     ) : null)}
                   </View>
                   {mix.segments.map(segment => (
                     <View key={segment.key} style={{ flexDirection: 'row', alignItems: 'center', marginTop: 7 }}>
-                      <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 8, backgroundColor: COLORS.accent, opacity: activityOpacity(segment.key) }} />
+                      <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: 8, backgroundColor: activeColor, opacity: activityOpacity(segment.key) }} />
                       <Text style={{ flex: 1, color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{segment.label}</Text>
                       <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{segment.value}</Text>
                     </View>
                   ))}
-                  <Text style={{ ...kicker, marginTop: 20, marginBottom: 8 }}>This week</Text>
-                  {evidenceMovedThisWeek(attribute.recentItems, today).length ? evidenceMovedThisWeek(attribute.recentItems, today).map((item, itemIndex) => (
-                    <View key={`${item.date}-${item.name}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
-                      <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1, marginRight: 12 }}>{item.name}</Text>
-                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{item.date}</Text>
-                    </View>
-                  )) : <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>No activity logged in the last seven days. Your earlier history is still here.</Text>}
-                  <Text style={{ ...kicker, marginTop: 20, marginBottom: 6 }}>How it works</Text>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
-                    This view reflects the actions you choose to record. A baseline takes time; unrecorded days are not treated as failures. Your history stays visible while we learn your usual rhythm.
-                  </Text>
-                </View>
+                </>
               ) : null}
-            </MotionItem>
+              <Text style={{ ...kicker, marginTop: 18, marginBottom: 8 }}>This week</Text>
+              {recentWeek.length ? recentWeek.map((item, itemIndex) => (
+                <View key={`${item.date}-${item.name}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 }}>
+                  <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1, marginRight: 12 }}>{item.name}</Text>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{friendlyDate(item.date)}</Text>
+                </View>
+              )) : (
+                <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>
+                  {activeAttribute.recorded === 0
+                    ? 'No records yet.'
+                    : 'Nothing recorded in the last seven days. Your earlier history is still here.'}
+                </Text>
+              )}
+            </View>
           );
-        })}
+        })() : null}
       </View>
-      {overview && GROWTH_AREAS.every(area => (overview.attributes[area.key]?.recorded ?? 0) === 0) ? (
+      {overview && allAreasZero ? (
         <View style={{ borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginTop: 16 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Your first recorded action will appear here. There’s no need to fill every category.</Text>
-          <MotionProgress progress={0} style={{ height: 3, marginTop: 12 }} />
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>
+            {totalCalendarCount === 0
+              ? 'Your first recorded action will appear here.'
+              : `${activityLabel(totalCalendarCount)} outside these areas. Tag new entries with an active area to see them here.`}
+          </Text>
         </View>
       ) : null}
     </Screen>

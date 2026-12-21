@@ -16,8 +16,24 @@ export function ChapterFilter({ selected }: { selected: 'goals' | 'learn' }) {
       {filters.map(filter => {
         const on = filter.key === selected;
         return (
-          <Pressable key={filter.key} accessibilityLabel={filter.label} accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={() => { if (!on) router.navigate(filter.href); }} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 15, borderRadius: RADII.chip, borderWidth: 1, borderColor: on ? COLORS.cream : COLORS.border, backgroundColor: on ? COLORS.cream : 'transparent' }}>
-            <Text style={{ color: on ? COLORS.ink : COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{filter.label}</Text>
+          <Pressable
+            key={filter.key}
+            accessibilityLabel={filter.label}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            haptic="selection"
+            onPress={() => { if (!on) router.navigate(filter.href); }}
+            style={{
+              minHeight: 44,
+              justifyContent: 'center',
+              paddingHorizontal: 16,
+              borderRadius: RADII.pill,
+              borderWidth: 1,
+              borderColor: on ? COLORS.accentBorder : COLORS.border,
+              backgroundColor: on ? COLORS.surface2 : 'transparent',
+            }}
+          >
+            <Text style={{ color: on ? COLORS.text : COLORS.muted, fontFamily: on ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>{filter.label}</Text>
           </Pressable>
         );
       })}

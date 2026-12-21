@@ -1,8 +1,9 @@
 import { ReactNode } from 'react';
-import { Pressable as RNPressable, StyleProp, ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
-import { lightHaptic } from '../native/haptics';
-import { DURATION, PRESS_SCALE, SPRING } from '../theme/motion';
+import { Insets, Pressable as RNPressable, StyleProp, ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { lightHaptic, selectionHaptic } from '../native/haptics';
+import { DURATION, PRESS_SCALES, SPRING } from '../theme/motion';
+import { useMotionPreference } from '../theme/MotionPreference';
 
 const AnimatedPressable = Animated.createAnimatedComponent(RNPressable);
 
@@ -14,6 +15,8 @@ export function Pressable({
   accessibilityRole = 'button',
   disabled = false,
   haptic = true,
+  pressSize = 'control',
+  hitSlop,
   accessibilityState,
 }: {
   children: ReactNode;
@@ -22,10 +25,17 @@ export function Pressable({
   accessibilityLabel?: string;
   accessibilityRole?: 'button' | 'tab';
   disabled?: boolean;
-  haptic?: boolean;
+  haptic?: boolean | 'light' | 'selection';
+  pressSize?: keyof typeof PRESS_SCALES;
+  hitSlop?: number | Insets;
   accessibilityState?: { disabled?: boolean; selected?: boolean; checked?: boolean; expanded?: boolean };
 }) {
   const scale = useSharedValue(1);
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
+  const targetScale = PRESS_SCALES[pressSize];
+  const releaseSpring = pressSize === 'icon' ? SPRING.gentle : SPRING.snap;
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
@@ -34,14 +44,18 @@ export function Pressable({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ ...accessibilityState, disabled }}
       disabled={disabled}
+      hitSlop={hitSlop}
       onPressIn={() => {
-        scale.set(withTiming(PRESS_SCALE, { duration: DURATION.press }));
+        if (reduceMotion) return;
+        scale.set(withTiming(targetScale, { duration: DURATION.press }));
       }}
       onPressOut={() => {
-        scale.set(withSpring(1, SPRING.pop));
+        if (reduceMotion) return;
+        scale.set(withSpring(1, releaseSpring));
       }}
       onPress={() => {
-        if (haptic) void lightHaptic();
+        if (haptic === 'selection') void selectionHaptic();
+        else if (haptic) void lightHaptic();
         onPress?.();
       }}
       style={[style, animatedStyle]}

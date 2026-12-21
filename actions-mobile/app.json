@@ -5,12 +5,15 @@
     "owner": "prithviraj_12",
     "version": "1.6.0",
     "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0d0d0c",
     "icon": "./assets/icon.png",
     "ios": {
       "supportsTablet": true
     },
     "android": {
       "package": "com.actionstracker.app",
+      "backgroundColor": "#0d0d0c",
       "adaptiveIcon": {
         "backgroundColor": "#0d0d0c",
         "foregroundImage": "./assets/android-icon-foreground.png",

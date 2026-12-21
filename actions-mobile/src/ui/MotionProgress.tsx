@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { COLORS } from '../theme/colors';
-import { DURATION } from '../theme/motion';
+import { DURATION, MOTION_EASING } from '../theme/motion';
+import { useMotionPreference } from '../theme/MotionPreference';
 
 export function MotionProgress({
   progress,
@@ -13,12 +14,19 @@ export function MotionProgress({
   color?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
   const value = useSharedValue(0);
   const target = Math.max(0, Math.min(1, progress));
 
   useEffect(() => {
-    value.set(withTiming(target, { duration: DURATION.fill, easing: Easing.linear }));
-  }, [target, value]);
+    if (reduceMotion) {
+      value.set(target);
+      return;
+    }
+    value.set(withTiming(target, { duration: DURATION.fill, easing: MOTION_EASING }));
+  }, [reduceMotion, target, value]);
 
   const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: value.value }] }));
 

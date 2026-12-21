@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Switch, View } from 'react-native';
+import { BackHandler, Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { GROWTH_AREAS } from '../src/data/growthAreas';
-import { habitsRepository, HabitRecord } from '../src/db/launchRepositories';
+import { habitsRepository, settingsRepository, HabitRecord } from '../src/db/launchRepositories';
 import { syncHabitReminders } from '../src/native/notifications';
 import { Screen } from '../src/ui/Screen';
-import { Chip } from '../src/ui/Chip';
 import { Button } from '../src/ui/Button';
+import { Pressable } from '../src/ui/Pressable';
+import { PrototypeIcon } from '../src/ui/PrototypeIcon';
+import { GrowthAreaPicker } from '../src/ui/GrowthAreaPicker';
 import { COLORS } from '../src/theme/colors';
 import { TYPOGRAPHY } from '../src/theme/typography';
 import { AppText as Text } from '../src/ui/AppText';
@@ -20,9 +21,29 @@ export default function HabitCreateScreen() {
   const [tinyVersion, setTinyVersion] = useState('');
   const [domain, setDomain] = useState('body');
   const [reminderEnabled, setReminderEnabled] = useState(true);
+  const [globalRemindersOn, setGlobalRemindersOn] = useState<boolean | null>(null);
   const [reminderTime, setReminderTime] = useState('08:00');
   const [reminderTimeError, setReminderTimeError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
+
+  function dismiss() {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/habits');
+  }
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      dismiss();
+      return true;
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    settingsRepository.getById('remindersEnabled')
+      .then(record => setGlobalRemindersOn(record?.value === true))
+      .catch(() => setGlobalRemindersOn(false));
+  }, []);
 
   useEffect(() => {
     if (!id) return;
@@ -68,7 +89,28 @@ export default function HabitCreateScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>{existing ? 'Edit habit' : 'New habit'}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <Pressable
+          accessibilityLabel="Back"
+          hitSlop={4}
+          onPress={dismiss}
+          style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12 }}
+        >
+          <PrototypeIcon name="back" size={18} color={COLORS.muted} />
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>
+            {existing ? 'Edit habit' : 'New habit'}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Close"
+          pressSize="icon"
+          hitSlop={2}
+          onPress={dismiss}
+          style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <PrototypeIcon name="close" size={16} color={COLORS.muted} />
+        </Pressable>
+      </View>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 20 }}>{existing ? 'Make it fit.' : 'Start small.'}</Text>
       <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Habit name</Text>
       <TextInput
@@ -106,18 +148,7 @@ export default function HabitCreateScreen() {
         accessibilityLabel="Tiny version"
         style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
-      <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Primary area</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {GROWTH_AREAS.map(area => (
-          <Chip
-            key={area.key}
-            label={area.label}
-
-            selected={domain === area.key}
-            onPress={() => setDomain(area.key)}
-          />
-        ))}
-      </View>
+      <GrowthAreaPicker label="Growth area" selected={domain} onSelect={setDomain} style={{ marginBottom: 4 }} />
       <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Reminder for this habit</Text>
@@ -136,6 +167,17 @@ export default function HabitCreateScreen() {
           accessibilityLabel="Habit reminder time in 24-hour format"
           style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: COLORS.surface2, backgroundColor: COLORS.surface, color: COLORS.text, paddingHorizontal: 14, marginBottom: 12 }}
         />
+      ) : null}
+      {reminderEnabled && globalRemindersOn === false ? (
+        <Pressable
+          accessibilityLabel="Open Settings to turn on habit reminders"
+          onPress={() => router.push('/(tabs)/settings')}
+          style={{ borderRadius: 14, borderWidth: 1, borderColor: COLORS.accentBorder, backgroundColor: COLORS.accentSoft, padding: 12, marginBottom: 12 }}
+        >
+          <Text style={{ color: COLORS.accent, fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19 }}>
+            Habit reminders are currently off globally. Tap here to turn them on in Settings.
+          </Text>
+        </Pressable>
       ) : null}
       {reminderTimeError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{reminderTimeError}</Text> : null}
       {loading ? <Text style={{ color: COLORS.muted, marginTop: 12 }}>Loading habit…</Text> : null}

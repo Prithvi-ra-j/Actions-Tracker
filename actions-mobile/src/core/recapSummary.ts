@@ -65,8 +65,23 @@ export function monthRange(today: string, monthsAgo = 0) {
   return { startDate, endDate };
 }
 
+function formatFriendlyDate(dateStr: string, includeYear: boolean) {
+  const year = Number(dateStr.slice(0, 4));
+  const month = Number(dateStr.slice(5, 7));
+  const day = Number(dateStr.slice(8, 10));
+  if (!year || !month || !day) return dateStr;
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(includeYear ? { year: 'numeric' } : {}),
+  }).format(new Date(year, month - 1, day));
+}
+
 export function recapWeekLabel(startDate: string, endDate: string) {
-  return `${startDate} – ${endDate}`;
+  const sameYear = startDate.slice(0, 4) === endDate.slice(0, 4);
+  const start = formatFriendlyDate(startDate, !sameYear);
+  const end = formatFriendlyDate(endDate, true);
+  return `${start} – ${end}`;
 }
 
 export function daysInRange(startDate: string, endDate: string) {

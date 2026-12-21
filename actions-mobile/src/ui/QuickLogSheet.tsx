@@ -1,11 +1,15 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { parseQuickLog, QuickLogKind } from '../core/parseQuickLog';
+import { parseQuickLog, parseQuickLogMany, QuickLogKind } from '../core/parseQuickLog';
 import { notifyActivityChanged } from '../core/dataEvents';
-import { GROWTH_AREAS } from '../data/growthAreas';
 import { recordQuickLog } from '../db/recordQuickLog';
+import type { BodySection } from './bodySection';
+import { GrowthAreaPicker } from './GrowthAreaPicker';
 import { COLORS } from '../theme/colors';
+import { DURATION, MOTION_EASING } from '../theme/motion';
+import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
 import { AppText as Text } from './AppText';
@@ -14,79 +18,401 @@ import { Button } from './Button';
 import { Pressable } from './Pressable';
 import { PrototypeIcon, PrototypeIconName } from './PrototypeIcon';
 
-const choices: { kind: QuickLogKind; label: string; icon: PrototypeIconName }[] = [
-  { kind: 'workout', label: 'Workout', icon: 'body' },
-  { kind: 'meal', label: 'Meal', icon: 'meal' },
-  { kind: 'water', label: 'Water', icon: 'water' },
-  { kind: 'sleep', label: 'Sleep', icon: 'sleep' },
-  { kind: 'reading', label: 'Reading', icon: 'learning' },
-  { kind: 'note', label: 'Note', icon: 'note' },
+const ALL_CHOICES: Record<'workout' | 'meal' | 'water' | 'sleep' | 'reading' | 'note', { kind: QuickLogKind; label: string; icon: PrototypeIconName }> = {
+  workout: { kind: 'workout', label: 'Workout', icon: 'body' },
+  meal: { kind: 'meal', label: 'Meal', icon: 'meal' },
+  water: { kind: 'water', label: 'Water', icon: 'water' },
+  sleep: { kind: 'sleep', label: 'Sleep', icon: 'sleep' },
+  reading: { kind: 'reading', label: 'Learning', icon: 'learning' },
+  note: { kind: 'note', label: 'Note', icon: 'note' },
+};
+
+function contextChoices(contextTab?: string, bodySection?: BodySection) {
+  if (contextTab === 'body' && bodySection === 'Fuel') return [ALL_CHOICES.meal, ALL_CHOICES.water, ALL_CHOICES.sleep, ALL_CHOICES.note];
+  if (contextTab === 'body' && bodySection === 'Train') return [ALL_CHOICES.workout, ALL_CHOICES.sleep, ALL_CHOICES.water, ALL_CHOICES.note];
+  if (contextTab === 'body' && bodySection === 'Records') return [ALL_CHOICES.workout, ALL_CHOICES.note, ALL_CHOICES.meal, ALL_CHOICES.sleep];
+  if (contextTab === 'goals' || contextTab === 'learn') return [ALL_CHOICES.reading, ALL_CHOICES.note, ALL_CHOICES.workout, ALL_CHOICES.meal];
+  return [ALL_CHOICES.workout, ALL_CHOICES.meal, ALL_CHOICES.sleep, ALL_CHOICES.note];
+}
+
+const reviewKinds: { kind: QuickLogKind; label: string }[] = [
+  { kind: 'run', label: 'Run' },
+  { kind: 'walk', label: 'Walk' },
+  { kind: 'workout', label: 'Workout' },
+  { kind: 'meal', label: 'Meal' },
+  { kind: 'water', label: 'Water' },
+  { kind: 'sleep', label: 'Sleep' },
+  { kind: 'reading', label: 'Learning' },
+  { kind: 'note', label: 'Note' },
 ];
 
-export function QuickLogSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+function amountLabel(kind: QuickLogKind) {
+  if (kind === 'water') return 'Amount (ml, optional)';
+  if (kind === 'sleep') return 'Hours (optional)';
+  if (kind === 'reading') return 'Pages (optional)';
+  if (kind === 'run' || kind === 'walk') return 'Distance (kilometers, optional)';
+  return 'Duration (minutes, optional)';
+}
+
+function amountPlaceholder(kind: QuickLogKind) {
+  if (kind === 'water') return 'e.g. 500';
+  if (kind === 'sleep') return 'e.g. 7.5';
+  if (kind === 'reading') return 'e.g. 20';
+  if (kind === 'run' || kind === 'walk') return 'e.g. 3';
+  return 'e.g. 45';
+}
+
+export function QuickLogSheet({
+  visible,
+  onClose,
+  initialKind = null,
+  contextTab,
+  bodySection,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  initialKind?: QuickLogKind | null;
+  contextTab?: string;
+  bodySection?: BodySection;
+}) {
   const insets = useSafeAreaInsets();
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
   const [input, setInput] = useState('');
-  const [kind, setKind] = useState<QuickLogKind | null>(null);
+  const [selectedKind, setSelectedKind] = useState<QuickLogKind | null>(null);
+  const kind = selectedKind ?? (visible ? initialKind : null);
   const [text, setText] = useState('');
   const [value, setValue] = useState('');
-  const [axis, setAxis] = useState('discipline');
+  const [axis, setAxis] = useState('body');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const parsed = parseQuickLog(input);
+  const multiParsed = parseQuickLogMany(input);
+  const hasMulti = multiParsed.length > 1;
+  const choices = contextChoices(contextTab, bodySection);
+  const matchedTileKind = !input.trim()
+    ? null
+    : parsed.ambiguous
+      ? 'note'
+      : parsed.kind === 'run' || parsed.kind === 'walk'
+        ? 'workout'
+        : parsed.kind;
+
+  useEffect(() => {
+    if (!visible) return;
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, event => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible]);
 
   function close() {
     if (saving) return;
-    setInput(''); setKind(null); setText(''); setValue(''); setError('');
+    Keyboard.dismiss();
+    setKeyboardHeight(0);
+    setInput('');
+    setSelectedKind(null);
+    setText('');
+    setValue('');
+    setError('');
     onClose();
   }
 
+  function handleBack() {
+    if (saving) return;
+    if (kind && !initialKind) {
+      setSelectedKind(null);
+      setError('');
+      return;
+    }
+    close();
+  }
+
   function review(selected: QuickLogKind, useParsed = false) {
-    setKind(selected);
-    setText(useParsed ? parsed.raw : '');
-    setValue(useParsed && parsed.value !== null ? String(parsed.value) : '');
+    setSelectedKind(selected);
+    const carriedText = useParsed ? parsed.raw : input.trim();
+    if (carriedText) setText(carriedText);
+    else if (!text) setText('');
+    if (useParsed && parsed.value !== null) setValue(String(parsed.value));
+    else if (!useParsed && selected !== kind) setValue('');
     setError('');
   }
 
   async function save() {
     if (!kind || !text.trim() || saving) return;
     const numeric = value.trim() ? Number(value) : null;
-    if (numeric !== null && (!Number.isFinite(numeric) || numeric < 0)) { setError('Enter a non-negative number.'); return; }
+    if (numeric !== null && (!Number.isFinite(numeric) || numeric < 0)) {
+      setError('Enter a non-negative number.');
+      return;
+    }
     const unit = kind === 'water' ? 'ml' : kind === 'sleep' ? 'h' : kind === 'workout' ? 'min' : kind === 'reading' ? 'pages' : kind === 'run' || kind === 'walk' ? 'km' : null;
-    setSaving(true); setError('');
+    setSaving(true);
+    setError('');
     try {
       await recordQuickLog({ kind, text, value: numeric, unit, axis });
       notifyActivityChanged();
-      setInput(''); setKind(null); setText(''); setValue('');
+      Keyboard.dismiss();
+      setKeyboardHeight(0);
+      setInput('');
+      setSelectedKind(null);
+      setText('');
+      setValue('');
       onClose();
-    } catch { setError('Could not save. Please try again.'); } finally { setSaving(false); }
+    } catch {
+      setError('Could not save. Please try again.');
+    } finally {
+      setSaving(false);
+    }
   }
 
+  async function saveAll() {
+    if (!hasMulti || saving) return;
+    setSaving(true);
+    setError('');
+    try {
+      for (const item of multiParsed) {
+        const unit = item.unit ?? (item.kind === 'water' ? 'ml' : item.kind === 'sleep' ? 'h' : item.kind === 'workout' ? 'min' : item.kind === 'reading' ? 'pages' : item.kind === 'run' || item.kind === 'walk' ? 'km' : null);
+        await recordQuickLog({ kind: item.kind, text: item.raw, value: item.value, unit, axis });
+      }
+      notifyActivityChanged();
+      Keyboard.dismiss();
+      setKeyboardHeight(0);
+      setInput('');
+      setSelectedKind(null);
+      setText('');
+      setValue('');
+      onClose();
+    } catch {
+      setError('Could not save all entries. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const row1 = choices.slice(0, 2);
+  const row2 = choices.slice(2, 4);
+  const bottomPadding = keyboardHeight > 0 ? SPACE.sm : Math.max(insets.bottom, SPACE.screen);
+
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.overlay }}>
-        <Pressable accessibilityLabel="Close quick log" onPress={close} style={{ flex: 1 }}><View /></Pressable>
-        <View accessibilityViewIsModal style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.screen, paddingTop: SPACE.sm, paddingBottom: Math.max(insets.bottom, SPACE.screen), maxHeight: '85%' }}>
-          <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 16 }} />
+    <Modal visible={visible} transparent animationType={reduceMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={handleBack}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{
+          flex: 1,
+          justifyContent: 'flex-end',
+          paddingTop: insets.top + SPACE.sm,
+        }}
+      >
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeIn.duration(DURATION.state)}
+          style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: COLORS.overlay }}
+        />
+        <Pressable accessibilityLabel="Close quick log" haptic={false} onPress={close} style={{ flex: 1 }}><View /></Pressable>
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeInDown.duration(DURATION.enter).easing(MOTION_EASING)}
+          accessibilityViewIsModal
+          style={{
+            backgroundColor: COLORS.surface,
+            borderTopLeftRadius: RADII.sheet,
+            borderTopRightRadius: RADII.sheet,
+            borderWidth: 1,
+            borderColor: COLORS.border,
+            paddingHorizontal: SPACE.screen,
+            paddingTop: SPACE.sm,
+            paddingBottom: bottomPadding,
+            maxHeight: keyboardHeight > 0 ? '94%' : '85%',
+          }}
+        >
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 12 }}>{kind ? `Review · ${kind}` : 'Quick log · On device'}</Text>
-            {!kind ? <>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-                {choices.map(choice => <Pressable key={choice.kind} accessibilityLabel={choice.label} onPress={() => review(choice.kind)} style={{ width: '31%', minHeight: 88, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2, padding: 12, justifyContent: 'space-between' }}><PrototypeIcon name={choice.icon} color={COLORS.text} size={22} /><Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{choice.label}</Text></Pressable>)}
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderRadius: 27, paddingLeft: 16, paddingRight: 4, backgroundColor: COLORS.bg }}>
-                <TextInput value={input} onChangeText={setInput} accessibilityLabel="Quick log text" placeholder="Type to log... e.g. ran 3k" placeholderTextColor={COLORS.muted} style={{ flex: 1, minHeight: 52, color: COLORS.text, fontFamily: 'Geist_400Regular' }} />
-                <Pressable accessibilityLabel="Review quick log" disabled={!input.trim()} onPress={() => review(parsed.kind, true)} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: input.trim() ? 1 : 0.5 }}><PrototypeIcon name="up" color={COLORS.ink} size={20} /></Pressable>
-              </View>
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 12, marginBottom: 4 }}>Reads as · {parsed.summary}</Text>
-            </> : <>
-              <TextInput value={text} onChangeText={setText} accessibilityLabel="Entry description" placeholder="What did you do?" placeholderTextColor={COLORS.muted} style={{ minHeight: 52, color: COLORS.text, borderWidth: 1, borderColor: COLORS.border, borderRadius: 16, paddingHorizontal: 14, marginBottom: 8, backgroundColor: COLORS.bg }} />
-              {!['meal', 'note'].includes(kind) ? <TextInput value={value} onChangeText={setValue} accessibilityLabel="Amount" keyboardType="decimal-pad" placeholder={kind === 'water' ? 'Amount in ml (optional)' : kind === 'sleep' ? 'Hours (optional)' : kind === 'reading' ? 'Pages (optional)' : kind === 'run' || kind === 'walk' ? 'Kilometres (optional)' : 'Minutes (optional)'} placeholderTextColor={COLORS.muted} style={{ minHeight: 52, color: COLORS.text, borderWidth: 1, borderColor: COLORS.border, borderRadius: 16, paddingHorizontal: 14, marginBottom: 8, backgroundColor: COLORS.bg }} /> : null}
-              {kind === 'note' ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>{GROWTH_AREAS.map(area => <Pressable key={area.key} accessibilityLabel={area.label} accessibilityState={{ selected: axis === area.key }} onPress={() => setAxis(area.key)} style={{ minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: axis === area.key ? COLORS.cream : COLORS.border, backgroundColor: axis === area.key ? COLORS.cream : 'transparent', paddingHorizontal: 12, justifyContent: 'center' }}><Text style={{ color: axis === area.key ? COLORS.ink : COLORS.text }}>{area.label}</Text></Pressable>)}</View> : null}
-              {error ? <Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>{error}</Text> : null}
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}><View style={{ flex: 1 }}><Button label="Back" secondary disabled={saving} onPress={() => setKind(null)} /></View><View style={{ flex: 1 }}><Button label={saving ? 'Saving...' : 'Save'} disabled={saving || !text.trim()} onPress={() => void save()} /></View></View>
-            </>}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>
+                {kind ? `Capture · ${kind === 'reading' ? 'learning' : kind}` : 'Capture'}
+              </Text>
+              <Pressable accessibilityLabel="Close quick log" pressSize="icon" hitSlop={2} onPress={close} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
+                <PrototypeIcon name="close" size={16} color={COLORS.muted} />
+              </Pressable>
+            </View>
+            {!kind ? (
+              <>
+                <View style={{ gap: 8, marginBottom: 14 }}>
+                  {[row1, row2].map((row, rowIndex) => (
+                    <View key={rowIndex} style={{ flexDirection: 'row', gap: 8 }}>
+                      {row.map(choice => {
+                        const matched = matchedTileKind === choice.kind;
+                        return (
+                          <Pressable
+                            key={choice.kind}
+                            accessibilityLabel={choice.label}
+                            accessibilityState={{ selected: matched }}
+                            onPress={() => review(choice.kind, matched && !parsed.ambiguous)}
+                            style={{
+                              flex: 1,
+                              minHeight: keyboardHeight > 0 ? 64 : 84,
+                              borderRadius: 16,
+                              borderWidth: matched ? 1.5 : 1,
+                              borderColor: matched ? COLORS.accent : COLORS.border,
+                              backgroundColor: matched ? COLORS.selectedSurface : COLORS.surface2,
+                              padding: 12,
+                              justifyContent: 'space-between',
+                            }}
+                          >
+                            <PrototypeIcon name={choice.icon} color={matched ? COLORS.accent : COLORS.text} size={20} />
+                            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{choice.label}</Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderRadius: 27, paddingLeft: 16, paddingRight: 4, backgroundColor: COLORS.bg }}>
+                  <TextInput
+                    value={input}
+                    onChangeText={setInput}
+                    accessibilityLabel="Quick log text"
+                    placeholder="Type or use keyboard mic… e.g. ran 3k"
+                    placeholderTextColor={COLORS.muted}
+                    returnKeyType="go"
+                    onSubmitEditing={() => { if (input.trim()) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}
+                    style={{ flex: 1, minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Regular' }}
+                  />
+                  <Pressable
+                    accessibilityLabel={hasMulti ? `Save ${multiParsed.length} items` : 'Capture entry'}
+                    disabled={!input.trim() || saving}
+                    onPress={() => { if (hasMulti) void saveAll(); else review(parsed.kind, true); }}
+                    style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: input.trim() ? 1 : 0.45 }}
+                  >
+                    <PrototypeIcon name={hasMulti ? 'check' : 'up'} color={COLORS.ink} size={20} />
+                  </Pressable>
+                </View>
+                {hasMulti ? (
+                  <View style={{ marginTop: 10, gap: 6 }}>
+                    <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                      {multiParsed.length} actions detected — tap check to save all:
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {multiParsed.map((item, idx) => (
+                        <View key={`${item.kind}-${idx}`} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
+                          <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{item.summary}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                ) : (
+                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10, marginBottom: 4 }}>
+                    Reads as · {parsed.summary}
+                  </Text>
+                )}
+                {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginTop: 6 }}>{error}</Text> : null}
+              </>
+            ) : (
+              <>
+                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                  Category
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 6, paddingRight: 16 }}>
+                  {reviewKinds.map(option => {
+                    const selected = option.kind === kind;
+                    return (
+                      <Pressable
+                        key={option.kind}
+                        accessibilityLabel={`Category ${option.label}`}
+                        accessibilityState={{ selected }}
+                        hitSlop={2}
+                        onPress={() => setSelectedKind(option.kind)}
+                        style={{
+                          minHeight: 44,
+                          paddingHorizontal: 14,
+                          borderRadius: 22,
+                          borderWidth: 1,
+                          borderColor: selected ? COLORS.cream : COLORS.border,
+                          backgroundColor: selected ? COLORS.cream : COLORS.surface2,
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12 }}>
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+                {kind === 'note' ? null : (
+                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                    Description
+                  </Text>
+                )}
+                <TextInput
+                  autoFocus={initialKind !== null}
+                  value={text}
+                  onChangeText={setText}
+                  accessibilityLabel={kind === 'note' ? 'Note text' : 'Entry description'}
+                  placeholder={kind === 'note' ? 'Write a note…' : 'What did you do?'}
+                  placeholderTextColor={COLORS.muted}
+                  multiline={kind === 'note'}
+                  style={{
+                    minHeight: kind === 'note' ? 88 : 50,
+                    color: COLORS.text,
+                    borderWidth: 1,
+                    borderColor: COLORS.border,
+                    borderRadius: 16,
+                    paddingHorizontal: 14,
+                    paddingVertical: kind === 'note' ? 12 : 10,
+                    marginBottom: 10,
+                    backgroundColor: COLORS.bg,
+                    textAlignVertical: kind === 'note' ? 'top' : 'center',
+                  }}
+                />
+                {!['meal', 'note'].includes(kind) ? (
+                  <>
+                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                      {amountLabel(kind)}
+                    </Text>
+                    <TextInput
+                      value={value}
+                      onChangeText={setValue}
+                      accessibilityLabel={amountLabel(kind)}
+                      keyboardType="decimal-pad"
+                      placeholder={amountPlaceholder(kind)}
+                      placeholderTextColor={COLORS.muted}
+                      style={{
+                        minHeight: 50,
+                        color: COLORS.text,
+                        borderWidth: 1,
+                        borderColor: COLORS.border,
+                        borderRadius: 16,
+                        paddingHorizontal: 14,
+                        marginBottom: 10,
+                        backgroundColor: COLORS.bg,
+                      }}
+                    />
+                  </>
+                ) : null}
+                {kind === 'note' ? (
+                  <GrowthAreaPicker label="Growth area" selected={axis} onSelect={setAxis} style={{ marginBottom: 12 }} />
+                ) : null}
+                {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{error}</Text> : null}
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                  <View style={{ flex: 1 }}>
+                    <Button label={initialKind ? 'Cancel' : 'Back'} secondary disabled={saving} onPress={handleBack} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Button label={saving ? 'Saving…' : 'Save'} disabled={saving || !text.trim()} onPress={() => void save()} />
+                  </View>
+                </View>
+              </>
+            )}
           </ScrollView>
-        </View>
+        </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );

@@ -23,9 +23,14 @@ export const TYPOGRAPHY = {
   },
   label: {
     fontFamily: 'GeistMono_500Medium',
-    fontSize: 10,
-    letterSpacing: 1,
+    fontSize: 12,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
+  },
+  caption: {
+    fontFamily: 'Geist_400Regular',
+    fontSize: 12,
+    lineHeight: 16,
   },
   mono: {
     fontFamily: 'GeistMono_500Medium',

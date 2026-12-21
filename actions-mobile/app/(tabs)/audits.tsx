@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { getAIProviderConfig } from '../../src/core/aiProvider';
 import { runMonthlyAudit } from '../../src/core/monthlyAudit';
 import { AuditFindingState, AuditRecord, auditsRepository, getAllAudits } from '../../src/db/launchRepositories';
 import { COLORS } from '../../src/theme/colors';
@@ -29,11 +30,14 @@ export default function AuditsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>('open');
   const [findingToIgnore, setFindingToIgnore] = useState<string | null>(null);
+  const [aiConfigured, setAiConfigured] = useState<boolean>(true);
 
   const load = useCallback(async () => {
     setError(null);
     try {
-      setAudits((await getAllAudits()).reverse());
+      const [nextAudits, ai] = await Promise.all([getAllAudits(), getAIProviderConfig()]);
+      setAudits(nextAudits.reverse());
+      setAiConfigured(ai.configured);
     } catch {
       setError('Could not load audits.');
     } finally {
@@ -83,11 +87,7 @@ export default function AuditsScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Audits</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 8 }}>
-        A closer <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>look.</Text>
-      </Text>
-      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 18 }}>A gentle review of patterns in your recent activity.</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Audits.</Text>
       {latest ? (
         <View style={{ padding: 14, marginBottom: 16, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Latest 30-day audit</Text>
@@ -99,10 +99,14 @@ export default function AuditsScreen() {
       ) : null}
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface, marginBottom: 12 }} /> : null}
       {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontFamily: 'Geist_400Regular', marginBottom: 12 }}>{error}</Text> : null}
-      <Button label={generating ? 'Reviewing your activity…' : 'Run a 30-day audit'} onPress={() => void runAudit()} disabled={loading || generating} />
+      {!aiConfigured ? (
+        <Button label="Configure AI in Settings" onPress={() => router.push('/(tabs)/settings')} disabled={loading} />
+      ) : (
+        <Button label={generating ? 'Reviewing your activity…' : 'Run a 30-day audit'} onPress={() => void runAudit()} disabled={loading || generating} />
+      )}
       {!loading && !latest ? (
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12, lineHeight: 21 }}>
-          Audits use recent evidence and your configured AI provider. Add a provider in Settings to begin.
+          Audits review your recent activity using an AI provider you configure in Settings.
         </Text>
       ) : null}
       {latest ? (
@@ -133,7 +137,7 @@ export default function AuditsScreen() {
                 {!resolved && findingToIgnore === finding.id ? (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
                     {['Not a problem', 'Already handled', 'Remind me later'].map(reason => (
-                      <Pressable key={reason} accessibilityLabel={`Ignore because ${reason}`} onPress={() => void setFindingState(finding, { status: 'ignored', reason, updatedAt: new Date().toISOString() })} style={{ minHeight: 40, paddingHorizontal: 10, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}>
+                      <Pressable key={reason} accessibilityLabel={`Ignore because ${reason}`} hitSlop={2} onPress={() => void setFindingState(finding, { status: 'ignored', reason, updatedAt: new Date().toISOString() })} style={{ minHeight: 44, paddingHorizontal: 12, borderRadius: 22, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}>
                         <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 12 }}>{reason}</Text>
                       </Pressable>
                     ))}

@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
+import { BackHandler, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { View } from 'react-native';
-import { FlashList } from '@shopify/flash-list';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { COLORS } from '../../src/theme/colors';
 import { TYPOGRAPHY } from '../../src/theme/typography';
@@ -16,7 +15,6 @@ import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
 import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
-import { MotionItem } from '../../src/ui/MotionItem';
 
 export default function LearnScreen() {
   const [topics, setTopics] = useState<LearningRecord[]>([]);
@@ -31,6 +29,19 @@ export default function LearnScreen() {
     setLoading(false);
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (creating || editing) {
+        setCreating(false);
+        setEditing(null);
+        setTitle('');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [creating, editing]));
 
   async function createTopic() {
     if (!title.trim()) return;
@@ -66,69 +77,95 @@ export default function LearnScreen() {
 
   return (
     <Screen scroll={false}>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>Chapters · Learning</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 14 }}>The book, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in pencil.</Text></Text>
-      <ChapterFilter selected="learn" />
-      {creating ? (
-        <View style={{ marginBottom: 16 }}>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            placeholder="Topic"
-            placeholderTextColor={COLORS.muted}
-            accessibilityLabel="Learning topic"
-            style={{ minHeight: 48, borderRadius: 12, backgroundColor: COLORS.surface, color: COLORS.text, paddingHorizontal: 14, marginBottom: 10 }}
-          />
-          <Button label="Save topic" onPress={createTopic} disabled={!title.trim()} />
-        </View>
-      ) : null}
-      {editing ? (
-        <View style={{ marginBottom: 16 }}>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            accessibilityLabel="Edit learning topic"
-            style={{ minHeight: 48, borderRadius: 12, backgroundColor: COLORS.surface, color: COLORS.text, paddingHorizontal: 14, marginBottom: 10 }}
-          />
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}><Button label="Save" onPress={saveEdit} disabled={!title.trim()} /></View>
-            <View style={{ flex: 1 }}><Button label="Cancel" onPress={() => { setEditing(null); setTitle(''); }} secondary /></View>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 14 }}>Chapters.</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+        <ChapterFilter selected="learn" />
+        {!creating && !editing && topics.length > 0 ? (
+          <Pressable
+            accessibilityLabel="New learning topic"
+            onPress={() => { setEditing(null); setTitle(''); setCreating(true); }}
+            style={{
+              minHeight: 44,
+              paddingHorizontal: 14,
+              borderRadius: 22,
+              backgroundColor: COLORS.cream,
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              marginBottom: 14,
+            }}
+          >
+            <PrototypeIcon name="add" size={16} color={COLORS.ink} />
+            <Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>New topic</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {creating ? (
+          <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 14 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>New topic</Text>
+              <Pressable accessibilityLabel="Close new topic form" onPress={() => { setCreating(false); setTitle(''); }} style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
+                <PrototypeIcon name="close" size={14} color={COLORS.muted} />
+              </Pressable>
+            </View>
+            <TextInput
+              autoFocus
+              value={title}
+              onChangeText={setTitle}
+              placeholder="Topic"
+              placeholderTextColor={COLORS.muted}
+              accessibilityLabel="Learning topic"
+              style={{ minHeight: 48, borderRadius: 12, backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.border, color: COLORS.text, paddingHorizontal: 14, marginBottom: 12 }}
+            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><Button label="Cancel" onPress={() => { setCreating(false); setTitle(''); }} secondary /></View>
+              <View style={{ flex: 1 }}><Button label="Save topic" onPress={createTopic} disabled={!title.trim()} /></View>
+            </View>
           </View>
-        </View>
-      ) : null}
-      {loading ? (
-        <View style={{ height: 72, borderRadius: RADII.card, backgroundColor: COLORS.surface }} />
-      ) : topics.length === 0 ? (
-        <EmptyState title="Add one topic worth understanding." action="New topic" onAction={() => setCreating(true)} />
-      ) : (
-        <FlashList
-          data={topics}
-          keyExtractor={item => item.id}
-          renderItem={({ item, index }) => (
-            <MotionItem index={index} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 }}>
-              <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>Learning · {item.status}</Text>
-              <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>{item.practiceCount ?? 0} practices</Text>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                <View style={{ flex: 1 }}><Button label="Log practice" onPress={() => void logPractice(item)} /></View>
-                <View style={{ flex: 1 }}><Button label="Edit" onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>
-              </View>
-              <View style={{ marginTop: 8 }}>
-                <HoldToConfirm label="Hold to delete topic" onConfirm={() => void deleteTopic(item)} />
-              </View>
-            </MotionItem>
-          )}
-        />
-      )}
-      {!creating ? (
-        <Pressable
-          accessibilityLabel="New learning topic"
-          onPress={() => setCreating(true)}
-          style={{ position: 'absolute', right: 16, bottom: 20, width: 56, height: 56, borderRadius: 28, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <PrototypeIcon name="add" size={26} color={COLORS.ink} />
-        </Pressable>
-      ) : null}
+        ) : null}
+        {editing ? (
+          <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 14 }}>
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>Edit topic</Text>
+            <TextInput
+              autoFocus
+              value={title}
+              onChangeText={setTitle}
+              accessibilityLabel="Edit learning topic"
+              style={{ minHeight: 48, borderRadius: 12, backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.border, color: COLORS.text, paddingHorizontal: 14, marginBottom: 12 }}
+            />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><Button label="Cancel" onPress={() => { setEditing(null); setTitle(''); }} secondary /></View>
+              <View style={{ flex: 1 }}><Button label="Save" onPress={saveEdit} disabled={!title.trim()} /></View>
+            </View>
+          </View>
+        ) : null}
+        {loading ? (
+          <View style={{ height: 72, borderRadius: RADII.card, backgroundColor: COLORS.surface }} />
+        ) : topics.length === 0 ? (
+          <EmptyState title="Add one topic worth understanding." action="New topic" onAction={() => setCreating(true)} />
+        ) : (
+          <View style={{ gap: 12 }}>
+            {topics.map(item => {
+              const count = item.practiceCount ?? 0;
+              return (
+                <View key={item.id} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16 }}>
+                  <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>Learning · {item.status}</Text>
+                  <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>{count} {count === 1 ? 'practice' : 'practices'}</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                    <View style={{ flex: 1 }}><Button label="Record practice" onPress={() => void logPractice(item)} /></View>
+                    <View style={{ flex: 1 }}><Button label="Edit" onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>
+                  </View>
+                  <View style={{ marginTop: 8 }}>
+                    <HoldToConfirm label="Hold to delete topic" destructive onConfirm={() => void deleteTopic(item)} />
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+      </ScrollView>
     </Screen>
   );
 }

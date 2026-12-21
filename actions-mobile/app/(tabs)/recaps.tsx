@@ -13,6 +13,7 @@ import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { MotionItem } from '../../src/ui/MotionItem';
+import { NumberRoll } from '../../src/ui/NumberRoll';
 
 const kicker = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
 
@@ -61,13 +62,7 @@ export default function RecapsScreen() {
 
   return (
     <Screen>
-      <Text style={{ ...kicker }}>More · Recaps</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 8 }}>
-        Your actions, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in view.</Text>
-      </Text>
-      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginBottom: 20 }}>
-        A factual look back. Quiet days are simply quiet days.
-      </Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Recaps.</Text>
       {loading ? <View style={{ height: 300, backgroundColor: COLORS.surface, borderRadius: 20 }} /> : error ? (
         <View style={{ marginBottom: 20 }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>Could not load your recaps.</Text><Button label="Retry" onPress={() => void load()} /></View>
       ) : (
@@ -86,21 +81,18 @@ export default function RecapsScreen() {
                   {weekSummary.activeDays === 0 ? 'A little room to begin.' : `Actions found a place on ${weekSummary.activeDays} ${weekSummary.activeDays === 1 ? 'day' : 'days'}.`}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 12 }}>
+              <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
                 {[
-                  { value: weekSummary.completed, label: 'Habit completions' },
+                  { value: weekSummary.completed, label: 'Completions' },
                   { value: weekSummary.activeDays, label: 'Active days' },
                   { value: weekSummary.restDays, label: 'Rest days' },
                 ].map(item => (
                   <View key={item.label} style={{ flex: 1 }}>
-                    <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 34 }}>{item.value}</Text>
-                    <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12 }}>{item.label}</Text>
+                    <NumberRoll value={item.value} style={{ color: COLORS.text, fontSize: 38 }} />
+                    <Text numberOfLines={1} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 2 }}>{item.label}</Text>
                   </View>
                 ))}
               </View>
-              <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
-                {weekSummary.completed} habit {weekSummary.completed === 1 ? 'completion' : 'completions'} and {weekSummary.restDays} {weekSummary.restDays === 1 ? 'rest day' : 'rest days'} are in this week’s log.
-              </Text>
             </View>
           </MotionItem>
           <Button label="Share weekly recap" onPress={() => void share('week')} style={{ marginTop: 12 }} />

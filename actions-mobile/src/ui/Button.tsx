@@ -1,4 +1,4 @@
-import { ViewStyle } from 'react-native';
+import { TextStyle, ViewStyle } from 'react-native';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
 import { TYPOGRAPHY } from '../theme/typography';
@@ -9,15 +9,38 @@ export function Button({
   label,
   onPress,
   secondary = false,
+  dark = false,
   disabled = false,
   style,
+  textStyle,
 }: {
   label: string;
   onPress: () => void;
   secondary?: boolean;
+  dark?: boolean;
   disabled?: boolean;
   style?: ViewStyle;
+  textStyle?: TextStyle;
 }) {
+  const backgroundColor = disabled
+    ? secondary
+      ? COLORS.surface
+      : COLORS.surface2
+    : dark
+      ? COLORS.darkButton
+      : secondary
+        ? COLORS.surface
+        : COLORS.cream;
+  const textColor = disabled
+    ? COLORS.disabledText
+    : dark
+      ? COLORS.cream
+      : secondary
+        ? COLORS.text
+        : COLORS.ink;
+  const borderWidth = secondary || (disabled && !dark) ? 1 : 0;
+  const borderColor = secondary || disabled ? COLORS.border : 'transparent';
+
   return (
     <Pressable
       accessibilityLabel={label}
@@ -28,14 +51,14 @@ export function Button({
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: RADII.control,
-        backgroundColor: secondary ? COLORS.surface : COLORS.cream,
-        borderWidth: secondary ? 1 : 0,
-        borderColor: secondary ? COLORS.border : 'transparent',
+        backgroundColor,
+        borderWidth,
+        borderColor,
         paddingHorizontal: 20,
-        opacity: disabled ? 0.45 : 1,
+        opacity: disabled ? 0.72 : 1,
       }, style]}
     >
-      <Text style={{ ...TYPOGRAPHY.button, color: secondary ? COLORS.text : COLORS.ink }}>{label}</Text>
+      <Text style={[{ ...TYPOGRAPHY.button, color: textColor }, textStyle]}>{label}</Text>
     </Pressable>
   );
 }

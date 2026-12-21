@@ -152,9 +152,9 @@ export default function YouScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular' }}>Your profile</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 4 }}>{actions.toLocaleString('en-US')} actions recorded · lifetime</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 4 }}>{entries.length.toLocaleString('en-US')} logged · {actions.toLocaleString('en-US')} habit {actions === 1 ? 'completion' : 'completions'}</Text>
         </View>
-        <Pressable accessibilityLabel="Edit profile" onPress={() => setEditingProfile(value => !value)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="bars" color={COLORS.text} size={19} /></Pressable>
+        <Pressable accessibilityLabel="Edit profile" onPress={() => setEditingProfile(value => !value)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="note" color={COLORS.text} size={19} /></Pressable>
       </View>
       <Text style={{ ...label, marginTop: 18, marginBottom: 8 }}>Identity line</Text>
       <View style={{ padding: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 18 }}>
@@ -237,14 +237,13 @@ export default function YouScreen() {
         </Pressable>
         {sectionRow('Privacy', 'Your data and controls', 'Your activity is stored in this app’s local database. It is not sent to an analytics service. Sharing a recap or exporting a backup sends data only when you choose to use your device’s share sheet. Visit Settings to export, back up, restore, or erase local data.')}
         {sectionRow('About Actions', 'A little about this app', 'Actions is a private place to record habits, learning, training and the small steps that matter to you. Progress descriptions reflect recorded history; they are not a score, diagnosis or promise.')}
-        {sectionRow('Open-source licences', 'Core app libraries', 'Expo, React, React Native, Expo SQLite and Phosphor React Native are distributed under the MIT licence. Their licence texts are included with the corresponding packages in this app’s dependencies.')}
+        {sectionRow('Open-source licenses', 'Core app libraries', 'Expo, React, React Native, Expo SQLite and Phosphor React Native are distributed under the MIT license. Their license texts are included with the corresponding packages in this app’s dependencies.')}
         {sectionRow('Help', 'Using your progress and activity log', 'Record an action from Today or the quick-log button. Use Progress to review your five growth areas and activity breakdown. Recaps summarize only recorded activity; unrecorded days are not treated as missed. You can edit or remove entries here.')}
         <Pressable accessibilityLabel="Send feedback" onPress={() => void sendFeedback()} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 }}>
           <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Feedback</Text><Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Share a note using your device</Text></View>
           <PrototypeIcon name="forward" color={COLORS.muted} size={17} />
         </Pressable>
       </View>
-      <View style={{ marginTop: 12 }}><Button label="Open privacy & data settings" secondary onPress={() => router.push('/(tabs)/settings')} /></View>
 
       {overview ? (
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, textAlign: 'center', marginTop: 18 }}>

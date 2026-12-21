@@ -42,25 +42,44 @@ export default function HabitsScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Habits</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 16 }}>Every habit, <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>in view.</Text></Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Habits.</Text>
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface, marginBottom: 8 }} /> : error ? <View style={{ marginBottom: 8 }}><Button label="Retry" onPress={() => void load()} /></View> : habits.map((habit, index) => {
         const mine = occurrences.filter(item => item.habitId === habit.id);
         const todays = mine.find(item => item.scheduledFor === today);
         const done = todays?.status === 'completed';
         const canComplete = todays?.status === 'expected' || todays?.status === 'unknown';
+        const weekCompleted = week.filter(date => mine.some(item => item.scheduledFor === date && item.status === 'completed')).length;
         return (
           <MotionItem key={habit.id} index={index} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 18, marginBottom: 8 }}>
-            <Pressable accessibilityLabel={`Complete ${habit.name}`} accessibilityState={{ checked: done, disabled: !canComplete }} disabled={!canComplete} onPress={() => { if (todays) void complete(habit, todays); }} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: done ? COLORS.cream : COLORS.muted, backgroundColor: done ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-              {done ? <PrototypeIcon name="check" size={16} color={COLORS.ink} /> : null}
-            </Pressable>
             <Pressable accessibilityLabel={`View ${habit.name} habit details`} onPress={() => router.push(`/habit/${habit.id}`)} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
               <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 16 }}>{habit.name}</Text>
-              {habit.cue ? <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textTransform: 'uppercase', marginTop: 3 }}>{habit.cue}</Text> : null}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6 }}>
+                <View accessible accessibilityLabel={`${weekCompleted} of 7 days completed this week`} style={{ flexDirection: 'row', gap: 3 }}>
+                  {week.map(date => <View key={date} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: mine.some(item => item.scheduledFor === date && item.status === 'completed') ? COLORS.text : COLORS.border }} />)}
+                </View>
+                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{weekCompleted}/7d</Text>
+              </View>
             </Pressable>
-            <View style={{ flexDirection: 'row', gap: 3 }}>
-              {week.map(date => <View key={date} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: mine.some(item => item.scheduledFor === date && item.status === 'completed') ? COLORS.text : COLORS.border }} />)}
-            </View>
+            <Pressable
+              accessibilityLabel={done ? `${habit.name} completed` : `Complete ${habit.name}`}
+              accessibilityState={{ checked: done, disabled: !canComplete }}
+              disabled={!canComplete}
+              pressSize="icon"
+              hitSlop={4}
+              onPress={() => { if (todays) void complete(habit, todays); }}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                borderWidth: 1.5,
+                borderColor: done ? COLORS.cream : COLORS.muted,
+                backgroundColor: done ? COLORS.cream : 'transparent',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {done ? <PrototypeIcon name="check" size={18} color={COLORS.ink} /> : null}
+            </Pressable>
           </MotionItem>
         );
       })}

@@ -1,22 +1,32 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { COLORS } from '../theme/colors';
-import { DURATION } from '../theme/motion';
+import { DURATION, MOTION_EASING } from '../theme/motion';
+import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 import { AppText as Text } from './AppText';
+import { PrototypeIcon } from './PrototypeIcon';
 import { heavyHaptic } from '../native/haptics';
 
-export function HoldToConfirm({ label, onConfirm }: { label: string; onConfirm: () => void }) {
+export function HoldToConfirm({
+  label,
+  onConfirm,
+  destructive = false,
+}: {
+  label: string;
+  onConfirm: () => void;
+  destructive?: boolean;
+}) {
   const progress = useSharedValue(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
   const [holding, setHolding] = useState(false);
-  const barStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  const barStyle = useAnimatedStyle(() => ({
+    transform: [{ scaleX: progress.value }],
+  }));
 
   async function confirm() {
     await heavyHaptic();
@@ -24,19 +34,20 @@ export function HoldToConfirm({ label, onConfirm }: { label: string; onConfirm: 
   }
 
   const gesture = Gesture.LongPress()
-    .minDuration(600)
-    .onStart(() => {
+    .minDuration(DURATION.hold)
+    .onBegin(() => {
       runOnJS(setHolding)(true);
-      progress.value = withTiming(1, { duration: DURATION.hold });
+      if (reduceMotion) progress.set(1);
+      else progress.set(withTiming(1, { duration: DURATION.hold, easing: MOTION_EASING }));
     })
-    .onEnd(() => {
+    .onEnd((_event, success) => {
       runOnJS(setHolding)(false);
-      progress.value = withTiming(0, { duration: DURATION.press });
-      runOnJS(confirm)();
+      progress.set(withTiming(0, { duration: DURATION.press, easing: MOTION_EASING }));
+      if (success) runOnJS(confirm)();
     })
     .onFinalize(() => {
       runOnJS(setHolding)(false);
-      progress.value = withTiming(0, { duration: DURATION.press });
+      progress.set(withTiming(0, { duration: DURATION.press, easing: MOTION_EASING }));
     });
 
   return (
@@ -44,10 +55,43 @@ export function HoldToConfirm({ label, onConfirm }: { label: string; onConfirm: 
       <View
         accessibilityRole="button"
         accessibilityLabel={`${label}. Hold for 600 milliseconds to confirm.`}
-        style={{ minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.surface2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}
+        accessibilityHint="Long press for 600 milliseconds to confirm"
+        accessibilityActions={[{ name: 'longpress', label: `Confirm ${label}` }]}
+        onAccessibilityAction={event => {
+          if (event.nativeEvent.actionName === 'longpress') void confirm();
+        }}
+        style={{
+          minHeight: 48,
+          borderRadius: RADII.control,
+          backgroundColor: destructive ? COLORS.accentSoft : COLORS.surface2,
+          borderWidth: destructive ? 1 : 0,
+          borderColor: destructive ? COLORS.accentBorder : 'transparent',
+          overflow: 'hidden',
+          flexDirection: 'row',
+          gap: 8,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 14,
+        }}
       >
-        <Animated.View style={[barStyle, { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: COLORS.danger }]} />
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{holding ? 'Keep holding...' : label}</Text>
+        <Animated.View
+          style={[
+            barStyle,
+            {
+              position: 'absolute',
+              left: 0,
+              right: 0,
+              top: 0,
+              bottom: 0,
+              backgroundColor: COLORS.danger,
+              transformOrigin: 'left center',
+            },
+          ]}
+        />
+        {destructive ? <PrototypeIcon name="trash" size={16} color={holding ? COLORS.white : COLORS.danger} /> : null}
+        <Text style={{ color: holding ? COLORS.white : destructive ? COLORS.danger : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>
+          {holding ? 'Keep holding…' : label}
+        </Text>
       </View>
     </GestureDetector>
   );

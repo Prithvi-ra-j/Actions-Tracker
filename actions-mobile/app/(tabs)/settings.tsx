@@ -33,6 +33,7 @@ import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { getDatabase } from '../../src/db/sqlite';
 import { clearDatabaseSnapshots, createDatabaseBackup, listDatabaseSnapshots, restoreLatestDatabaseBackup } from '../../src/db/snapshots';
 import { LAUNCH_STORES } from '../../src/db/schema';
+import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { clearAIProviderConfig } from '../../src/core/aiProvider';
 
 export default function SettingsScreen() {
@@ -48,6 +49,8 @@ export default function SettingsScreen() {
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('07:00');
   const [eraseArmed, setEraseArmed] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [seedMessage, setSeedMessage] = useState<string | null>(null);
 
   useEffect(() => {
     settingsRepository.getById('hapticsEnabled').then(record => setHaptics(record?.value !== false));
@@ -139,6 +142,20 @@ export default function SettingsScreen() {
     }
   }
 
+  async function loadSampleData() {
+    if (seeding || backupBusy) return;
+    setSeeding(true);
+    setSeedMessage(null);
+    try {
+      const result = await seedThirtyDaySampleData();
+      setSeedMessage(`Added ${result.days} days: ${result.habits} habits, ${result.workouts} workouts, ${result.meals} meals, water, sleep, goals & notes.`);
+    } catch {
+      setSeedMessage('Could not load sample data. Please try again.');
+    } finally {
+      setSeeding(false);
+    }
+  }
+
   async function eraseEverything() {
     setBackupBusy(true);
     setBackupMessage(null);
@@ -195,8 +212,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>More · Settings</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10, marginBottom: 16 }}>Make it <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>yours.</Text></Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Settings.</Text>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Reminders</Text>
       <View style={{ minHeight: 72, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, marginBottom: 8 }}>
         <View style={{ flex: 1 }}>
@@ -208,10 +224,16 @@ export default function SettingsScreen() {
       {reminderError ? <Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>{reminderError}</Text> : null}
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 16 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Quiet hours</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 18, marginTop: 4, marginBottom: 10 }}>Reminders set inside this window are skipped. Android reminders are refreshed when the app returns after a time or timezone change.</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 18, marginTop: 4, marginBottom: 10 }}>Reminders inside this window stay silent.</Text>
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <TextInput value={quietStart} onChangeText={setQuietStart} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours start time" placeholder="22:00" placeholderTextColor={COLORS.muted} style={{ flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
-          <TextInput value={quietEnd} onChangeText={setQuietEnd} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours end time" placeholder="07:00" placeholderTextColor={COLORS.muted} style={{ flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>Start</Text>
+            <TextInput value={quietStart} onChangeText={setQuietStart} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours start time" placeholder="22:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>End</Text>
+            <TextInput value={quietEnd} onChangeText={setQuietEnd} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours end time" placeholder="07:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
+          </View>
         </View>
         <View style={{ marginTop: 10 }}><Button label="Save quiet hours" onPress={() => void saveQuietHours()} secondary /></View>
       </View>
@@ -237,6 +259,14 @@ export default function SettingsScreen() {
       </View>
       <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting} />
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>30-day sample data</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
+          Populate habits, goals, learning topics, workouts, benchmarks, meals, water, sleep, and records across 30 days to explore every screen.
+        </Text>
+        <Button label={seeding ? 'Loading sample data…' : 'Add 30 days of sample data'} secondary onPress={() => void loadSampleData()} disabled={seeding || backupBusy} />
+        {seedMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{seedMessage}</Text> : null}
+      </View>
+      <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Erase everything</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes local records and all automatic snapshots. Export anything you want to keep first.</Text>
         {eraseArmed ? (
@@ -252,6 +282,12 @@ export default function SettingsScreen() {
             <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', textAlign: 'center' }}>{backupBusy ? 'Erasing…' : 'Hold for 2 seconds to erase'}</Text>
           </NativePressable>
         ) : <Button label="Arm erase confirmation" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy} />}
+      </View>
+      <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Food data & licenses</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6, lineHeight: 20 }}>
+          Built-in Indian food suggestions in Body → Fuel are name-only curated entries; no nutrition values are claimed. No external food database is bundled because a redistributable license could not be verified. Enter nutrition values from package labels or your own estimates.
+        </Text>
       </View>
       {__DEV__ ? (
         <View style={{ marginTop: 12 }}>

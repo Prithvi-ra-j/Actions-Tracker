@@ -67,15 +67,23 @@ export default function RootLayout() {
   }, []);
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.bg }}>
+      <SafeAreaProvider style={{ backgroundColor: COLORS.bg }}>
         <MotionPreferenceProvider><BottomSheetModalProvider>
           <StatusBar style="light" />
-          <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', contentStyle: { backgroundColor: COLORS.bg } }}>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'slide_from_right',
+              animationDuration: 240,
+              contentStyle: { backgroundColor: COLORS.bg },
+            }}
+          >
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="onboarding" />
+            <Stack.Screen name="habit/[id]" options={{ contentStyle: { backgroundColor: COLORS.bg } }} />
             <Stack.Screen name="debug" />
-            <Stack.Screen name="habit-create" options={{ presentation: 'modal' }} />
+            <Stack.Screen name="habit-create" options={{ presentation: 'modal', contentStyle: { backgroundColor: COLORS.bg } }} />
           </Stack>
         </BottomSheetModalProvider></MotionPreferenceProvider>
       </SafeAreaProvider>

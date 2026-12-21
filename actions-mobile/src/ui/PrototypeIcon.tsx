@@ -1,6 +1,6 @@
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
-export type PrototypeIconName = 'dashboard' | 'progress' | 'chapters' | 'body' | 'more' | 'add' | 'learning' | 'recaps' | 'ved' | 'settings' | 'habit' | 'user' | 'bars' | 'back' | 'forward' | 'down' | 'up' | 'check' | 'meal' | 'water' | 'sleep' | 'note';
+export type PrototypeIconName = 'dashboard' | 'progress' | 'chapters' | 'body' | 'more' | 'dotsVertical' | 'add' | 'learning' | 'recaps' | 'audit' | 'ved' | 'settings' | 'gear' | 'habit' | 'user' | 'bars' | 'back' | 'forward' | 'down' | 'up' | 'check' | 'meal' | 'water' | 'sleep' | 'note' | 'trash' | 'close';
 
 export function PrototypeIcon({ name, size = 22, color }: { name: PrototypeIconName; size?: number; color: string }) {
   return (
@@ -10,11 +10,16 @@ export function PrototypeIcon({ name, size = 22, color }: { name: PrototypeIconN
       {name === 'chapters' ? <><Circle cx={6} cy={18} r={2} /><Circle cx={18} cy={6} r={2} /><Path d="M8 18h6a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h6" /></> : null}
       {name === 'body' ? <Path d="M3 12h2m14 0h2M6 8v8m12-8v8M9 6v12m6-12v12M9 12h6" /> : null}
       {name === 'more' ? <><Circle cx={6} cy={12} r={1.3} /><Circle cx={12} cy={12} r={1.3} /><Circle cx={18} cy={12} r={1.3} /></> : null}
+      {name === 'dotsVertical' ? <><Circle cx={12} cy={6} r={1.3} /><Circle cx={12} cy={12} r={1.3} /><Circle cx={12} cy={18} r={1.3} /></> : null}
       {name === 'add' ? <Path d="M12 5v14M5 12h14" /> : null}
+      {name === 'close' ? <Path d="M6 6l12 12M18 6L6 18" /> : null}
       {name === 'learning' ? <Path d="M7 4h10v17l-5-4-5 4z" /> : null}
       {name === 'recaps' ? <><Rect x={5} y={4} width={14} height={16} rx={3} /><Path d="M9 9h6M9 13h3" /></> : null}
+      {name === 'audit' ? <><Circle cx={11} cy={11} r={6.5} /><Path d="m16 16 4 4M8.5 11l1.8 1.8 3.4-3.4" /></> : null}
       {name === 'ved' ? <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /> : null}
       {name === 'settings' ? <><Path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><Circle cx={15} cy={7} r={2} /><Circle cx={9} cy={17} r={2} /></> : null}
+      {name === 'gear' ? <><Circle cx={12} cy={12} r={3} /><Path d="M12 2.5v2.2M12 19.3v2.2M4.7 4.7l1.6 1.6M17.7 17.7l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.7 19.3l1.6-1.6M17.7 6.3l1.6-1.6" /><Circle cx={12} cy={12} r={7.2} /></> : null}
+      {name === 'trash' ? <><Path d="M4 7h16M9 7V4.5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1V7M6 7l1 12.5a1.5 1.5 0 0 0 1.5 1.5h7a1.5 1.5 0 0 0 1.5-1.5L18 7M10 11v6M14 11v6" /></> : null}
       {name === 'habit' ? <><Circle cx={12} cy={12} r={8} /><Path d="m8.5 12 2.5 2.5 4.5-5" /></> : null}
       {name === 'user' ? <><Circle cx={12} cy={8} r={3.5} /><Path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5" /></> : null}
       {name === 'bars' ? <Path d="M5 20V10M12 20V4M19 20v-7" /> : null}
