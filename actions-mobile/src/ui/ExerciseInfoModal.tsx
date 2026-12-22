@@ -32,9 +32,12 @@ export function ExerciseInfoModal({
   const osReduced = useReducedMotion();
   const { liteMotion } = useMotionPreference();
   const reduceMotion = osReduced || liteMotion;
-  const [level, setLevel] = useState<LevelKey>('beginner');
+  const [levelState, setLevelState] = useState<{ guideName: string; level: LevelKey }>({ guideName: '', level: 'beginner' });
 
   if (!guide) return null;
+
+  const level: LevelKey = levelState.guideName === guide.name ? levelState.level : 'beginner';
+  const setLevel = (next: LevelKey) => setLevelState({ guideName: guide.name, level: next });
 
   const kindLabel = guide.kind === 'cardio' ? 'Cardio' : guide.kind === 'bodyweight' ? 'Bodyweight' : 'Strength';
 
@@ -58,13 +61,12 @@ export function ExerciseInfoModal({
             borderWidth: 1,
             borderColor: COLORS.border,
             paddingHorizontal: SPACE.lg,
-            paddingTop: SPACE.sm,
+            paddingTop: SPACE.md,
             paddingBottom: Math.max(insets.bottom, SPACE.lg),
             maxHeight: '84%',
           }}
         >
-          <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 14 }} />
-          <ScrollView showsVerticalScrollIndicator={false}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: SPACE.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase' }}>
@@ -110,14 +112,14 @@ export function ExerciseInfoModal({
                       minHeight: 44,
                       borderRadius: 22,
                       borderWidth: 1,
-                      borderColor: selected ? COLORS.cream : COLORS.border,
-                      backgroundColor: selected ? COLORS.cream : COLORS.surface2,
+                      borderColor: selected ? COLORS.accentBorder : COLORS.border,
+                      backgroundColor: selected ? COLORS.accentSoft : COLORS.surface2,
                       alignItems: 'center',
                       justifyContent: 'center',
                       paddingHorizontal: 6,
                     }}
                   >
-                    <Text numberOfLines={1} style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12 }}>
+                    <Text numberOfLines={1} style={{ color: selected ? COLORS.accent : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12 }}>
                       {tab.label}
                     </Text>
                   </Pressable>

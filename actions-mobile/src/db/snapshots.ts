@@ -1,10 +1,11 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
+import { localDateStr } from '../core/dateHelpers';
 import { LAUNCH_STORES } from './schema';
-import { DatabaseSnapshot, isDatabaseSnapshot, keyColumnForStore } from './snapshotFormat';
+import { DatabaseSnapshot, derivedColumnsForRow, isDatabaseSnapshot, keyColumnForStore, StoreName } from './snapshotFormat';
 
 const snapshotDirectory = `${FileSystem.documentDirectory ?? ''}database-snapshots/`;
-const KEEP_SNAPSHOTS = 3;
+const KEEP_DAILY_SNAPSHOTS = 7;
 const DEBOUNCE_MS = 900;
 let dirty = false;
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -24,6 +25,10 @@ async function getSnapshotFiles() {
     .sort((first, second) => second.localeCompare(first));
 }
 
+function dailySnapshotName(date = localDateStr()) {
+  return `snapshot-${date}.json`;
+}
+
 async function saveSnapshot(db: SQLite.SQLiteDatabase): Promise<string> {
   const stores: DatabaseSnapshot['stores'] = {};
   for (const store of LAUNCH_STORES) {
@@ -35,13 +40,27 @@ async function saveSnapshot(db: SQLite.SQLiteDatabase): Promise<string> {
   }
   const snapshot: DatabaseSnapshot = { schemaVersion: 1, createdAt: new Date().toISOString(), stores };
   await ensureDirectory();
-  const timestamp = snapshot.createdAt.replace(/[:.]/g, '-');
-  const name = `snapshot-${timestamp}-${Math.random().toString(36).slice(2, 8)}.json`;
-  const uri = `${snapshotDirectory}${name}`;
-  await FileSystem.writeAsStringAsync(uri, JSON.stringify(snapshot));
+  const todayName = dailySnapshotName();
+  const finalUri = `${snapshotDirectory}${todayName}`;
+  const tmpUri = `${finalUri}.tmp`;
+  await FileSystem.writeAsStringAsync(tmpUri, JSON.stringify(snapshot));
+  await FileSystem.moveAsync({ from: tmpUri, to: finalUri });
+
+  // Deduplicate legacy intra-day snapshots and keep one daily snapshot per day for 7 days.
   const files = await getSnapshotFiles();
-  await Promise.all(files.slice(KEEP_SNAPSHOTS).map(file => FileSystem.deleteAsync(`${snapshotDirectory}${file}`, { idempotent: true })));
-  return uri;
+  const seenDays = new Set<string>();
+  const toDelete: string[] = [];
+  for (const file of files) {
+    const dayMatch = file.match(/^snapshot-(\d{4}-\d{2}-\d{2})/);
+    const dayKey = dayMatch ? dayMatch[1]! : file;
+    if (seenDays.has(dayKey) || seenDays.size >= KEEP_DAILY_SNAPSHOTS) {
+      toDelete.push(file);
+    } else {
+      seenDays.add(dayKey);
+    }
+  }
+  await Promise.all(toDelete.map(file => FileSystem.deleteAsync(`${snapshotDirectory}${file}`, { idempotent: true })));
+  return finalUri;
 }
 
 export function markDatabaseDirty() {
@@ -56,6 +75,11 @@ export function markDatabaseDirty() {
 export async function flushDatabaseSnapshot(db?: SQLite.SQLiteDatabase): Promise<string | null> {
   if (!dirty) return null;
   if (writeInProgress) return writeInProgress;
+  const sqlite = await import('./sqlite');
+  if (sqlite.isUsingDemoDatabase()) {
+    dirty = false;
+    return null;
+  }
   if (writeTimer) {
     clearTimeout(writeTimer);
     writeTimer = null;
@@ -63,7 +87,7 @@ export async function flushDatabaseSnapshot(db?: SQLite.SQLiteDatabase): Promise
   dirty = false;
   writeInProgress = (async () => {
     try {
-      const database = db ?? (await import('./sqlite')).getDatabase();
+      const database = db ?? sqlite.getDatabase();
       return await saveSnapshot(await database);
     } catch (error) {
       dirty = true;
@@ -112,6 +136,42 @@ async function countRows(db: SQLite.SQLiteDatabase): Promise<number> {
   return count;
 }
 
+export async function readDatabaseSnapshot(uri: string): Promise<DatabaseSnapshot | null> {
+  return readSnapshot(uri);
+}
+
+async function insertStoreRow(db: SQLite.SQLiteDatabase, store: StoreName, key: string, rawData: string, mode: 'IGNORE' | 'REPLACE') {
+  const record = JSON.parse(rawData) as Record<string, unknown>;
+  const keyColumn = keyColumnForStore(store);
+  if (!record || typeof record !== 'object' || String(record[keyColumn] ?? record.id) !== key) return;
+  const derived = derivedColumnsForRow(store, record);
+  const derivedCols = Object.keys(derived);
+  const cols = [keyColumn, ...derivedCols, 'data'];
+  const placeholders = cols.map(() => '?').join(', ');
+  await db.runAsync(
+    `INSERT OR ${mode} INTO ${store} (${cols.join(', ')}) VALUES (${placeholders})`,
+    key,
+    ...derivedCols.map(col => derived[col] ?? null),
+    rawData,
+  );
+}
+
+export async function importBackupPayload(db: SQLite.SQLiteDatabase, snapshot: DatabaseSnapshot): Promise<void> {
+  if (!isDatabaseSnapshot(snapshot)) throw new Error('Invalid backup data.');
+  await db.withExclusiveTransactionAsync(async transaction => {
+    for (const store of LAUNCH_STORES) {
+      await transaction.runAsync(`DELETE FROM ${store}`);
+    }
+    for (const store of LAUNCH_STORES) {
+      for (const row of snapshot.stores[store] ?? []) {
+        await insertStoreRow(transaction, store, row.key, row.data, 'REPLACE');
+      }
+    }
+  });
+  dirty = true;
+  await flushDatabaseSnapshot(db).catch(() => undefined);
+}
+
 export async function restoreSnapshotIfEmpty(db: SQLite.SQLiteDatabase, snapshot?: DatabaseSnapshot): Promise<boolean> {
   const integrity = await db.getFirstAsync<{ integrity_check: string }>('PRAGMA integrity_check');
   if (integrity && integrity.integrity_check !== 'ok') throw new Error('The local database failed its integrity check.');
@@ -125,12 +185,8 @@ export async function restoreSnapshotIfEmpty(db: SQLite.SQLiteDatabase, snapshot
   await db.withTransactionAsync(async () => {
     if (await countRows(db) > 0) throw new Error('Restore cancelled because local data already exists.');
     for (const store of LAUNCH_STORES) {
-      const rows = backup.stores[store] ?? [];
-      const keyColumn = keyColumnForStore(store);
-      for (const row of rows) {
-        const record = JSON.parse(row.data) as Record<string, unknown>;
-        if (!record || typeof record !== 'object' || String(record[keyColumn] ?? record.id) !== row.key) continue;
-        await db.runAsync(`INSERT OR IGNORE INTO ${store} (${keyColumn}, data) VALUES (?, ?)`, row.key, row.data);
+      for (const row of backup.stores[store] ?? []) {
+        await insertStoreRow(db, store, row.key, row.data, 'IGNORE');
       }
     }
   });
@@ -150,11 +206,8 @@ export async function restoreLatestDatabaseBackup(db: SQLite.SQLiteDatabase): Pr
   const before = await countRows(db);
   await db.withTransactionAsync(async () => {
     for (const store of LAUNCH_STORES) {
-      const keyColumn = keyColumnForStore(store);
       for (const row of backup.stores[store] ?? []) {
-        const record = JSON.parse(row.data) as Record<string, unknown>;
-        if (!record || typeof record !== 'object' || String(record[keyColumn] ?? record.id) !== row.key) continue;
-        await db.runAsync(`INSERT OR IGNORE INTO ${store} (${keyColumn}, data) VALUES (?, ?)`, row.key, row.data);
+        await insertStoreRow(db, store, row.key, row.data, 'IGNORE');
       }
     }
   });

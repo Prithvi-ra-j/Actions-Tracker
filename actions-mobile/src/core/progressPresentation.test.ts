@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calibrationCopy, evidenceMix, evidenceMovedThisWeek } from './progressPresentation';
+import { calibrationCopy, evidenceMix, evidenceMovedThisWeek, momentumDescription, momentumLabel } from './progressPresentation';
 
 describe('progress presentation helpers', () => {
   it('builds a proportional evidence mix without inventing evidence', () => {
@@ -26,5 +26,15 @@ describe('progress presentation helpers', () => {
       { date: '2026-12-06', name: 'Recent' },
       { date: '2026-12-13', name: 'Future' },
     ], '2026-12-12')).toEqual([{ date: '2026-12-06', name: 'Recent' }]);
+  });
+
+  it('returns distinct labels and descriptions for calibrated momentum states', () => {
+    expect(momentumLabel('Building', 'Calibrated')).toBe('Rising pace');
+    expect(momentumLabel('Steady', 'Calibrated')).toBe('On pace');
+    expect(momentumLabel('Resting', 'Calibrated')).toBe('Quieter week');
+    expect(momentumLabel('Building', 'Calibrated', true)).toBe('Paused');
+    expect(momentumDescription('Building', 'Calibrated', 10, 4)).not.toBe(
+      momentumDescription('Steady', 'Calibrated', 10, 4),
+    );
   });
 });

@@ -67,11 +67,11 @@ export default function RecapsScreen() {
         <View style={{ marginBottom: 20 }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>Could not load your recaps.</Text><Button label="Retry" onPress={() => void load()} /></View>
       ) : (
         <>
-          <Text style={{ ...kicker, marginBottom: 10 }}>This week</Text>
+          <Text style={{ ...kicker, marginBottom: 10 }}>{week === 0 ? 'This week' : week === 1 ? 'Last week' : 'Past week'}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-            <Pressable accessibilityLabel="Previous week" onPress={() => setWeek(value => value + 1)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={20} /></Pressable>
+            <Pressable accessibilityLabel="Previous week" onPress={() => setWeek(value => value + 1)} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={20} /></Pressable>
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{recapWeekLabel(weekSummary.startDate, weekSummary.endDate)}</Text>
-            <Pressable accessibilityLabel="Next week" disabled={week === 0} onPress={() => setWeek(value => Math.max(0, value - 1))} style={{ width: 48, height: 48, opacity: week === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={20} /></Pressable>
+            <Pressable accessibilityLabel="Next week" disabled={week === 0} onPress={() => setWeek(value => Math.max(0, value - 1))} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface2, opacity: week === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={20} /></Pressable>
           </View>
           <MotionItem key={`week-${week}`} variant="pop">
             <View style={{ minHeight: 290, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20, padding: 20, justifyContent: 'space-between' }}>
@@ -87,9 +87,9 @@ export default function RecapsScreen() {
                   { value: weekSummary.activeDays, label: 'Active days' },
                   { value: weekSummary.restDays, label: 'Rest days' },
                 ].map(item => (
-                  <View key={item.label} style={{ flex: 1 }}>
-                    <NumberRoll value={item.value} style={{ color: COLORS.text, fontSize: 38 }} />
-                    <Text numberOfLines={1} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 2 }}>{item.label}</Text>
+                  <View key={item.label} style={{ flex: 1, alignItems: 'center' }}>
+                    <NumberRoll value={item.value} style={{ color: COLORS.text, fontSize: 38, textAlign: 'center' }} />
+                    <Text numberOfLines={1} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 2, textAlign: 'center' }}>{item.label}</Text>
                   </View>
                 ))}
               </View>
@@ -99,9 +99,9 @@ export default function RecapsScreen() {
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 10 }}>
             <Text style={{ ...kicker }}>Monthly recap</Text>
-            <View style={{ flexDirection: 'row' }}>
-              <Pressable accessibilityLabel="Previous month" onPress={() => setMonth(value => value + 1)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={18} /></Pressable>
-              <Pressable accessibilityLabel="Next month" disabled={month === 0} onPress={() => setMonth(value => Math.max(0, value - 1))} style={{ width: 44, height: 44, opacity: month === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={18} /></Pressable>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable accessibilityLabel="Previous month" onPress={() => setMonth(value => value + 1)} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="back" color={COLORS.text} size={18} /></Pressable>
+              <Pressable accessibilityLabel="Next month" disabled={month === 0} onPress={() => setMonth(value => Math.max(0, value - 1))} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface2, opacity: month === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={18} /></Pressable>
             </View>
           </View>
           <View style={{ padding: 18, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>

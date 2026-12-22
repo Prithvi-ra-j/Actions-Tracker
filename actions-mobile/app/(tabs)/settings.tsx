@@ -1,15 +1,20 @@
 import { useEffect, useState } from 'react';
-import { Pressable as NativePressable, View, Switch } from 'react-native';
+import { Modal, Pressable as NativePressable, ScrollView, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../src/theme/colors';
+import { RADII } from '../../src/theme/radii';
+import { SPACE } from '../../src/theme/spacing';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
+import { notifyActivityChanged } from '../../src/core/dataEvents';
 import {
   appMetaRepository,
+  auditsRepository,
   habitsRepository,
   occurrencesRepository,
   goalsRepository,
@@ -29,9 +34,18 @@ import {
 import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, syncHabitReminders } from '../../src/native/notifications';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
+import { Pressable } from '../../src/ui/Pressable';
 import { useMotionPreference } from '../../src/theme/MotionPreference';
-import { getDatabase } from '../../src/db/sqlite';
-import { clearDatabaseSnapshots, createDatabaseBackup, listDatabaseSnapshots, restoreLatestDatabaseBackup } from '../../src/db/snapshots';
+import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
+import {
+  clearDatabaseSnapshots,
+  createDatabaseBackup,
+  importBackupPayload,
+  listDatabaseSnapshots,
+  readDatabaseSnapshot,
+  restoreLatestDatabaseBackup,
+} from '../../src/db/snapshots';
+import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
 import { LAUNCH_STORES } from '../../src/db/schema';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { clearAIProviderConfig } from '../../src/core/aiProvider';
@@ -46,11 +60,18 @@ export default function SettingsScreen() {
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [backupCount, setBackupCount] = useState(0);
+  const [snapshotFiles, setSnapshotFiles] = useState<{ name: string; uri: string }[]>([]);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{ snapshot: DatabaseSnapshot; summary: BackupSummary } | null>(null);
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('07:00');
   const [eraseArmed, setEraseArmed] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
+  const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     settingsRepository.getById('hapticsEnabled').then(record => setHaptics(record?.value !== false));
@@ -61,6 +82,7 @@ export default function SettingsScreen() {
         setQuietStart(hours.start ?? '22:00');
         setQuietEnd(hours.end ?? '07:00');
         setBackupCount(snapshots.length);
+        setSnapshotFiles(snapshots);
       })
       .catch(() => setReminderError('Could not load reminder settings.'));
   }, []);
@@ -121,6 +143,7 @@ export default function SettingsScreen() {
       await createDatabaseBackup(await getDatabase());
       const snapshots = await listDatabaseSnapshots();
       setBackupCount(snapshots.length);
+      setSnapshotFiles(snapshots);
       setBackupMessage('Backup saved on this device.');
     } catch {
       setBackupMessage('Could not create a backup. Check device storage and try again.');
@@ -143,16 +166,70 @@ export default function SettingsScreen() {
   }
 
   async function loadSampleData() {
-    if (seeding || backupBusy) return;
+    if (!__DEV__ || seeding || backupBusy) return;
     setSeeding(true);
     setSeedMessage(null);
     try {
       const result = await seedThirtyDaySampleData();
-      setSeedMessage(`Added ${result.days} days: ${result.habits} habits, ${result.workouts} workouts, ${result.meals} meals, water, sleep, goals & notes.`);
+      setInDemoDb(true);
+      setSeedMessage(`Opened isolated demo DB (${result.days} days: ${result.habits} habits, ${result.workouts} workouts, ${result.meals} meals). Real data and backups are untouched.`);
     } catch {
       setSeedMessage('Could not load sample data. Please try again.');
     } finally {
       setSeeding(false);
+    }
+  }
+
+  async function exitDemoDatabase() {
+    if (!__DEV__ || seeding || backupBusy) return;
+    await setActiveDatabase(MAIN_DB_NAME);
+    setInDemoDb(false);
+    notifyActivityChanged();
+    setSeedMessage('Returned to your real database.');
+  }
+
+  function previewImportFromText() {
+    setImportError(null);
+    try {
+      const snapshot = parseBackupPayload(importText);
+      setPendingImport({ snapshot, summary: summarizeBackupPayload(snapshot) });
+    } catch (caught) {
+      setImportError(caught instanceof Error ? caught.message : 'Could not read that backup.');
+    }
+  }
+
+  async function previewImportFromSnapshot(uri: string) {
+    setImportError(null);
+    const snapshot = await readDatabaseSnapshot(uri);
+    if (!snapshot) {
+      setImportError('That saved snapshot could not be read.');
+      return;
+    }
+    setPendingImport({ snapshot, summary: summarizeBackupPayload(snapshot) });
+  }
+
+  async function confirmImport() {
+    if (!pendingImport || backupBusy) return;
+    setBackupBusy(true);
+    setImportError(null);
+    setBackupMessage(null);
+    try {
+      await setActiveDatabase(MAIN_DB_NAME);
+      setInDemoDb(false);
+      await importBackupPayload(await getDatabase(), pendingImport.snapshot);
+      await syncHabitReminders().catch(() => undefined);
+      notifyActivityChanged();
+      const snapshots = await listDatabaseSnapshots();
+      setBackupCount(snapshots.length);
+      setSnapshotFiles(snapshots);
+      setPendingImport(null);
+      setImportOpen(false);
+      setImportText('');
+      setBackupMessage(`Imported ${pendingImport.summary.total} records.`);
+    } catch {
+      setImportError('Import failed. Existing data was not replaced.');
+    } finally {
+      setBackupBusy(false);
     }
   }
 
@@ -199,6 +276,7 @@ export default function SettingsScreen() {
         relations: await relationsRepository.getAll(),
         books: await booksRepository.getAll(),
         gymSessions: await gymSessionsRepository.getAll(),
+        audits: await auditsRepository.getAll(),
         settings: await settingsRepository.getAll(),
         appMeta: await appMetaRepository.getAll(),
       };
@@ -219,7 +297,7 @@ export default function SettingsScreen() {
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Habit reminders</Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>Permission is requested when enabled</Text>
         </View>
-        <Switch accessibilityLabel="Habit reminders" disabled={remindersBusy} value={reminders} onValueChange={toggleReminders} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={COLORS.text} />
+        <Switch accessibilityLabel="Habit reminders" disabled={remindersBusy} value={reminders} onValueChange={toggleReminders} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={reminders ? COLORS.cream : COLORS.disabledText} />
       </View>
       {reminderError ? <Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>{reminderError}</Text> : null}
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 16 }}>
@@ -240,32 +318,40 @@ export default function SettingsScreen() {
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Motion and feel</Text>
       <View style={{ minHeight: 64, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, marginBottom: 8 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Haptics</Text>
-        <Switch accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={COLORS.text} />
+        <Switch accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={haptics ? COLORS.cream : COLORS.disabledText} />
       </View>
       <View style={{ minHeight: 72, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, marginBottom: 16 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Lite motion</Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>Calmer animation</Text>
         </View>
-        <Switch accessibilityLabel="Lite motion" value={liteMotion} onValueChange={setLiteMotion} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={COLORS.text} />
+        <Switch accessibilityLabel="Lite motion" value={liteMotion} onValueChange={setLiteMotion} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={liteMotion ? COLORS.cream : COLORS.disabledText} />
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Data</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>On-device backup</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{backupCount === 0 ? 'No snapshots saved yet.' : `${backupCount} recent snapshot${backupCount === 1 ? '' : 's'} · newest kept on this device`}</Text>
-        <Button label={backupBusy ? 'Working…' : 'Back up now'} onPress={() => void backupNow()} disabled={backupBusy} />
-        <View style={{ marginTop: 8 }}><Button label="Restore latest backup" onPress={() => void restoreBackup()} secondary disabled={backupBusy || backupCount === 0} /></View>
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this device`}</Text>
+        <Button label={backupBusy ? 'Working…' : 'Back up now'} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
+        <View style={{ marginTop: 8 }}><Button label="Restore latest backup" onPress={() => void restoreBackup()} secondary disabled={backupBusy || backupCount === 0 || inDemoDb} /></View>
+        <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy} /></View>
         {backupMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{backupMessage}</Text> : null}
       </View>
       <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting} />
-      <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>30-day sample data</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
-          Populate habits, goals, learning topics, workouts, benchmarks, meals, water, sleep, and records across 30 days to explore every screen.
-        </Text>
-        <Button label={seeding ? 'Loading sample data…' : 'Add 30 days of sample data'} secondary onPress={() => void loadSampleData()} disabled={seeding || backupBusy} />
-        {seedMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{seedMessage}</Text> : null}
-      </View>
+      {__DEV__ ? (
+        <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>30-day sample data (dev only)</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
+            Runs in a separate demo database so your real data and 7-day backups are never touched.
+          </Text>
+          <Button label={seeding ? 'Loading sample data…' : inDemoDb ? 'Reseed demo database' : 'Open demo database'} secondary onPress={() => void loadSampleData()} disabled={seeding || backupBusy} />
+          {inDemoDb ? (
+            <View style={{ marginTop: 8 }}>
+              <Button label="Return to real data" onPress={() => void exitDemoDatabase()} disabled={seeding || backupBusy} />
+            </View>
+          ) : null}
+          {seedMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{seedMessage}</Text> : null}
+        </View>
+      ) : null}
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Erase everything</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes local records and all automatic snapshots. Export anything you want to keep first.</Text>
@@ -281,7 +367,7 @@ export default function SettingsScreen() {
           >
             <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', textAlign: 'center' }}>{backupBusy ? 'Erasing…' : 'Hold for 2 seconds to erase'}</Text>
           </NativePressable>
-        ) : <Button label="Arm erase confirmation" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy} />}
+        ) : <Button label="Erase all data" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy} />}
       </View>
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Food data & licenses</Text>
@@ -297,6 +383,83 @@ export default function SettingsScreen() {
       <View style={{ marginTop: 16, alignItems: 'center' }}>
         <Text style={{ color: COLORS.muted }}>Actions {Constants.expoConfig?.version ?? '1.0.0'}</Text>
       </View>
+      <Modal visible={importOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!backupBusy) { setImportOpen(false); setPendingImport(null); } }}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.overlay }}>
+          <View style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: Math.max(insets.bottom, SPACE.lg), maxHeight: '85%' }}>
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>
+                {pendingImport ? 'Confirm import' : 'Import backup'}
+              </Text>
+              {pendingImport ? (
+                <>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 8, marginBottom: 14 }}>
+                    Backup from {pendingImport.summary.createdAt.slice(0, 10)}. Importing will replace all current records in your database.
+                  </Text>
+                  <View style={{ backgroundColor: COLORS.surface2, borderRadius: 16, padding: 14, gap: 6, marginBottom: 16 }}>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Habits: {pendingImport.summary.habits}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Check-ins: {pendingImport.summary.checkIns}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Workouts: {pendingImport.summary.workouts}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Goals: {pendingImport.summary.goals}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Logs: {pendingImport.summary.logs}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Learning topics: {pendingImport.summary.learnings}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 13, marginTop: 4 }}>Total records: {pendingImport.summary.total}</Text>
+                  </View>
+                  {importError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>{importError}</Text> : null}
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <View style={{ flex: 1 }}>
+                      <Button label="Back" secondary disabled={backupBusy} onPress={() => setPendingImport(null)} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button label={backupBusy ? 'Importing…' : 'Import & replace'} disabled={backupBusy} onPress={() => void confirmImport()} />
+                    </View>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 8, marginBottom: 12 }}>
+                    Paste exported JSON from your backup file, or choose one of your saved daily snapshots below.
+                  </Text>
+                  <TextInput
+                    multiline
+                    value={importText}
+                    onChangeText={setImportText}
+                    accessibilityLabel="Backup JSON text"
+                    placeholder='{"schemaVersion":1,"exportedAt":"...","habits":[...]}'
+                    placeholderTextColor={COLORS.muted}
+                    textAlignVertical="top"
+                    style={{ minHeight: 120, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, padding: 12, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginBottom: 12 }}
+                  />
+                  {importError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>{importError}</Text> : null}
+                  <Button label="Preview pasted JSON" disabled={!importText.trim()} onPress={previewImportFromText} />
+                  {snapshotFiles.length > 0 ? (
+                    <View style={{ marginTop: 18 }}>
+                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Saved daily snapshots</Text>
+                      <View style={{ gap: 6 }}>
+                        {snapshotFiles.map(file => {
+                          const label = file.name.replace(/^snapshot-/, '').replace(/\.json$/, '');
+                          return (
+                            <Pressable
+                              key={file.name}
+                              accessibilityLabel={`Preview snapshot ${label}`}
+                              onPress={() => void previewImportFromSnapshot(file.uri)}
+                              style={{ minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2, paddingHorizontal: 14, justifyContent: 'center' }}
+                            >
+                              <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>{label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  ) : null}
+                  <View style={{ marginTop: 14 }}>
+                    <Button label="Cancel" secondary onPress={() => { setImportOpen(false); setImportError(null); }} />
+                  </View>
+                </>
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }

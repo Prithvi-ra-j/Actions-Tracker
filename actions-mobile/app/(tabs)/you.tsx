@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Share, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { GROWTH_AREAS } from '../../src/data/growthAreas';
+import { ACTIVE_GROWTH_AREAS } from '../../src/data/growthAreas';
+import { parseLocalDate } from '../../src/core/dateHelpers';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
 import { EvidenceLogRecord, deleteEvidenceLog, listEvidenceLog, updateEvidenceLog } from '../../src/db/evidenceLog';
 import { occurrencesRepository, settingsRepository } from '../../src/db/launchRepositories';
@@ -13,7 +14,7 @@ import { RADII } from '../../src/theme/radii';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
-import { Screen } from '../../src/ui/Screen';
+import { Screen, ScreenScrollRef } from '../../src/ui/Screen';
 
 const label = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
 const inputStyle = { minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Regular' as const, borderWidth: 1, borderColor: COLORS.border, borderRadius: 14, paddingHorizontal: 13, backgroundColor: COLORS.bg as string };
@@ -37,6 +38,13 @@ function entryType(type?: string) {
   return type ? labels[type] ?? type.replaceAll('_', ' ') : 'Activity';
 }
 
+function friendlyDate(date?: string) {
+  if (!date) return 'Undated';
+  const parsed = parseLocalDate(date);
+  if (!parsed) return date;
+  return parsed.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
 export default function YouScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
   const [actions, setActions] = useState(0);
@@ -51,6 +59,7 @@ export default function YouScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState('');
+  const scrollRef = useRef<ScreenScrollRef | null>(null);
 
   const load = useCallback(async () => {
     setError(false);
@@ -73,9 +82,12 @@ export default function YouScreen() {
       setLoading(false);
     }
   }, []);
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  useFocusEffect(useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+    void load();
+  }, [load]));
 
-  const calibrated = overview ? GROWTH_AREAS.filter(area => overview.attributes[area.key]?.status === 'Calibrated').length : 0;
+  const calibrated = overview ? ACTIVE_GROWTH_AREAS.filter(area => overview.attributes[area.key]?.status === 'Calibrated').length : 0;
 
   async function saveProfile() {
     const value = draftIdentity.trim().slice(0, 120);
@@ -143,7 +155,7 @@ export default function YouScreen() {
   }
 
   return (
-    <Screen>
+    <Screen scrollRef={scrollRef}>
       <Text style={label}>More · You</Text>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>A record of you.</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, marginTop: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card }}>
@@ -152,7 +164,7 @@ export default function YouScreen() {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular' }}>Your profile</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 4 }}>{entries.length.toLocaleString('en-US')} logged · {actions.toLocaleString('en-US')} habit {actions === 1 ? 'completion' : 'completions'}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 4 }}>{entries.length.toLocaleString('en-US')} logged · {actions.toLocaleString('en-US')} completed</Text>
         </View>
         <Pressable accessibilityLabel="Edit profile" onPress={() => setEditingProfile(value => !value)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="note" color={COLORS.text} size={19} /></Pressable>
       </View>
@@ -190,7 +202,7 @@ export default function YouScreen() {
                 <Pressable accessibilityLabel={`View ${entryTitle(entry)}`} accessibilityState={{ expanded }} onPress={() => { setExpandedEntry(expanded ? null : entry.id); setEditingEntry(null); }} style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{entryTitle(entry)}</Text>
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>{entry.date ?? 'Undated'} · {entryType(entry.type)}</Text>
+                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>{friendlyDate(entry.date)} · {entryType(entry.type)}</Text>
                   </View>
                   <PrototypeIcon name={expanded ? 'up' : 'down'} color={COLORS.muted} size={17} />
                 </Pressable>
@@ -247,7 +259,7 @@ export default function YouScreen() {
 
       {overview ? (
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, textAlign: 'center', marginTop: 18 }}>
-          {calibrated} of {GROWTH_AREAS.length} attributes have a steady baseline.
+          {calibrated} of {ACTIVE_GROWTH_AREAS.length} active attributes have a steady baseline.
         </Text>
       ) : null}
       {notice ? <Text accessibilityRole="status" style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12 }}>{notice}</Text> : null}

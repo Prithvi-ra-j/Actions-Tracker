@@ -1,4 +1,4 @@
-import { ReactNode, useCallback } from 'react';
+import { ComponentRef, ReactNode, RefObject, useCallback } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { useFocusEffect, usePathname } from 'expo-router';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -8,6 +8,8 @@ import { COLORS } from '../theme/colors';
 import { MOTION_EASING, SCREEN_TRANSITION_DURATION } from '../theme/motion';
 import { useMotionPreference } from '../theme/MotionPreference';
 import { SPACE } from '../theme/spacing';
+
+export type ScreenScrollRef = ComponentRef<typeof ScrollView>;
 
 const SCREEN_ORDER: Record<string, number> = {
   today: 0,
@@ -30,7 +32,7 @@ function routeOrder(route: string, transitionKey: string) {
   return base + (transitionKey === 'Fuel' ? 0.1 : transitionKey === 'Records' ? 0.2 : 0);
 }
 
-export function Screen({ children, scroll = true, transitionKey = '' }: { children: ReactNode; scroll?: boolean; transitionKey?: string }) {
+export function Screen({ children, scroll = true, transitionKey = '', scrollRef }: { children: ReactNode; scroll?: boolean; transitionKey?: string; scrollRef?: RefObject<ScreenScrollRef | null> }) {
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
   const pathname = usePathname();
@@ -70,7 +72,7 @@ export function Screen({ children, scroll = true, transitionKey = '' }: { childr
       <View pointerEvents="none" style={{ height: topInset, backgroundColor: COLORS.bg, zIndex: 20 }} />
       {scroll ? (
         <View style={{ flex: 1 }}>
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
+          <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}>
             {content}
           </ScrollView>
           <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 22, zIndex: 15 }}>

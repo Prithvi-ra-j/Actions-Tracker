@@ -1,5 +1,7 @@
 import { localDateStr, subtractDays } from '../core/dateHelpers';
 import { notifyActivityChanged } from '../core/dataEvents';
+import { STARTER_HABITS } from '../data/habitTemplates';
+import { DEMO_DB_NAME, setActiveDatabase } from './sqlite';
 import {
   appMetaRepository,
   axisConfigRepository,
@@ -67,6 +69,10 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
   meals: number;
   habits: number;
 }> {
+  if (!__DEV__) throw new Error('Sample data is only available in development builds.');
+  // Seed into an isolated demo database so real data and backups are never polluted.
+  await setActiveDatabase(DEMO_DB_NAME);
+
   // 1. Axis config & profile metadata
   for (const key of ['body', 'knowledge', 'strategy', 'creativity']) {
     await axisConfigRepository.create({ id: `axis_${key}`, key, enabled: true });
@@ -125,7 +131,26 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
   ];
   for (const goal of goals) await goalsRepository.create(goal);
 
-  // 3. Habits across active axes (plus 1 paused for Manage Habits)
+  // 3. Remove matching starter onboarding habits so sample habits don't duplicate them
+  const starterNames = new Set(STARTER_HABITS.map(item => item.name.toLowerCase()));
+  const existingHabits = await habitsRepository.getAll();
+  const removedHabitIds = new Set<string>();
+  for (const existing of existingHabits) {
+    if (!existing.id.startsWith('sample_habit_') && starterNames.has(existing.name.trim().toLowerCase())) {
+      await habitsRepository.delete(existing.id);
+      removedHabitIds.add(existing.id);
+    }
+  }
+  if (removedHabitIds.size > 0) {
+    const existingOccurrences = await occurrencesRepository.getAll();
+    for (const occ of existingOccurrences) {
+      if (removedHabitIds.has(occ.habitId)) {
+        await occurrencesRepository.delete(occ.id);
+      }
+    }
+  }
+
+  // 3b. Habits across active axes (plus 1 paused for Manage Habits)
   const habits: HabitRecord[] = [
     { id: 'sample_habit_walk', name: 'Morning walk or run', domain: 'body', status: 'active', frequency: { type: 'daily' }, cue: 'After I drink a glass of water', tinyVersion: 'Walk 5 minutes outside', reminderEnabled: true, reminderTime: '07:15', createdAt: isoAt(subtractDays(today, 30), 7) },
     { id: 'sample_habit_lift', name: 'Strength session', domain: 'body', status: 'active', frequency: { type: 'weekly', days: [1, 3, 5] }, cue: 'After finishing work at 6 PM', tinyVersion: '2 sets of push-ups & squats', reminderEnabled: true, reminderTime: '18:15', createdAt: isoAt(subtractDays(today, 30), 7) },
@@ -147,7 +172,7 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
 
   // 5. Personal records (manual)
   const records = [
-    { id: 'sample_pr_1', date: subtractDays(today, 3), axis: 'body', type: 'personal_record', title: '5K easy tempo run', detail: '32:18 · felt steady' },
+    { id: 'sample_pr_1', date: subtractDays(today, 4), axis: 'body', type: 'personal_record', title: '5K tempo benchmark', detail: '31:45 · felt strong and steady' },
     { id: 'sample_pr_2', date: subtractDays(today, 8), axis: 'body', type: 'personal_record', title: 'Forearm plank hold', detail: '1 min 45 sec' },
     { id: 'sample_pr_3', date: subtractDays(today, 12), axis: 'body', type: 'personal_record', title: 'Dead hang', detail: '58 sec unbroken' },
     { id: 'sample_pr_4', date: subtractDays(today, 21), axis: 'body', type: 'personal_record', title: 'Sunday hill hike', detail: '8.4 km · 340m climb' },
@@ -276,13 +301,13 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
           date,
           axis: 'body',
           title: isBenchmark ? '5K tempo benchmark' : 'Easy outdoor run',
-          durationMinutes: Math.round(dist * 6.8),
+          durationMinutes: Math.round(dist * (isBenchmark ? 6.2 : 6.8)),
           notes: 'Conversational pace, calm finish.',
           isBenchmarkAttempt: isBenchmark,
           supportingFactIds: [`sample_fact_wo_${date}`],
           createdAt: isoAt(date, 7, 30),
           exercises: [
-            { name: 'Running', kind: 'cardio', sets: 0, reps: 0, weight: 0, durationMinutes: Math.round(dist * 6.6), distanceKm: Math.round(dist * 10) / 10 },
+            { name: 'Running', kind: 'cardio', sets: 0, reps: 0, weight: 0, durationMinutes: Math.round(dist * (isBenchmark ? 6.2 : 6.6)), distanceKm: Math.round(dist * 10) / 10 },
             { name: 'Brisk walk', kind: 'cardio', sets: 0, reps: 0, weight: 0, durationMinutes: 6, distanceKm: 0.5 },
           ],
         };

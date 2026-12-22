@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { localDateStr } from '../core/dateHelpers';
+import { completeOccurrence, findMatchingHabitsForQuickLog } from '../core/occurrenceEngine';
 import { parseQuickLog, parseQuickLogMany, QuickLogKind } from '../core/parseQuickLog';
 import { notifyActivityChanged } from '../core/dataEvents';
+import { habitsRepository, occurrencesRepository, HabitRecord, OccurrenceRecord } from '../db/launchRepositories';
 import { recordQuickLog } from '../db/recordQuickLog';
 import type { BodySection } from './bodySection';
 import { GrowthAreaPicker } from './GrowthAreaPicker';
@@ -88,11 +91,42 @@ export function QuickLogSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [habits, setHabits] = useState<HabitRecord[]>([]);
+  const [occurrences, setOccurrences] = useState<OccurrenceRecord[]>([]);
+  const [skipHabitLinkIds, setSkipHabitLinkIds] = useState<string[]>([]);
+  const today = localDateStr();
   const parsed = parseQuickLog(input);
   const multiParsed = parseQuickLogMany(input);
   const hasMulti = multiParsed.length > 1;
+  const matchedHabitsForReview = useMemo(() => {
+    if (!kind || !text.trim()) return [];
+    return findMatchingHabitsForQuickLog(habits, occurrences, kind, text, today);
+  }, [habits, kind, occurrences, text, today]);
+  const matchedHabitForMulti = useMemo(() => {
+    if (!hasMulti) return [];
+    const seen = new Set<string>();
+    const matches: HabitRecord[] = [];
+    for (const item of multiParsed) {
+      for (const habit of findMatchingHabitsForQuickLog(habits, occurrences, item.kind, item.raw, today)) {
+        if (!seen.has(habit.id)) {
+          seen.add(habit.id);
+          matches.push(habit);
+        }
+      }
+    }
+    return matches;
+  }, [habits, hasMulti, multiParsed, occurrences, today]);
   const choices = contextChoices(contextTab, bodySection);
-  const matchedTileKind = !input.trim()
+  const matchedTileKinds = new Set<QuickLogKind>(
+    !input.trim()
+      ? []
+      : hasMulti
+        ? multiParsed
+            .filter(item => item.kind !== 'note')
+            .map(item => (item.kind === 'run' || item.kind === 'walk' ? 'workout' : item.kind))
+        : [parsed.ambiguous ? 'note' : parsed.kind === 'run' || parsed.kind === 'walk' ? 'workout' : parsed.kind],
+  );
+  const matchedTileKind = !input.trim() || hasMulti
     ? null
     : parsed.ambiguous
       ? 'note'
@@ -102,6 +136,13 @@ export function QuickLogSheet({
 
   useEffect(() => {
     if (!visible) return;
+    void Promise.all([habitsRepository.getAll(), occurrencesRepository.getAll()])
+      .then(([nextHabits, nextOccurrences]) => {
+        setHabits(nextHabits);
+        setOccurrences(nextOccurrences);
+        setSkipHabitLinkIds([]);
+      })
+      .catch(() => undefined);
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
     const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
     const showSub = Keyboard.addListener(showEvent, event => {
@@ -125,6 +166,7 @@ export function QuickLogSheet({
     setText('');
     setValue('');
     setError('');
+    setSkipHabitLinkIds([]);
     onClose();
   }
 
@@ -160,6 +202,14 @@ export function QuickLogSheet({
     setError('');
     try {
       await recordQuickLog({ kind, text, value: numeric, unit, axis });
+      for (const habit of matchedHabitsForReview) {
+        if (skipHabitLinkIds.includes(habit.id)) continue;
+        const occ = occurrences.find(item => item.habitId === habit.id && item.scheduledFor.slice(0, 10) === today && (item.status === 'expected' || item.status === 'unknown'));
+        if (occ) {
+          const completed = completeOccurrence(occ, { primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare }, 'full', habit.tinyVersion, new Date().toISOString()) as OccurrenceRecord;
+          await occurrencesRepository.update(completed);
+        }
+      }
       notifyActivityChanged();
       Keyboard.dismiss();
       setKeyboardHeight(0);
@@ -167,6 +217,7 @@ export function QuickLogSheet({
       setSelectedKind(null);
       setText('');
       setValue('');
+      setSkipHabitLinkIds([]);
       onClose();
     } catch {
       setError('Could not save. Please try again.');
@@ -184,6 +235,14 @@ export function QuickLogSheet({
         const unit = item.unit ?? (item.kind === 'water' ? 'ml' : item.kind === 'sleep' ? 'h' : item.kind === 'workout' ? 'min' : item.kind === 'reading' ? 'pages' : item.kind === 'run' || item.kind === 'walk' ? 'km' : null);
         await recordQuickLog({ kind: item.kind, text: item.raw, value: item.value, unit, axis });
       }
+      for (const habit of matchedHabitForMulti) {
+        if (skipHabitLinkIds.includes(habit.id)) continue;
+        const occ = occurrences.find(item => item.habitId === habit.id && item.scheduledFor.slice(0, 10) === today && (item.status === 'expected' || item.status === 'unknown'));
+        if (occ) {
+          const completed = completeOccurrence(occ, { primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare }, 'full', habit.tinyVersion, new Date().toISOString()) as OccurrenceRecord;
+          await occurrencesRepository.update(completed);
+        }
+      }
       notifyActivityChanged();
       Keyboard.dismiss();
       setKeyboardHeight(0);
@@ -191,6 +250,7 @@ export function QuickLogSheet({
       setSelectedKind(null);
       setText('');
       setValue('');
+      setSkipHabitLinkIds([]);
       onClose();
     } catch {
       setError('Could not save all entries. Please try again.');
@@ -248,13 +308,13 @@ export function QuickLogSheet({
                   {[row1, row2].map((row, rowIndex) => (
                     <View key={rowIndex} style={{ flexDirection: 'row', gap: 8 }}>
                       {row.map(choice => {
-                        const matched = matchedTileKind === choice.kind;
+                        const matched = matchedTileKinds.has(choice.kind);
                         return (
                           <Pressable
                             key={choice.kind}
                             accessibilityLabel={choice.label}
                             accessibilityState={{ selected: matched }}
-                            onPress={() => review(choice.kind, matched && !parsed.ambiguous)}
+                            onPress={() => review(choice.kind, !hasMulti && matchedTileKind === choice.kind && !parsed.ambiguous)}
                             style={{
                               flex: 1,
                               minHeight: keyboardHeight > 0 ? 64 : 84,
@@ -306,6 +366,25 @@ export function QuickLogSheet({
                         </View>
                       ))}
                     </View>
+                    {matchedHabitForMulti.map(habit => {
+                      const checked = !skipHabitLinkIds.includes(habit.id);
+                      return (
+                        <Pressable
+                          key={habit.id}
+                          accessibilityLabel={`Also complete ${habit.name}`}
+                          accessibilityState={{ checked }}
+                          onPress={() => setSkipHabitLinkIds(current => checked ? [...current, habit.id] : current.filter(id => id !== habit.id))}
+                          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}
+                        >
+                          <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                            {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
+                          </View>
+                          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>
+                            Also complete “{habit.name}”
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
                 ) : (
                   <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10, marginBottom: 4 }}>
@@ -399,6 +478,39 @@ export function QuickLogSheet({
                 ) : null}
                 {kind === 'note' ? (
                   <GrowthAreaPicker label="Growth area" selected={axis} onSelect={setAxis} style={{ marginBottom: 12 }} />
+                ) : null}
+                {matchedHabitsForReview.length > 0 ? (
+                  <View style={{ marginBottom: 10, gap: 4 }}>
+                    {matchedHabitsForReview.map(habit => {
+                      const checked = !skipHabitLinkIds.includes(habit.id);
+                      return (
+                        <Pressable
+                          key={habit.id}
+                          accessibilityLabel={`Also complete ${habit.name}`}
+                          accessibilityState={{ checked }}
+                          onPress={() => setSkipHabitLinkIds(current => checked ? [...current, habit.id] : current.filter(id => id !== habit.id))}
+                          style={{
+                            minHeight: 44,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 10,
+                            paddingHorizontal: 12,
+                            borderRadius: 14,
+                            borderWidth: 1,
+                            borderColor: checked ? COLORS.creamMuted : COLORS.border,
+                            backgroundColor: COLORS.surface2,
+                          }}
+                        >
+                          <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                            {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
+                          </View>
+                          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13, flex: 1 }}>
+                            Also complete “{habit.name}”
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 ) : null}
                 {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{error}</Text> : null}
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>

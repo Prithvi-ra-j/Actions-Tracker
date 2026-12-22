@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import { localDateStr } from '../src/core/dateHelpers';
+import { HabitFrequency } from '../src/core/occurrenceEngine';
 import { habitsRepository, settingsRepository, HabitRecord } from '../src/db/launchRepositories';
 import { syncHabitReminders } from '../src/native/notifications';
 import { Screen } from '../src/ui/Screen';
@@ -9,9 +11,31 @@ import { Pressable } from '../src/ui/Pressable';
 import { PrototypeIcon } from '../src/ui/PrototypeIcon';
 import { GrowthAreaPicker } from '../src/ui/GrowthAreaPicker';
 import { COLORS } from '../src/theme/colors';
+import { RADII } from '../src/theme/radii';
 import { TYPOGRAPHY } from '../src/theme/typography';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppTextInput as TextInput } from '../src/ui/AppTextInput';
+
+const WEEKDAYS = [
+  { day: 0, short: 'S', full: 'Sunday' },
+  { day: 1, short: 'M', full: 'Monday' },
+  { day: 2, short: 'T', full: 'Tuesday' },
+  { day: 3, short: 'W', full: 'Wednesday' },
+  { day: 4, short: 'T', full: 'Thursday' },
+  { day: 5, short: 'F', full: 'Friday' },
+  { day: 6, short: 'S', full: 'Saturday' },
+];
+
+function sameFrequency(a: HabitFrequency | undefined, b: HabitFrequency): boolean {
+  const first = a ?? { type: 'daily' as const };
+  if (first.type === 'daily' && b.type === 'daily') return true;
+  if (first.type !== 'daily' && b.type !== 'daily') {
+    const ad = [...new Set(first.days)].sort().join(',');
+    const bd = [...new Set(b.days)].sort().join(',');
+    return ad === bd;
+  }
+  return false;
+}
 
 export default function HabitCreateScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -20,7 +44,9 @@ export default function HabitCreateScreen() {
   const [cue, setCue] = useState('');
   const [tinyVersion, setTinyVersion] = useState('');
   const [domain, setDomain] = useState('body');
-  const [reminderEnabled, setReminderEnabled] = useState(true);
+  const [scheduleMode, setScheduleMode] = useState<'daily' | 'weekly'>('daily');
+  const [selectedDays, setSelectedDays] = useState<number[]>([1, 3, 5]);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
   const [globalRemindersOn, setGlobalRemindersOn] = useState<boolean | null>(null);
   const [reminderTime, setReminderTime] = useState('08:00');
   const [reminderTimeError, setReminderTimeError] = useState<string | null>(null);
@@ -41,9 +67,13 @@ export default function HabitCreateScreen() {
 
   useEffect(() => {
     settingsRepository.getById('remindersEnabled')
-      .then(record => setGlobalRemindersOn(record?.value === true))
+      .then(record => {
+        const enabled = record?.value === true;
+        setGlobalRemindersOn(enabled);
+        if (!id) setReminderEnabled(enabled);
+      })
       .catch(() => setGlobalRemindersOn(false));
-  }, []);
+  }, [id]);
 
   useEffect(() => {
     if (!id) return;
@@ -54,20 +84,37 @@ export default function HabitCreateScreen() {
       setCue(habit.cue ?? '');
       setTinyVersion(habit.tinyVersion ?? '');
       setDomain(habit.domain);
+      if (habit.frequency && habit.frequency.type !== 'daily') {
+        setScheduleMode('weekly');
+        setSelectedDays([...new Set(habit.frequency.days)].sort());
+      } else {
+        setScheduleMode('daily');
+      }
       setReminderEnabled(habit.reminderEnabled !== false);
       setReminderTime(habit.reminderTime ?? '08:00');
     }).finally(() => setLoading(false));
   }, [id]);
 
+  function toggleDay(day: number) {
+    setSelectedDays(current =>
+      current.includes(day) ? current.filter(item => item !== day) : [...current, day].sort(),
+    );
+  }
+
   async function save() {
     const clean = name.trim();
     if (!clean) return;
+    if (scheduleMode === 'weekly' && selectedDays.length === 0) return;
     if (reminderEnabled && !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) {
       setReminderTimeError('Enter a valid 24-hour time, such as 08:00.');
       return;
     }
     if (id && !existing) return;
     setReminderTimeError(null);
+    const frequency: HabitFrequency = scheduleMode === 'daily'
+      ? { type: 'daily' }
+      : { type: 'weekly', days: [...selectedDays].sort() };
+    const scheduleChanged = existing ? !sameFrequency(existing.frequency, frequency) : false;
     const record: HabitRecord = {
       ...(existing ?? {}),
       id: existing?.id ?? `habit_${Date.now()}`,
@@ -77,7 +124,8 @@ export default function HabitCreateScreen() {
       tinyVersion: tinyVersion.trim(),
       domain: domain as never,
       status: existing?.status ?? 'active',
-      frequency: existing?.frequency ?? { type: 'daily' },
+      frequency,
+      ...(scheduleChanged ? { scheduleChangedAt: localDateStr() } : {}),
       reminderEnabled,
       reminderTime: reminderEnabled ? reminderTime : existing?.reminderTime ?? reminderTime,
     };
@@ -91,24 +139,15 @@ export default function HabitCreateScreen() {
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <Pressable
-          accessibilityLabel="Back"
+          accessibilityLabel="Back to habits"
           hitSlop={4}
           onPress={dismiss}
           style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12 }}
         >
           <PrototypeIcon name="back" size={18} color={COLORS.muted} />
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>
-            {existing ? 'Edit habit' : 'New habit'}
+            {existing ? 'Habit' : 'Habits'}
           </Text>
-        </Pressable>
-        <Pressable
-          accessibilityLabel="Close"
-          pressSize="icon"
-          hitSlop={2}
-          onPress={dismiss}
-          style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center', justifyContent: 'center' }}
-        >
-          <PrototypeIcon name="close" size={16} color={COLORS.muted} />
         </Pressable>
       </View>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 20 }}>{existing ? 'Make it fit.' : 'Start small.'}</Text>
@@ -149,12 +188,86 @@ export default function HabitCreateScreen() {
         style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
       <GrowthAreaPicker label="Growth area" selected={domain} onSelect={setDomain} style={{ marginBottom: 4 }} />
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 }}>Schedule</Text>
+      <View style={{ flexDirection: 'row', gap: 8, marginBottom: scheduleMode === 'weekly' ? 12 : 4 }}>
+        {([
+          { key: 'daily', label: 'Every day' },
+          { key: 'weekly', label: 'Chosen days' },
+        ] as const).map(option => {
+          const selected = scheduleMode === option.key;
+          return (
+            <Pressable
+              key={option.key}
+              accessibilityLabel={option.label}
+              accessibilityState={{ selected }}
+              haptic="selection"
+              onPress={() => setScheduleMode(option.key)}
+              style={{
+                flex: 1,
+                minHeight: 44,
+                borderRadius: RADII.pill,
+                borderWidth: 1,
+                borderColor: selected ? COLORS.cream : COLORS.border,
+                backgroundColor: selected ? COLORS.cream : COLORS.surface,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {scheduleMode === 'weekly' ? (
+        <View style={{ marginBottom: 4 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
+            {WEEKDAYS.map(item => {
+              const active = selectedDays.includes(item.day);
+              return (
+                <Pressable
+                  key={item.day}
+                  accessibilityLabel={item.full}
+                  accessibilityState={{ selected: active }}
+                  haptic="selection"
+                  pressSize="icon"
+                  onPress={() => toggleDay(item.day)}
+                  style={{
+                    flex: 1,
+                    minHeight: 44,
+                    borderRadius: 22,
+                    borderWidth: 1,
+                    borderColor: active ? COLORS.accent : COLORS.border,
+                    backgroundColor: active ? COLORS.accent : COLORS.surface,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: active ? COLORS.onAccent : COLORS.text, fontFamily: active ? 'Geist_600SemiBold' : 'GeistMono_500Medium', fontSize: 13 }}>
+                    {item.short}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {selectedDays.length === 0 ? (
+            <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontSize: 12, marginTop: 6 }}>
+              Choose at least one day.
+            </Text>
+          ) : existing ? (
+            <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 6 }}>
+              Schedule changes apply from today onward. Past records stay untouched.
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
       <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Reminder for this habit</Text>
           <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>Choose a local time</Text>
         </View>
-        <Switch accessibilityLabel="Enable reminder for this habit" value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={COLORS.text} />
+        <Switch accessibilityLabel="Enable reminder for this habit" value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={reminderEnabled ? COLORS.cream : COLORS.disabledText} />
       </View>
       {reminderEnabled ? (
         <TextInput
@@ -182,7 +295,7 @@ export default function HabitCreateScreen() {
       {reminderTimeError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{reminderTimeError}</Text> : null}
       {loading ? <Text style={{ color: COLORS.muted, marginTop: 12 }}>Loading habit…</Text> : null}
       <View style={{ marginTop: 28 }}>
-        <Button label={existing ? 'Save changes' : 'Add habit'} onPress={save} disabled={!name.trim() || loading} />
+        <Button label={existing ? 'Save changes' : 'Add habit'} onPress={save} disabled={!name.trim() || loading || (scheduleMode === 'weekly' && selectedDays.length === 0)} />
       </View>
     </Screen>
   );

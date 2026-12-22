@@ -234,7 +234,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                 borderRadius: (dockHeight - dockInset * 2) / 2,
                 backgroundColor: COLORS.selectedSurface,
                 borderWidth: 1,
-                borderColor: COLORS.border,
+                borderColor: COLORS.creamMuted,
               },
               pillStyle,
             ]}
@@ -331,23 +331,30 @@ export default function TabLayout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <Tabs
-        backBehavior="initialRoute"
-        tabBar={props => <FloatingTabBar {...props} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onBarHeight={setBarHeight} />}
-        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: COLORS.bg } }}
+      <View
+        style={{ flex: 1 }}
+        importantForAccessibility={menuOpen ? 'no-hide-descendants' : 'auto'}
+        accessibilityElementsHidden={menuOpen}
+        pointerEvents={menuOpen ? 'none' : 'auto'}
       >
-        <Tabs.Screen name="today" />
-        <Tabs.Screen name="stats" />
-        <Tabs.Screen name="goals" />
-        <Tabs.Screen name="body" />
-        <Tabs.Screen name="learn" />
-        <Tabs.Screen name="habits" />
-        <Tabs.Screen name="recaps" />
-        <Tabs.Screen name="audits" />
-        <Tabs.Screen name="ved" />
-        <Tabs.Screen name="you" />
-        <Tabs.Screen name="settings" />
-      </Tabs>
+        <Tabs
+          backBehavior="initialRoute"
+          tabBar={props => <FloatingTabBar {...props} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onBarHeight={setBarHeight} />}
+          screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: COLORS.bg } }}
+        >
+          <Tabs.Screen name="today" />
+          <Tabs.Screen name="stats" />
+          <Tabs.Screen name="goals" />
+          <Tabs.Screen name="body" />
+          <Tabs.Screen name="learn" />
+          <Tabs.Screen name="habits" />
+          <Tabs.Screen name="recaps" />
+          <Tabs.Screen name="audits" />
+          <Tabs.Screen name="ved" />
+          <Tabs.Screen name="you" />
+          <Tabs.Screen name="settings" />
+        </Tabs>
+      </View>
       {menuOpen ? <MoreMenu bottom={barHeight} onClose={() => setMenuOpen(false)} /> : null}
     </View>
   );

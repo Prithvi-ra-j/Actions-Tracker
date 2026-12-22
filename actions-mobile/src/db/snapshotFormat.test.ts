@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isDatabaseSnapshot, keyColumnForStore } from './snapshotFormat';
+import { derivedColumnsForRow, isDatabaseSnapshot, keyColumnForStore, parseBackupPayload, summarizeBackupPayload } from './snapshotFormat';
 
 describe('database snapshot format', () => {
   it('accepts a versioned snapshot with known stores', () => {
@@ -19,5 +19,40 @@ describe('database snapshot format', () => {
   it('uses the correct primary key for every store type', () => {
     expect(keyColumnForStore('settings')).toBe('key');
     expect(keyColumnForStore('habits')).toBe('id');
+  });
+
+  it('parses and summarizes Settings export JSON identically for round-trip import', () => {
+    const exported = JSON.stringify({
+      exportedAt: '2026-12-23T00:00:00.000Z',
+      schemaVersion: 1,
+      habits: [{ id: 'h1', name: 'Morning walk', domain: 'body', status: 'active' }],
+      occurrences: [{ id: 'occ_1', habitId: 'h1', scheduledFor: '2026-12-22', status: 'completed' }],
+      axisConfig: [{ key: 'body', enabled: true }],
+      settings: [{ key: 'remindersEnabled', value: true }],
+      gymSessions: [{ id: 'w1', date: '2026-12-22', axis: 'body' }],
+    });
+    const parsed = parseBackupPayload(exported);
+    expect(isDatabaseSnapshot(parsed)).toBe(true);
+    expect(summarizeBackupPayload(parsed)).toEqual({
+      createdAt: '2026-12-23T00:00:00.000Z',
+      habits: 1,
+      checkIns: 1,
+      workouts: 1,
+      goals: 0,
+      logs: 0,
+      learnings: 0,
+      settings: 1,
+      total: 5,
+    });
+    expect(derivedColumnsForRow('habitOccurrences', { habitId: 'h1', scheduledFor: '2026-12-22', status: 'completed' })).toEqual({
+      habitId: 'h1',
+      scheduledFor: '2026-12-22',
+      status: 'completed',
+    });
+  });
+
+  it('rejects malformed import JSON clearly', () => {
+    expect(() => parseBackupPayload('{bad json')).toThrow('Could not read JSON');
+    expect(() => parseBackupPayload('{"hello":"world"}')).toThrow('does not look like an Actions backup');
   });
 });

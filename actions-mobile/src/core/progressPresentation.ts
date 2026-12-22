@@ -32,6 +32,21 @@ export function calibrationCopy(status: string, activeDays: number, activeWeeks:
     : 'Still learning your usual rhythm. Your early activity is kept here; nothing is being graded.';
 }
 
+export function momentumLabel(momentum: string | null | undefined, status: string, paused?: boolean) {
+  if (paused) return 'Paused';
+  if (status !== 'Calibrated' || !momentum) return status === 'Calibrated' ? 'On pace' : 'Calibrating';
+  if (momentum === 'Building') return 'Rising pace';
+  if (momentum === 'Resting') return 'Quieter week';
+  return 'On pace';
+}
+
+export function momentumDescription(momentum: string | null | undefined, status: string, activeDays: number, activeWeeks: number) {
+  if (status !== 'Calibrated') return calibrationCopy(status, activeDays, activeWeeks);
+  if (momentum === 'Building') return 'More active this week than your usual rhythm.';
+  if (momentum === 'Resting') return 'A calmer week than your usual rhythm. Rest is part of pacing.';
+  return 'Moving in line with your usual rhythm.';
+}
+
 export function evidenceMovedThisWeek<T extends { date: string }>(items: T[], today: string) {
   const from = new Date(`${today}T00:00:00`);
   from.setDate(from.getDate() - 6);

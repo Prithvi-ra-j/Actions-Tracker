@@ -55,7 +55,7 @@ export function Button({
         borderWidth,
         borderColor,
         paddingHorizontal: 20,
-        opacity: disabled ? 0.72 : 1,
+        opacity: disabled ? 0.45 : 1,
       }, style]}
     >
       <Text style={[{ ...TYPOGRAPHY.button, color: textColor }, textStyle]}>{label}</Text>

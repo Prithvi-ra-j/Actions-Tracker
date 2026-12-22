@@ -2,7 +2,7 @@ import { subtractDays } from './dateHelpers';
 
 export type SummaryOccurrence = {
   scheduledFor: string;
-  status: 'expected' | 'completed' | 'excused' | 'unknown';
+  status: 'expected' | 'completed' | 'excused' | 'unknown' | 'missed';
   reason?: unknown;
 };
 

@@ -2,18 +2,38 @@ import * as SQLite from 'expo-sqlite';
 import { DocumentRecord, Repository } from './repositories';
 import { SCHEMA_V1 } from './schema';
 
+export const MAIN_DB_NAME = 'actions-tracker.db';
+export const DEMO_DB_NAME = 'actions-demo.db';
+
+let activeDbName = MAIN_DB_NAME;
 let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+export function isUsingDemoDatabase(): boolean {
+  return activeDbName === DEMO_DB_NAME;
+}
+
+export async function setActiveDatabase(name: typeof MAIN_DB_NAME | typeof DEMO_DB_NAME): Promise<SQLite.SQLiteDatabase> {
+  if (activeDbName !== name) {
+    activeDbName = name;
+    databasePromise = null;
+  }
+  return getDatabase();
+}
+
 function markSnapshotDirty() {
+  if (isUsingDemoDatabase()) return;
   void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty()).catch(() => undefined);
 }
 
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
-    databasePromise = SQLite.openDatabaseAsync('actions-tracker.db').then(async db => {
+    const dbName = activeDbName;
+    databasePromise = SQLite.openDatabaseAsync(dbName).then(async db => {
       await db.execAsync(SCHEMA_V1);
-      const { restoreSnapshotIfEmpty } = await import('./snapshots');
-      await restoreSnapshotIfEmpty(db);
+      if (dbName === MAIN_DB_NAME) {
+        const { restoreSnapshotIfEmpty } = await import('./snapshots');
+        await restoreSnapshotIfEmpty(db);
+      }
       return db;
     });
   }
@@ -64,7 +84,6 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
         json,
       );
       markSnapshotDirty();
-      void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty());
       return { ...record };
     }
     const columnNames = this.derivedColumns.map(item => item.column);
@@ -76,7 +95,6 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
       ...values,
       json,
     );
-    void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty()    );
     markSnapshotDirty();
     return { ...record };
   }
@@ -85,6 +103,5 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
     const db = await this.db();
     await db.runAsync(`DELETE FROM ${this.table} WHERE ${String(this.keyColumn)} = ?`, id);
     markSnapshotDirty();
-    void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty());
   }
 }

@@ -56,9 +56,21 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
     'journal_entry', 'master_copy', 'finished_piece']);
   for (const log of logs) {
     if (!attributedLogTypes.has(log.type) || !AXES.includes(log.axis) || !validDate(log.date, today)) continue;
+    const logLabel = log.type === 'learning_practice'
+      ? 'Learning practice'
+      : log.type === 'gym_session'
+        ? 'Training session'
+        : log.type === 'finished_piece'
+          ? 'Finished piece'
+          : log.type === 'master_copy'
+            ? 'Practice work'
+            : log.type === 'journal_entry'
+              ? 'Reflection'
+              : log.axis === 'body'
+                ? 'Workout note'
+                : 'Note';
     activities.push({ date: log.date, credits: credits(log.axis, log.meta?.secondary, log.meta?.primaryShare),
-      kind: 'note', name: log.type === 'learning_practice' ? 'Learning practice' : log.type === 'gym_session'
-        ? 'Training session' : log.type === 'finished_piece' ? 'Finished piece' : 'Evidence' });
+      kind: 'note', name: (typeof log.title === 'string' && log.title.trim()) ? log.title.trim() : logLabel });
   }
   const representedFactIds = new Set([
     ...occurrences.flatMap(occurrence => occurrence.supportingFactIds || []),
@@ -78,7 +90,21 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
     activities.push({ date: fact.localDate,
       credits: credits(fact.meta.domain, fact.meta.secondaryDomain, fact.meta.primaryShare),
       kind: fact.type === 'milestone_completion' ? 'milestone' : 'note',
-      name: fact.type === 'milestone_completion' ? 'Milestone' : isVedNote ? 'Ved note' : 'Evidence' });
+      name: fact.type === 'milestone_completion'
+        ? 'Milestone'
+        : isVedNote
+          ? 'Ved note'
+          : fact.type?.startsWith('body.')
+            ? 'Workout note'
+            : fact.type?.startsWith('knowledge.')
+              ? 'Learning note'
+              : fact.type?.startsWith('strategy.')
+                ? 'Decision note'
+                : fact.type?.startsWith('creativity.')
+                  ? 'Creative note'
+                  : fact.type?.startsWith('social.')
+                    ? 'Check-in note'
+                    : 'Note' });
   }
   for (const goal of goals) {
     for (const target of goal.targets || []) {

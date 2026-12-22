@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, BackHandler, KeyboardTypeOptions, ScrollView, Switch, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BackHandler, KeyboardTypeOptions, Modal, ScrollView, Switch, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../../src/theme/colors';
+import { DURATION, MOTION_EASING } from '../../src/theme/motion';
+import { useMotionPreference } from '../../src/theme/MotionPreference';
+import { RADII } from '../../src/theme/radii';
+import { SPACE } from '../../src/theme/spacing';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
@@ -42,7 +49,7 @@ import { gymSessionsRepository, logsRepository } from '../../src/db/launchReposi
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
-import { Screen } from '../../src/ui/Screen';
+import { Screen, ScreenScrollRef } from '../../src/ui/Screen';
 import { BodySection, useBodySection } from '../../src/ui/bodySection';
 import { MotionItem } from '../../src/ui/MotionItem';
 import { MotionProgress } from '../../src/ui/MotionProgress';
@@ -130,12 +137,14 @@ function Field({
   onChange,
   keyboardType = 'default',
   multiline = false,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   keyboardType?: KeyboardTypeOptions;
   multiline?: boolean;
+  placeholder?: string;
 }) {
   const [focused, setFocused] = useState(false);
   return (
@@ -149,6 +158,8 @@ function Field({
         onBlur={() => setFocused(false)}
         keyboardType={keyboardType}
         multiline={multiline}
+        placeholder={placeholder}
+        placeholderTextColor={COLORS.muted}
         textAlignVertical={multiline ? 'top' : 'center'}
         style={[inputStyle, focused ? { borderColor: COLORS.accent, borderWidth: 2 } : null, multiline ? { minHeight: 96, paddingTop: 12 } : null]}
       />
@@ -157,7 +168,7 @@ function Field({
 }
 
 function maxWeightRecords(sessions: WorkoutEntry[]) {
-  const best = new Map<string, { name: string; weight: number; date: string; sets: number; reps: number }>();
+  const best = new Map<string, { name: string; weight: number; date: string; exercise: ExerciseEntry }>();
   for (const session of sessions) {
     if (!Array.isArray(session.exercises)) continue;
     for (const exercise of session.exercises as ExerciseEntry[]) {
@@ -170,11 +181,18 @@ function maxWeightRecords(sessions: WorkoutEntry[]) {
       if (!key || weight <= 0) continue;
       const previous = best.get(key);
       if (!previous || weight > previous.weight) {
-        best.set(key, { name: normalized.name, weight, date: session.date, sets: normalized.sets, reps: normalized.reps });
+        best.set(key, { name: normalized.name, weight, date: session.date, exercise: normalized });
       }
     }
   }
   return [...best.values()].sort((first, second) => second.weight - first.weight);
+}
+
+function recordRepSummary(exercise: ExerciseEntry, weight: number) {
+  const summary = formatCompactExerciseSummary(exercise);
+  return summary
+    .replace(` @ ${weight} kg`, '')
+    .replace(` · ${weight} kg`, '');
 }
 
 function formatExerciseSummary(exercise: ExerciseEntry | Record<string, unknown>) {
@@ -239,6 +257,23 @@ function BodyContent({ tab }: { tab: BodySection }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [activeGuide, setActiveGuide] = useState<ExerciseGuide | null>(null);
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const scrollRef = useRef<ScreenScrollRef | null>(null);
+  const workoutFormY = useRef<number | null>(null);
+  const pendingScrollToWorkout = useRef(false);
+  const insets = useSafeAreaInsets();
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
+
+  const scrollToWorkoutForm = useCallback(() => {
+    if (workoutFormY.current !== null) {
+      pendingScrollToWorkout.current = false;
+      scrollRef.current?.scrollTo({ y: Math.max(0, workoutFormY.current - 12), animated: true });
+    } else {
+      pendingScrollToWorkout.current = true;
+    }
+  }, []);
 
   const load = useCallback(async () => {
     setError(null);
@@ -384,14 +419,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
 
   const requestCancelWorkout = useCallback(() => {
     if (hasWorkoutProgress()) {
-      Alert.alert(
-        'Discard workout?',
-        'Your active timer and any logged sets will be discarded.',
-        [
-          { text: 'Keep going', style: 'cancel' },
-          { text: 'Discard', style: 'destructive', onPress: discardWorkoutState },
-        ],
-      );
+      setDiscardDialogOpen(true);
     } else {
       discardWorkoutState();
     }
@@ -400,6 +428,10 @@ function BodyContent({ tab }: { tab: BodySection }) {
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (discardDialogOpen) {
+        setDiscardDialogOpen(false);
+        return true;
+      }
       if (adding && workoutDraft) {
         requestCancelWorkout();
         return true;
@@ -419,7 +451,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
       return false;
     });
     return () => sub.remove();
-  }, [adding, workoutDraft, editingPlan, editingTargets, requestCancelWorkout]));
+  }, [discardDialogOpen, adding, workoutDraft, editingPlan, editingTargets, requestCancelWorkout]));
 
   function setFoodField<K extends keyof FoodDraft>(key: K, value: FoodDraft[K]) {
     setFoodDraft(current => ({ ...current, [key]: value }));
@@ -540,7 +572,10 @@ function BodyContent({ tab }: { tab: BodySection }) {
   }
 
   function beginWorkout() {
-    if (hasActiveWorkout) return;
+    if (hasActiveWorkout) {
+      scrollToWorkoutForm();
+      return;
+    }
     const todayPlan = plan.days[getWeekday(date)];
     setWorkoutDraft({
       title: todayPlan?.focus ?? '',
@@ -557,6 +592,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
     setActiveSince(startedAt);
     setRestUntil(null);
     setRestPausedSeconds(null);
+    workoutFormY.current = null;
+    pendingScrollToWorkout.current = true;
     setAdding(true);
   }
 
@@ -570,6 +607,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
     setRestPausedSeconds(null);
     setError(null);
     setNotice(null);
+    workoutFormY.current = null;
+    pendingScrollToWorkout.current = true;
     setAdding(true);
   }
 
@@ -604,6 +643,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
     setNotice(null);
     setActiveSince(null);
     setRestUntil(null);
+    workoutFormY.current = null;
+    pendingScrollToWorkout.current = true;
     setAdding(true);
   }
 
@@ -814,9 +855,13 @@ function BodyContent({ tab }: { tab: BodySection }) {
     }
   }
 
+  const isToday = date === localDateStr();
+  const isPast = date < localDateStr();
+  const hasLoggedSessions = todaySessions.length > 0;
+
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-    <Screen transitionKey={tab}>
+    <Screen transitionKey={tab} scrollRef={scrollRef}>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
         {tab === 'Train' ? 'Train.' : tab === 'Fuel' ? 'Fuel.' : 'Records.'}
       </Text>
@@ -852,8 +897,12 @@ function BodyContent({ tab }: { tab: BodySection }) {
         <>
           <View style={{ backgroundColor: COLORS.surface, borderRadius: 24, borderWidth: 1, borderColor: COLORS.border, padding: 18, marginBottom: 18 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <Text style={labelStyle}>TODAY’S FOCUS</Text>
-              {plannedDay?.focus ? (
+              <Text style={labelStyle}>{isToday ? 'TODAY’S FOCUS' : isPast ? 'DAY’S FOCUS' : 'PLANNED FOCUS'}</Text>
+              {hasLoggedSessions ? (
+                <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: COLORS.selectedSurface, borderWidth: 1, borderColor: COLORS.creamMuted }}>
+                  <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Completed</Text>
+                </View>
+              ) : plannedDay?.focus ? (
                 <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: COLORS.accentSoft, borderWidth: 1, borderColor: COLORS.accentBorder }}>
                   <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Planned</Text>
                 </View>
@@ -861,7 +910,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
             </View>
             <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 30, lineHeight: 34 }}>{plannedDay?.focus || 'Ready when you are.'}</Text>
             <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, marginTop: 6 }}>
-              {plannedDay?.exercises.length ? plannedDay.exercises.join(' · ') : `${todaySessions.length} session${todaySessions.length === 1 ? '' : 's'} recorded today.`}
+              {plannedDay?.exercises.length ? plannedDay.exercises.join(' · ') : `${todaySessions.length} session${todaySessions.length === 1 ? '' : 's'} recorded ${isToday ? 'today' : 'on this day'}.`}
             </Text>
             <Button
               label={hasActiveWorkout ? 'Resume workout' : 'Start workout'}
@@ -993,7 +1042,16 @@ function BodyContent({ tab }: { tab: BodySection }) {
           ) : null}
 
           {adding && workoutDraft ? (
-            <View style={cardStyle}>
+            <View
+              style={cardStyle}
+              onLayout={event => {
+                workoutFormY.current = event.nativeEvent.layout.y;
+                if (pendingScrollToWorkout.current) {
+                  pendingScrollToWorkout.current = false;
+                  scrollRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 12), animated: true });
+                }
+              }}
+            >
               <Text style={{ ...labelStyle, marginBottom: 12 }}>{editingWorkoutId ? 'EDIT WORKOUT' : 'CAPTURE WORKOUT'}</Text>
               <Field label="Workout name (optional)" value={workoutDraft.title} onChange={value => setWorkoutDraft(current => current ? { ...current, title: value } : current)} />
               {editingWorkoutId ? (
@@ -1148,7 +1206,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                                 justifyContent: 'center',
                               }}
                             >
-                              <PrototypeIcon name="check" size={18} color={set.completed ? COLORS.onAccent : COLORS.muted} />
+                              {set.completed ? <PrototypeIcon name="check" size={18} color={COLORS.onAccent} /> : null}
                             </Pressable>
                           </View>
                         ))}
@@ -1191,7 +1249,15 @@ function BodyContent({ tab }: { tab: BodySection }) {
                       </View>
                     </>
                   )}
-                  {workoutDraft.exercises.length > 1 ? <Button label={`Remove exercise ${index + 1}`} secondary onPress={() => setWorkoutDraft(current => current ? { ...current, exercises: current.exercises.filter((_, itemIndex) => itemIndex !== index) } : current)} style={{ marginBottom: 8 }} /> : null}
+                  {workoutDraft.exercises.length > 1 ? (
+                    <Pressable
+                      accessibilityLabel={`Remove exercise ${index + 1}`}
+                      onPress={() => setWorkoutDraft(current => current ? { ...current, exercises: current.exercises.filter((_, itemIndex) => itemIndex !== index) } : current)}
+                      style={{ alignSelf: 'flex-end', minHeight: 36, justifyContent: 'center', paddingHorizontal: 8, marginBottom: 4 }}
+                    >
+                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Remove exercise</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ))}
               <Button label="Add exercise" secondary onPress={() => setWorkoutDraft(current => current ? { ...current, exercises: [...current.exercises, blankExercise()] } : current)} style={{ marginBottom: 12 }} />
@@ -1240,7 +1306,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                   </View>
                   <View style={{ flex: 1, backgroundColor: COLORS.surface2, borderRadius: 14, padding: 10 }}>
                     <Text style={fieldLabelStyle}>{totalVolume > 0 ? 'VOLUME' : 'TYPE'}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 16, marginTop: 4 }}>{totalVolume > 0 ? `${totalVolume} kg` : 'Mixed'}</Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 16, marginTop: 4 }}>{totalVolume > 0 ? `${totalVolume.toLocaleString('en-US')} kg` : 'Mixed'}</Text>
                   </View>
                 </View>
 
@@ -1254,18 +1320,20 @@ function BodyContent({ tab }: { tab: BodySection }) {
                           accessibilityLabel={`View guide for ${exercise.name}`}
                           onPress={() => setActiveGuide(getExerciseGuide(exercise.name, exercise.kind))}
                           style={{
-                            minHeight: 44,
+                            minHeight: 50,
                             flexDirection: 'row',
                             alignItems: 'center',
                             justifyContent: 'space-between',
                             gap: 10,
                             borderBottomWidth: exIndex === exercises.length - 1 ? 0 : 1,
                             borderBottomColor: COLORS.border,
-                            paddingVertical: 6,
+                            paddingVertical: 8,
                           }}
                         >
-                          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 14, flex: 1 }}>{exercise.name}</Text>
-                          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{compact}</Text>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 14 }}>{exercise.name}</Text>
+                            <Text numberOfLines={1} style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>{compact}</Text>
+                          </View>
                           <PrototypeIcon name="forward" size={14} color={COLORS.muted} />
                         </Pressable>
                       );
@@ -1303,7 +1371,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 value={hideNutritionNumbers}
                 onValueChange={() => void toggleHideNutritionNumbers()}
                 trackColor={{ false: COLORS.border, true: COLORS.accent }}
-                thumbColor={COLORS.text}
+                thumbColor={hideNutritionNumbers ? COLORS.cream : COLORS.disabledText}
               />
             </View>
             {foodEntries.length ? (
@@ -1413,7 +1481,14 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 {selectedMealId === entry.id && !hideNutritionNumbers ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Fiber {numeric(entry.fiber)} g · Sodium {numeric(entry.sodium)} mg · Serving {entry.serving || 'not specified'}</Text> : null}
                 {selectedMealId === entry.id ? <Button label="Save this meal" secondary onPress={() => void saveAsMeal(entry)} style={{ marginTop: 8, minHeight: 44 }} /> : null}
               </View>
-              <Button label="Remove" secondary onPress={() => void deleteFood(entry.id)} style={{ alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 12 }} />
+              <Pressable
+                accessibilityLabel={`Remove ${entry.title}`}
+                hitSlop={4}
+                onPress={() => void deleteFood(entry.id)}
+                style={{ alignSelf: 'flex-start', minHeight: 36, paddingHorizontal: 8, justifyContent: 'center' }}
+              >
+                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Remove</Text>
+              </Pressable>
             </MotionItem>
           ))}
 
@@ -1426,7 +1501,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                     <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{display(entry.title)}</Text>
                     <Text style={{ color: COLORS.muted, marginTop: 3 }}>{display(entry.serving) || display(entry.meal)}</Text>
                   </View>
-                  <Button label="Add" onPress={() => void repeatFood(entry)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
+                  <Button label="Add" secondary onPress={() => void repeatFood(entry)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
                 </MotionItem>
               ))}
             </>
@@ -1437,7 +1512,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               {savedMeals.map((meal, index) => (
                 <MotionItem key={`${meal.title}-${meal.serving}`} index={index} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{meal.title}</Text><Text style={{ color: COLORS.muted, marginTop: 3 }}>{meal.serving || meal.meal}{hideNutritionNumbers ? '' : ` · ${meal.calories} kcal`}</Text></View>
-                  <Button label="Add" onPress={() => void repeatSavedMeal(meal)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
+                  <Button label="Add" secondary onPress={() => void repeatSavedMeal(meal)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
                 </MotionItem>
               ))}
             </>
@@ -1445,7 +1520,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
           <View style={cardStyle}>
             <Text style={{ ...labelStyle, marginBottom: 10 }}>WATER & SLEEP · OPTIONAL</Text>
             <Text style={{ color: COLORS.text, marginBottom: 10 }}>Water: {waterTotal} ml · Sleep: {sleepTotal} h</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+            <Text style={{ ...fieldLabelStyle, marginBottom: 6 }}>Water</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
               {[250, 500].map(preset => (
                 <Pressable
                   key={preset}
@@ -1465,6 +1541,9 @@ function BodyContent({ tab }: { tab: BodySection }) {
                   <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+{preset} ml</Text>
                 </Pressable>
               ))}
+            </View>
+            <Text style={{ ...fieldLabelStyle, marginBottom: 6 }}>Sleep</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
               {[6, 7, 8].map(hours => (
                 <Pressable
                   key={`sleep-${hours}`}
@@ -1487,11 +1566,11 @@ function BodyContent({ tab }: { tab: BodySection }) {
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}>
-                <Field label="Water (ml)" value={waterDraft} onChange={setWaterDraft} keyboardType="decimal-pad" />
+                <Field label="Water (ml)" value={waterDraft} onChange={setWaterDraft} keyboardType="decimal-pad" placeholder="e.g. 250" />
                 <Button label="Add water" disabled={!waterValid} onPress={() => void submitWellness('water')} />
               </View>
               <View style={{ flex: 1 }}>
-                <Field label="Sleep (hours)" value={sleepDraft} onChange={setSleepDraft} keyboardType="decimal-pad" />
+                <Field label="Sleep (hours)" value={sleepDraft} onChange={setSleepDraft} keyboardType="decimal-pad" placeholder="e.g. 7.5" />
                 <Button label="Add sleep" disabled={!sleepValid} onPress={() => void submitWellness('sleep')} />
               </View>
             </View>
@@ -1524,7 +1603,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 <Text style={{ ...labelStyle, marginBottom: 12 }}>BEST RECORDED LIFTS</Text>
                 {bestLifts.length === 0 ? <Text style={{ color: COLORS.muted }}>Record a strength workout with weights to build your records.</Text> : bestLifts.map(record => (
                   <View key={record.name} style={{ minHeight: 52, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-                    <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{record.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>{formatBodyDate(record.date)} · {record.sets}×{record.reps}</Text></View>
+                    <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{record.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>{formatBodyDate(record.date)} · {recordRepSummary(record.exercise, record.weight)}</Text></View>
                     <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{record.weight} kg</Text>
                   </View>
                 ))}
@@ -1551,29 +1630,42 @@ function BodyContent({ tab }: { tab: BodySection }) {
       ) : null}
     </Screen>
     {hasActiveWorkout ? (
-      <View
-        style={{
-          position: 'absolute',
-          left: 12,
-          right: 12,
-          bottom: 10,
-          borderRadius: 18,
-          backgroundColor: COLORS.surface2,
-          borderWidth: 1,
-          borderColor: restSecondsLeft > 0 ? COLORS.accent : COLORS.border,
-          paddingHorizontal: 14,
-          paddingVertical: 10,
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 8,
-          shadowColor: COLORS.shadow,
-          shadowOffset: { width: 0, height: 8 },
-          shadowOpacity: 0.45,
-          shadowRadius: 12,
-          elevation: 12,
-        }}
-      >
+      <>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 84 }}>
+          <Svg width="100%" height="100%">
+            <Defs>
+              <LinearGradient id="timerBarFade" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={COLORS.bg} stopOpacity="0" />
+                <Stop offset="0.6" stopColor={COLORS.bg} stopOpacity="0.92" />
+                <Stop offset="1" stopColor={COLORS.bg} stopOpacity="1" />
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" fill="url(#timerBarFade)" />
+          </Svg>
+        </View>
+        <View
+          style={{
+            position: 'absolute',
+            left: 12,
+            right: 12,
+            bottom: 10,
+            borderRadius: 18,
+            backgroundColor: COLORS.surface2,
+            borderWidth: 1,
+            borderColor: restSecondsLeft > 0 ? COLORS.accent : COLORS.border,
+            paddingHorizontal: 14,
+            paddingVertical: 10,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            shadowColor: COLORS.shadow,
+            shadowOffset: { width: 0, height: 8 },
+            shadowOpacity: 0.45,
+            shadowRadius: 12,
+            elevation: 12,
+          }}
+        >
         <View>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>
             {restSecondsLeft > 0 ? (restPausedSeconds !== null ? 'Rest paused' : 'Resting') : 'Workout'}
@@ -1640,7 +1732,54 @@ function BodyContent({ tab }: { tab: BodySection }) {
           )}
         </View>
       </View>
+      </>
     ) : null}
+    <Modal visible={discardDialogOpen} transparent animationType={reduceMotion ? 'none' : 'fade'} statusBarTranslucent onRequestClose={() => setDiscardDialogOpen(false)}>
+      <View style={{ flex: 1, justifyContent: 'flex-end' }}>
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeIn.duration(DURATION.state)}
+          style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: COLORS.overlay }}
+        />
+        <Pressable accessibilityLabel="Keep editing workout" haptic={false} onPress={() => setDiscardDialogOpen(false)} style={{ flex: 1 }}>
+          <View />
+        </Pressable>
+        <Animated.View
+          entering={reduceMotion ? undefined : FadeInDown.duration(DURATION.enter).easing(MOTION_EASING)}
+          accessibilityViewIsModal
+          style={{
+            backgroundColor: COLORS.surface,
+            borderTopLeftRadius: RADII.sheet,
+            borderTopRightRadius: RADII.sheet,
+            borderWidth: 1,
+            borderColor: COLORS.border,
+            paddingHorizontal: SPACE.lg,
+            paddingTop: SPACE.lg,
+            paddingBottom: Math.max(insets.bottom, SPACE.lg),
+          }}
+        >
+          <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>Discard workout?</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 }}>
+            Your active timer and any logged sets will be discarded.
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="Keep going" secondary onPress={() => setDiscardDialogOpen(false)} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                label="Discard"
+                onPress={() => {
+                  setDiscardDialogOpen(false);
+                  discardWorkoutState();
+                }}
+                style={{ backgroundColor: COLORS.danger }}
+                textStyle={{ color: COLORS.onAccent }}
+              />
+            </View>
+          </View>
+        </Animated.View>
+      </View>
+    </Modal>
     <ExerciseInfoModal guide={activeGuide} onClose={() => setActiveGuide(null)} />
     </View>
   );

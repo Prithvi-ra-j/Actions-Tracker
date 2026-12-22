@@ -11,6 +11,7 @@ export type HabitRecord = DocumentRecord & {
   reminderEnabled?: boolean;
   reminderTime?: string;
   createdAt?: string;
+  scheduleChangedAt?: string;
   secondaryDomain?: string;
   primaryShare?: number;
 };
@@ -18,7 +19,7 @@ export type HabitRecord = DocumentRecord & {
 export type OccurrenceRecord = DocumentRecord & {
   habitId: string;
   scheduledFor: string;
-  status: 'expected' | 'completed' | 'excused' | 'unknown';
+  status: 'expected' | 'completed' | 'excused' | 'unknown' | 'missed';
   completedAt?: string | null;
   completionVersion?: 'full' | 'tiny';
   completionVersionText?: string | null;

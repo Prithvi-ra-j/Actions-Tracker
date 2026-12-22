@@ -8,7 +8,7 @@ import { RADII } from '../../src/theme/radii';
 import { GROWTH_AREAS, GrowthAreaKey } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
 import { localDateStr, parseLocalDate } from '../../src/core/dateHelpers';
-import { evidenceMix, evidenceMovedThisWeek, calibrationCopy } from '../../src/core/progressPresentation';
+import { evidenceMix, evidenceMovedThisWeek, momentumDescription, momentumLabel } from '../../src/core/progressPresentation';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { AxisRadarChart } from '../../src/ui/AxisRadarChart';
 import { Pressable } from '../../src/ui/Pressable';
@@ -33,6 +33,14 @@ function friendlyDate(date: string) {
 
 function activityLabel(count: number) {
   return `${count} recorded ${count === 1 ? 'activity' : 'activities'}`;
+}
+
+function heatOpacity(count: number) {
+  if (count >= 7) return 1;
+  if (count >= 5) return 0.78;
+  if (count >= 3) return 0.56;
+  if (count >= 1) return 0.34;
+  return 1;
 }
 
 export default function StatsScreen() {
@@ -82,8 +90,14 @@ export default function StatsScreen() {
                 <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Quiet</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent }} />
-                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Active</Text>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent, opacity: 0.34 }} />
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent, opacity: 0.62 }} />
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent, opacity: 1 }} />
+                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>More</Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.creamMuted }} />
+                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Rest</Text>
               </View>
             </View>
           </View>
@@ -115,9 +129,9 @@ export default function StatsScreen() {
                         maxHeight: 32,
                         borderRadius: 6,
                         backgroundColor: fill,
-                        borderWidth: isSelected ? 1.5 : day.date === today ? 1 : 0,
-                        borderColor: isSelected ? COLORS.cream : day.date === today ? COLORS.text : 'transparent',
-                        opacity: day.count > 1 ? 1 : day.count === 1 ? 0.8 : 1,
+                        borderWidth: isSelected ? 1.5 : day.date === today ? 1 : day.rest ? 1 : 0,
+                        borderColor: isSelected ? COLORS.cream : day.date === today ? COLORS.text : day.rest ? COLORS.creamMuted : 'transparent',
+                        opacity: day.rest ? 1 : heatOpacity(day.count),
                       }}
                     >
                       <View />
@@ -127,11 +141,13 @@ export default function StatsScreen() {
               </View>
             ))}
           </View>
-          {selectedDay ? (
-            <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10 }}>
-              {friendlyDate(selectedDay.date)} · {selectedDay.rest ? 'Rest day · ' : ''}{activityLabel(selectedDay.count)}
+          <View style={{ height: 40, justifyContent: 'center', marginTop: 8 }}>
+            <Text numberOfLines={2} style={{ color: selectedDay ? COLORS.text : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 17 }}>
+              {selectedDay
+                ? `${friendlyDate(selectedDay.date)} · ${selectedDay.rest ? 'Rest day · ' : ''}${activityLabel(selectedDay.count)}`
+                : 'Tap a day to see recorded activity.'}
             </Text>
-          ) : null}
+          </View>
         </View>
       ) : null}
 
@@ -152,9 +168,9 @@ export default function StatsScreen() {
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
             {activeAreaMeta.comingSoon
               ? 'Coming soon'
-              : activeAttribute?.paused
-                ? 'Paused'
-                : activeAttribute?.momentum ?? (activeAttribute?.status === 'Calibrated' ? 'Steady' : 'Calibrating')}
+              : activeAttribute
+                ? momentumLabel(activeAttribute.momentum, activeAttribute.status, activeAttribute.paused)
+                : 'Calibrating'}
           </Text>
         </View>
 
@@ -171,7 +187,7 @@ export default function StatsScreen() {
                 {activityLabel(activeAttribute.recorded)}
               </Text>
               <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
-                {calibrationCopy(activeAttribute.status, activeAttribute.activeDays, activeAttribute.activeWeeks)}
+                {momentumDescription(activeAttribute.momentum, activeAttribute.status, activeAttribute.activeDays, activeAttribute.activeWeeks)}
               </Text>
               {mix.total > 0 ? (
                 <>

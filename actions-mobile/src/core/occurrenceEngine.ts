@@ -1,5 +1,7 @@
+import { addDays, daysBetween, localDateStr, parseLocalDate, subtractDays } from './dateHelpers';
+
 export type HabitFrequency = { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
-export type OccurrenceStatus = 'expected' | 'completed' | 'excused' | 'unknown';
+export type OccurrenceStatus = 'expected' | 'completed' | 'excused' | 'unknown' | 'missed';
 
 export function completeOccurrence<T extends { attribution?: { primary: string; secondary?: string; primaryShare?: number } }>(
   occurrence: T,
@@ -9,6 +11,16 @@ export function completeOccurrence<T extends { attribution?: { primary: string; 
   completedAt: string,
 ) {
   return { ...occurrence, status: 'completed' as const, completedAt, completionVersion: version, completionVersionText: version === 'tiny' ? tinyVersion ?? null : null, attribution: occurrence.attribution ?? attribution };
+}
+
+export function uncompleteOccurrence<T extends Record<string, unknown>>(occurrence: T) {
+  return {
+    ...occurrence,
+    status: 'expected' as const,
+    completedAt: null,
+    completionVersion: null,
+    completionVersionText: null,
+  };
 }
 
 export function summarizeToday(statuses: (OccurrenceStatus | null)[]) {
@@ -53,4 +65,151 @@ export function createOccurrenceRecord(input: {
     completedAt: null,
     schemaVersion: 1,
   };
+}
+
+export type SettleHabitInput = {
+  id: string;
+  status: 'active' | 'paused' | 'archived';
+  frequency?: HabitFrequency;
+  createdAt?: string;
+  scheduleChangedAt?: string;
+};
+
+export type SettleOccurrenceInput = {
+  id: string;
+  habitId: string;
+  scheduledFor: string;
+  status: OccurrenceStatus;
+  reason?: string | null;
+  completedAt?: string | null;
+  [key: string]: unknown;
+};
+
+/**
+ * Settles unticked occurrences strictly past the 2-day grace window (`>= 3` days late)
+ * as `'missed'`, including dates the app was never opened.
+ * - Rest days are never marked missed (unticked rest-day entries become `'excused'`).
+ * - Completed / excused / missed records are never overwritten.
+ * - Schedule changes never retroactively create missed rows before `scheduleChangedAt`.
+ */
+export function settlePastOccurrences<T extends SettleOccurrenceInput>(input: {
+  habits: readonly SettleHabitInput[];
+  occurrences: readonly T[];
+  restDates: ReadonlySet<string>;
+  today: string;
+  maxBackfillDays?: number;
+}): { updates: T[]; creates: ReturnType<typeof createOccurrenceRecord>[] } {
+  const { habits, occurrences, restDates, today, maxBackfillDays = 60 } = input;
+  const updates: T[] = [];
+  const creates: ReturnType<typeof createOccurrenceRecord>[] = [];
+  const byHabitAndDate = new Map<string, T>();
+
+  for (const occ of occurrences) {
+    const date = occ.scheduledFor.slice(0, 10);
+    byHabitAndDate.set(`${occ.habitId}|${date}`, occ);
+    if (occ.status !== 'expected' && occ.status !== 'unknown') continue;
+    if (!parseLocalDate(date) || date >= today) continue;
+    if (restDates.has(date)) {
+      updates.push({ ...occ, status: 'excused', reason: 'rest_day' });
+      continue;
+    }
+    if (getGraceState(date, today).state === 'grace_expired') {
+      updates.push({ ...occ, status: 'missed' });
+    }
+  }
+
+  const earliestAllowed = subtractDays(today, maxBackfillDays);
+  const cutoff = subtractDays(today, 3); // strictly past 2-day grace window
+
+  for (const habit of habits) {
+    if (habit.status !== 'active') continue;
+    const createdDate = habit.createdAt && Number.isFinite(Date.parse(habit.createdAt))
+      ? localDateStr(new Date(habit.createdAt))
+      : null;
+    if (!createdDate) continue;
+    const scheduleStart = habit.scheduleChangedAt && parseLocalDate(habit.scheduleChangedAt)
+      ? habit.scheduleChangedAt
+      : createdDate;
+    const start = [createdDate, scheduleStart, earliestAllowed].sort().at(-1)!;
+    if (start > cutoff) continue;
+
+    for (let date = start; date <= cutoff; date = addDays(date, 1)) {
+      const key = `${habit.id}|${date}`;
+      if (byHabitAndDate.has(key)) continue;
+      if (restDates.has(date)) continue;
+      const dayOfWeek = parseLocalDate(date)!.getDay();
+      if (!isHabitDue(habit.frequency, dayOfWeek)) continue;
+      creates.push(createOccurrenceRecord({
+        habitId: habit.id,
+        scheduledFor: date,
+        status: 'missed',
+      }));
+    }
+  }
+
+  return { updates, creates };
+}
+
+/**
+ * Counts completed vs planned occurrences over a date window, excluding rest days
+ * so 7 planned and 4 completed reads `4/7`.
+ */
+export function summarizeHabitWindow(
+  occurrences: readonly { scheduledFor: string; status: OccurrenceStatus }[],
+  dates: readonly string[],
+): { completed: number; planned: number } {
+  let completed = 0;
+  let planned = 0;
+  const dateSet = new Set(dates);
+  for (const occ of occurrences) {
+    const day = occ.scheduledFor.slice(0, 10);
+    if (!dateSet.has(day)) continue;
+    if (occ.status === 'excused') continue;
+    planned += 1;
+    if (occ.status === 'completed') completed += 1;
+  }
+  return { completed, planned };
+}
+
+export function isWithinGraceWindow(date: string, today: string): boolean {
+  if (!parseLocalDate(date) || !parseLocalDate(today)) return false;
+  const diff = daysBetween(date, today);
+  return diff >= 0 && diff <= 2;
+}
+
+const KIND_KEYWORDS: Record<string, string[]> = {
+  walk: ['walk', 'walking', 'steps', 'stroll'],
+  run: ['run', 'running', 'jog', 'jogging', '5k', 'cardio'],
+  workout: ['workout', 'strength', 'lift', 'gym', 'exercise', 'push-up', 'squat', 'train', 'mobility', 'stretch'],
+  reading: ['read', 'reading', 'pages', 'book', 'study', 'learn'],
+  sleep: ['sleep', 'bed', 'rest'],
+  water: ['water', 'hydrate', 'hydration'],
+};
+
+/**
+ * Matches a quick-log action against active, uncompleted habits due today so
+ * logging "walked 30 min" can offer to check off "Morning walk".
+ */
+export function findMatchingHabitsForQuickLog<H extends { id: string; name: string; domain?: string; status: string }>(
+  habits: readonly H[],
+  occurrences: readonly { habitId: string; scheduledFor: string; status: OccurrenceStatus }[],
+  kind: string,
+  text: string,
+  today: string,
+): H[] {
+  const keywords = KIND_KEYWORDS[kind];
+  if (!keywords) return [];
+  const textTokens = new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter(token => token.length >= 3));
+  const openToday = new Set(
+    occurrences
+      .filter(occ => occ.scheduledFor.slice(0, 10) === today && (occ.status === 'expected' || occ.status === 'unknown'))
+      .map(occ => occ.habitId),
+  );
+  return habits.filter(habit => {
+    if (habit.status !== 'active' || !openToday.has(habit.id)) return false;
+    const nameLower = habit.name.toLowerCase();
+    const keywordMatch = keywords.some(word => nameLower.includes(word));
+    const tokenMatch = nameLower.split(/[^a-z0-9]+/).filter(token => token.length >= 4).some(token => textTokens.has(token));
+    return keywordMatch || tokenMatch;
+  });
 }
