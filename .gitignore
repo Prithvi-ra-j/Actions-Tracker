@@ -4,6 +4,10 @@ node_modules/
 # Local self-hosted GitHub Actions runner (may contain credentials)
 /actions-runner/
 
+# Local Expo and graphify cache artifacts
+.expo/
+/graphify-out/
+
 # Build output (Vite)
 dist/
 

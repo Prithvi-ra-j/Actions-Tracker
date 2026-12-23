@@ -10,6 +10,17 @@ describe('database snapshot format', () => {
     })).toBe(true);
   });
 
+  it('still accepts legacy snapshots containing removed audits rows', () => {
+    expect(isDatabaseSnapshot({
+      schemaVersion: 1,
+      createdAt: '2026-12-12T10:00:00.000Z',
+      stores: {
+        habits: [{ key: 'walk', data: '{"id":"walk"}' }],
+        audits: [{ key: 'a1', data: '{"id":"a1"}' }],
+      },
+    })).toBe(true);
+  });
+
   it('rejects unknown stores and malformed rows', () => {
     expect(isDatabaseSnapshot({ schemaVersion: 1, createdAt: 'now', stores: { unknown: [] } })).toBe(false);
     expect(isDatabaseSnapshot({ schemaVersion: 1, createdAt: 'now', stores: { habits: [{ key: 4, data: '{}' }] } })).toBe(false);

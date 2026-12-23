@@ -123,7 +123,3 @@ export async function summarizeFunnelLog(): Promise<FunnelSummary> {
       .map(([tab, opens]) => ({ tab, opens })),
   };
 }
-
-export async function clearFunnelLog(): Promise<void> {
-  await settingsRepository.create({ id: STORAGE_KEY, key: STORAGE_KEY, value: [] });
-}

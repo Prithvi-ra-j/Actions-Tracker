@@ -2,7 +2,7 @@ import { localDateStr, parseLocalDate, subtractDays } from '../core/dateHelpers'
 import { createOccurrenceRecord, isHabitDue, settlePastOccurrences } from '../core/occurrenceEngine';
 import { habitsRepository, occurrencesRepository, settingsRepository, HabitRecord, OccurrenceRecord } from './launchRepositories';
 
-export function collectRestDates(settings: { key: string; value: unknown }[], occurrences: readonly OccurrenceRecord[]): Set<string> {
+function collectRestDates(settings: { key: string; value: unknown }[], occurrences: readonly OccurrenceRecord[]): Set<string> {
   const restDates = new Set<string>();
   for (const occ of occurrences) {
     if (occ.status === 'excused' && occ.reason === 'rest_day') {

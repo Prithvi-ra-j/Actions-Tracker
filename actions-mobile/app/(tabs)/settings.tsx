@@ -14,7 +14,6 @@ import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import {
   appMetaRepository,
-  auditsRepository,
   habitsRepository,
   occurrencesRepository,
   goalsRepository,
@@ -51,7 +50,6 @@ import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
 import { computeTodayMetrics } from '../../src/core/activityMetrics';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { summarizeFunnelLog } from '../../src/db/funnelLog';
-import { clearAIProviderConfig } from '../../src/core/aiProvider';
 import { HomeWidgetPreview } from '../../src/ui/ShareCardPreview';
 
 export default function SettingsScreen() {
@@ -268,10 +266,10 @@ export default function SettingsScreen() {
       });
       await cancelHabitReminders();
       await clearDatabaseSnapshots();
-      await clearAIProviderConfig().catch(() => undefined);
       const exportUri = `${FileSystem.documentDirectory}actions-tracker-export.json`;
       await FileSystem.deleteAsync(exportUri, { idempotent: true }).catch(() => undefined);
       setBackupCount(0);
+      setSnapshotFiles([]);
       setEraseArmed(false);
       setBackupMessage('All app data and local backups were erased.');
     } catch {
@@ -301,7 +299,6 @@ export default function SettingsScreen() {
         relations: await relationsRepository.getAll(),
         books: await booksRepository.getAll(),
         gymSessions: await gymSessionsRepository.getAll(),
-        audits: await auditsRepository.getAll(),
         settings: await settingsRepository.getAll(),
         appMeta: await appMetaRepository.getAll(),
       };

@@ -7,12 +7,9 @@ export type PrototypeIconName =
   | 'chapters'
   | 'body'
   | 'more'
-  | 'dotsVertical'
   | 'add'
   | 'learning'
   | 'recaps'
-  | 'audit'
-  | 'ved'
   | 'settings'
   | 'gear'
   | 'habit'
@@ -32,8 +29,7 @@ export type PrototypeIconName =
   | 'rest'
   | 'tiny'
   | 'milestone'
-  | 'ticket'
-  | 'wave';
+  | 'ticket';
 
 /**
  * Unified Actions geometric icon family (24x24 optical grid, 1.7px monoline).
@@ -90,13 +86,6 @@ export function PrototypeIcon({
           <Circle cx={18} cy={12} r={1.3} />
         </>
       ) : null}
-      {name === 'dotsVertical' ? (
-        <>
-          <Circle cx={12} cy={6} r={1.3} />
-          <Circle cx={12} cy={12} r={1.3} />
-          <Circle cx={12} cy={18} r={1.3} />
-        </>
-      ) : null}
       {name === 'add' ? <Path d="M12 5v14M5 12h14" /> : null}
       {name === 'close' ? <Path d="M6 6l12 12M18 6L6 18" /> : null}
       {name === 'learning' ? <Path d="M7 4h10v17l-5-4-5 4z" fill={active ? accentColor : 'none'} fillOpacity={active ? 0.2 : 0} /> : null}
@@ -107,13 +96,6 @@ export function PrototypeIcon({
           {active ? <Circle cx={15} cy={16} r={1.4} fill={accentColor} stroke="none" /> : null}
         </>
       ) : null}
-      {name === 'audit' ? (
-        <>
-          <Circle cx={11} cy={11} r={6.5} />
-          <Path d="m16 16 4 4M8.5 11l1.8 1.8 3.4-3.4" />
-        </>
-      ) : null}
-      {name === 'ved' ? <Path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /> : null}
       {name === 'settings' ? (
         <>
           <Path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
@@ -190,7 +172,6 @@ export function PrototypeIcon({
           <Line x1={14} y1={8.5} x2={14} y2={15.5} strokeDasharray="2 2.5" />
         </>
       ) : null}
-      {name === 'wave' ? <Path d="M3 13c2.5-5 5-5 7.5 0s5 5 7.5 0c1.2-2.4 2.1-3.2 3-3.5" /> : null}
     </Svg>
   );
 }

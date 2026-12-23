@@ -222,17 +222,19 @@ Track these (on-device counters now; adopt targets as starting goals, [TUNED]):
 
 ## 16. Project design tokens (dark)
 
+The visual source of truth is [Actions Design System.html](../design-system/Actions%20Design%20System.html). Expo tokens below mirror its foundations.
+
 ```ts
 export const COLORS = {
-  bg: '#0c0d0f', surface: '#141518', surface2: '#1d1f23',
-  text: '#e9e9e4', muted: '#8a8d93',
-  accent: '#e0763a', onAccent: '#1a0d04', danger: '#e5484d',
+  bg: '#0d0d0c', surface: '#151514', surface2: '#1d1d1b',
+  border: '#2b2b28', text: '#efe9dd', muted: '#8c877d',
+  accent: '#ff5b36', cream: '#efe6d9', ink: '#171310',
 };
-export const RADII = { card: 16, control: 12, chip: 10, sheet: 24 };
+export const RADII = { chip: 14, row: 18, card: 20, hero: 24, sheet: 28, pill: 999 };
 ```
-Font: Geist (system fallback). Growth-area dots: Body cyan, Discipline yellow, Knowledge blue, Social pink, Creativity violet, Strategy green.
+Typography: Instrument Serif for display, Geist 400/600 for body and titles, Geist Mono for labels and numbers. Attributes stay monochrome; ember signals "now" or "next", never category.
 
-Project decisions: streaks are **forgiving**; **no orb** indicators in the Ved header or mode selector (when Ved returns); one accent color only.
+Project decisions: streaks are **forgiving**; one accent color only. *(AI, Ved, Jarvis, and Audits removed 2026-12-24.)*
 
 ---
 

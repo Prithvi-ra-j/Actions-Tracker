@@ -1,3 +1,4 @@
+import { isDateEligible } from './calibration';
 import { addDays, daysBetween, localDateStr, parseLocalDate, subtractDays } from './dateHelpers';
 import { getEffectiveFacts } from './effectiveFacts';
 
@@ -83,8 +84,7 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
   const milestoneIds = new Set(goals.flatMap(goal => (goal.targets || [])
     .filter(target => target.completed && target.completionId).map(target => target.completionId)));
   for (const fact of getEffectiveFacts(facts)) {
-    const isVedNote = fact.meta?.source === 'jarvis_conversational' && !!fact.meta?.text;
-    if ((!isVedNote && !attributedFactTypes.has(fact.type)) ||
+    if (!attributedFactTypes.has(fact.type) ||
         representedFactIds.has(fact.id) || milestoneIds.has(fact.meta?.completionId) ||
         !AXES.includes(fact.meta?.domain) || !validDate(fact.localDate, today)) continue;
     activities.push({ date: fact.localDate,
@@ -92,9 +92,7 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
       kind: fact.type === 'milestone_completion' ? 'milestone' : 'note',
       name: fact.type === 'milestone_completion'
         ? 'Milestone'
-        : isVedNote
-          ? 'Ved note'
-          : fact.type?.startsWith('body.')
+        : fact.type?.startsWith('body.')
             ? 'Workout note'
             : fact.type?.startsWith('knowledge.')
               ? 'Learning note'
@@ -123,10 +121,7 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
       return credit ? [{ ...item, weight: credit.weight }] : [];
     });
     const control = calibration[axis] || {};
-    const isPausedOn = date => (control.pauses || []).some(period =>
-      date >= period.start && (!period.end || date <= period.end));
-    const eligibleItems = items.filter(item => !restDates.has(item.date) && !isPausedOn(item.date) &&
-      (!control.since || item.date >= control.since));
+    const eligibleItems = items.filter(item => isDateEligible(control, item.date, restDates));
     const datedHabits = habits.flatMap(habit => {
       if (!habit.createdAt || !Number.isFinite(Date.parse(habit.createdAt))) return [];
       const createdOn = localDateStr(new Date(habit.createdAt));
@@ -160,7 +155,7 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
     const priorWeeks = [...weeks.entries()].filter(([week]) => week < weekStart(recentStart))
       .sort(([a], [b]) => a.localeCompare(b)).map(([week, count]) => {
         const available = Array.from({ length: 7 }, (_, index) => addDays(week, index))
-          .filter(date => !restDates.has(date) && !isPausedOn(date) && (!control.since || date >= control.since)).length;
+          .filter(date => isDateEligible(control, date, restDates)).length;
         return count * 7 / available;
       });
     let baseline = null;
@@ -172,7 +167,7 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
     const recent = baselineItems.filter(item => item.date >= recentStart)
       .reduce((sum, item) => sum + item.weight, 0);
     const observedDays = Array.from({ length: 7 }, (_, index) => addDays(recentStart, index))
-      .filter(date => !restDates.has(date) && !isPausedOn(date) && (!control.since || date >= control.since)).length;
+      .filter(date => isDateEligible(control, date, restDates)).length;
     const status = activeDays < 5 ? 'Calibrating' : activeWeeks < 4 ? 'Provisional' : 'Calibrated';
     let momentum = null;
     if (!control.paused && status !== 'Calibrating' && baseline !== null && observedDays > 0) {

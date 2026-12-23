@@ -19,8 +19,6 @@ const SCREEN_ORDER: Record<string, number> = {
   body: 3,
   habits: 4,
   recaps: 4.1,
-  audits: 4.15,
-  ved: 4.2,
   you: 4.3,
   settings: 4.4,
 };

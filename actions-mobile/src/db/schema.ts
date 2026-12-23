@@ -15,7 +15,6 @@ export const LAUNCH_STORES = [
   'relations',
   'books',
   'gymSessions',
-  'audits',
 ] as const;
 
 export const SCHEMA_V1 = `
@@ -78,8 +77,4 @@ CREATE TABLE IF NOT EXISTS gymSessions (
   id TEXT PRIMARY KEY NOT NULL, date TEXT, axis TEXT, data TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_gym_date ON gymSessions(date);
-CREATE TABLE IF NOT EXISTS audits (
-  id TEXT PRIMARY KEY NOT NULL, periodStart TEXT, data TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_audits_period_start ON audits(periodStart);
 `;

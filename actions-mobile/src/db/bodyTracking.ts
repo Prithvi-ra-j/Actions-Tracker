@@ -65,7 +65,7 @@ const PLAN_SETTING = 'bodyWeeklyWorkoutPlan';
 const HIDE_NUTRITION_SETTING = 'bodyHideNutritionNumbers';
 const SAVED_MEALS_SETTING = 'bodySavedMeals';
 
-export const COMMON_EXERCISES = [
+const COMMON_EXERCISES = [
   // Strength — Barbell & Free Weights
   'Barbell squat', 'Front squat', 'Box squat', 'Hack squat', 'Goblet squat', 'Bulgarian split squat', 'Split squat',
   'Reverse lunge', 'Walking lunge', 'Dumbbell lunge', 'Step-up', 'Conventional deadlift', 'Sumo deadlift',
@@ -148,7 +148,7 @@ export type BodyWellnessEntry = DocumentRecord & {
   createdAt: string;
 };
 
-export const CURATED_INDIA_FOODS = [
+const CURATED_INDIA_FOODS = [
   'Idli', 'Plain dosa', 'Masala dosa', 'Sambar', 'Coconut chutney', 'Poha',
   'Upma', 'Roti / chapati', 'Phulka', 'Plain rice', 'Dal', 'Toor dal', 'Moong dal',
   'Rajma', 'Chole', 'Chana', 'Paneer', 'Paneer bhurji', 'Curd / dahi', 'Chaas / buttermilk',

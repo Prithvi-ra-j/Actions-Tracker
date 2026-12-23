@@ -27,17 +27,19 @@ export const EXPORT_STORE_MAP: Record<string, StoreName> = {
   relations: 'relations',
   books: 'books',
   gymSessions: 'gymSessions',
-  audits: 'audits',
 };
 
 const knownStores = new Set<string>(LAUNCH_STORES);
+// Legacy removed store accepted on validation so older backups still import cleanly;
+// import loops iterate LAUNCH_STORES and safely ignore it.
+const LEGACY_IGNORED_STORES = new Set<string>(['audits']);
 
 export function isDatabaseSnapshot(value: unknown): value is DatabaseSnapshot {
   if (!value || typeof value !== 'object') return false;
   const snapshot = value as Partial<DatabaseSnapshot>;
   if (snapshot.schemaVersion !== 1 || typeof snapshot.createdAt !== 'string' || !snapshot.stores || typeof snapshot.stores !== 'object') return false;
   return Object.entries(snapshot.stores).every(([store, rows]) =>
-    knownStores.has(store) &&
+    (knownStores.has(store) || LEGACY_IGNORED_STORES.has(store)) &&
     Array.isArray(rows) &&
     rows.every(row => {
       if (!row || typeof row.key !== 'string' || typeof row.data !== 'string') return false;
@@ -84,10 +86,6 @@ export function derivedColumnsForRow(store: StoreName, record: Record<string, un
       return { status: str(record.status) };
     case 'gymSessions':
       return { date: str(record.date), axis: str(record.axis) };
-    case 'audits': {
-      const period = record.period && typeof record.period === 'object' ? record.period as Record<string, unknown> : null;
-      return { periodStart: str(period?.start) };
-    }
     default:
       return {};
   }

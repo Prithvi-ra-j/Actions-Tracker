@@ -398,8 +398,6 @@ export default function TabLayout() {
           <Tabs.Screen name="learn" />
           <Tabs.Screen name="habits" />
           <Tabs.Screen name="recaps" />
-          <Tabs.Screen name="audits" />
-          <Tabs.Screen name="ved" />
           <Tabs.Screen name="you" />
           <Tabs.Screen name="settings" />
         </Tabs>

@@ -1,4 +1,4 @@
-import { addDays, subtractDays } from './dateHelpers';
+import { subtractDays } from './dateHelpers';
 
 export type RecapOccurrence = {
   scheduledFor: string;
@@ -83,10 +83,4 @@ export function recapWeekLabel(startDate: string, endDate: string) {
   const start = formatFriendlyDate(startDate, !sameYear);
   const end = formatFriendlyDate(endDate, true);
   return `${start} – ${end}`;
-}
-
-export function daysInRange(startDate: string, endDate: string) {
-  const days: string[] = [];
-  for (let date = startDate; date <= endDate; date = addDays(date, 1)) days.push(date);
-  return days.length;
 }
