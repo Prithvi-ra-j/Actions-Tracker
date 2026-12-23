@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
+import { logFunnelEvent } from '../../src/db/funnelLog';
 import { localDateStr } from '../../src/core/dateHelpers';
 import { monthRange, recapWeekLabel, summarizeRecap, weekRange } from '../../src/core/recapSummary';
 import { logsRepository, occurrencesRepository, OccurrenceRecord } from '../../src/db/launchRepositories';
@@ -13,7 +14,7 @@ import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { MotionItem } from '../../src/ui/MotionItem';
-import { NumberRoll } from '../../src/ui/NumberRoll';
+import { RecapShareCard } from '../../src/ui/ShareCardPreview';
 
 const kicker = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
 
@@ -31,6 +32,7 @@ export default function RecapsScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [notice, setNotice] = useState('');
+  const [cardVariant, setCardVariant] = useState<'poster' | 'edition'>('poster');
   const today = localDateStr();
 
   const load = useCallback(async () => {
@@ -54,6 +56,7 @@ export default function RecapsScreen() {
     const message = `${kind === 'week' ? 'My weekly recap' : 'My monthly recap'} · ${period}\nActions were recorded on ${summary.activeDays} ${summary.activeDays === 1 ? 'day' : 'days'}. ${summary.completed} habit ${summary.completed === 1 ? 'completion' : 'completions'} and ${summary.restDays} ${summary.restDays === 1 ? 'rest day' : 'rest days'} were recorded.`;
     try {
       await Share.share({ message });
+      void logFunnelEvent('recap_shared', kind);
       setNotice('Your recap is ready to share.');
     } catch {
       setNotice('Sharing is not available right now.');
@@ -73,28 +76,47 @@ export default function RecapsScreen() {
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{recapWeekLabel(weekSummary.startDate, weekSummary.endDate)}</Text>
             <Pressable accessibilityLabel="Next week" disabled={week === 0} onPress={() => setWeek(value => Math.max(0, value - 1))} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface2, opacity: week === 0 ? 0.3 : 1, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="forward" color={COLORS.text} size={20} /></Pressable>
           </View>
-          <MotionItem key={`week-${week}`} variant="pop">
-            <View style={{ minHeight: 290, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20, padding: 20, justifyContent: 'space-between' }}>
-              <View>
-                <Text style={{ ...kicker }}>A week in your records</Text>
-                <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 35, lineHeight: 40, marginTop: 16 }}>
-                  {weekSummary.activeDays === 0 ? 'A little room to begin.' : `Actions found a place on ${weekSummary.activeDays} ${weekSummary.activeDays === 1 ? 'day' : 'days'}.`}
-                </Text>
-              </View>
-              <View style={{ flexDirection: 'row', gap: 12, marginTop: 24 }}>
-                {[
-                  { value: weekSummary.completed, label: 'Completions' },
-                  { value: weekSummary.activeDays, label: 'Active days' },
-                  { value: weekSummary.restDays, label: 'Rest days' },
-                ].map(item => (
-                  <View key={item.label} style={{ flex: 1, alignItems: 'center' }}>
-                    <NumberRoll value={item.value} style={{ color: COLORS.text, fontSize: 38, textAlign: 'center' }} />
-                    <Text numberOfLines={1} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 2, textAlign: 'center' }}>{item.label}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+            {(['poster', 'edition'] as const).map(option => {
+              const selected = cardVariant === option;
+              return (
+                <Pressable
+                  key={option}
+                  accessibilityLabel={`${option === 'poster' ? 'Dark poster' : 'Cream edition'} card style`}
+                  accessibilityState={{ selected }}
+                  haptic="selection"
+                  onPress={() => setCardVariant(option)}
+                  style={{
+                    flex: 1,
+                    minHeight: 40,
+                    borderRadius: 20,
+                    borderWidth: 1,
+                    borderColor: selected ? COLORS.cream : COLORS.border,
+                    backgroundColor: selected ? COLORS.selectedSurface : COLORS.surface,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: selected ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                    {option === 'poster' ? 'Dark poster' : 'Cream edition'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <MotionItem key={`week-${week}-${cardVariant}`} variant="pop">
+            <RecapShareCard
+              variant={cardVariant}
+              periodLabel={recapWeekLabel(weekSummary.startDate, weekSummary.endDate)}
+              headline={weekSummary.activeDays === 0 ? 'A little room to begin.' : `Actions found a place on ${weekSummary.activeDays} ${weekSummary.activeDays === 1 ? 'day' : 'days'}.`}
+              completed={weekSummary.completed}
+              activeDays={weekSummary.activeDays}
+              restDays={weekSummary.restDays}
+            />
           </MotionItem>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textAlign: 'center', marginTop: 8 }}>
+            Live preview · PNG image capture unlocks with native build
+          </Text>
           <Button label="Share weekly recap" onPress={() => void share('week')} style={{ marginTop: 12 }} />
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 10 }}>

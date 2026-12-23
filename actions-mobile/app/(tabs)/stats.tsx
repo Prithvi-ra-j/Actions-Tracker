@@ -1,6 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { runOnJS } from 'react-native-reanimated';
 import { AXIS_COLORS, COLORS } from '../../src/theme/colors';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
@@ -10,7 +12,9 @@ import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview'
 import { localDateStr, parseLocalDate } from '../../src/core/dateHelpers';
 import { evidenceMix, evidenceMovedThisWeek, momentumDescription, momentumLabel } from '../../src/core/progressPresentation';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
+import { selectionHaptic } from '../../src/native/haptics';
 import { AxisRadarChart } from '../../src/ui/AxisRadarChart';
+import { MotionProgress } from '../../src/ui/MotionProgress';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
@@ -48,6 +52,7 @@ export default function StatsScreen() {
   const [error, setError] = useState(false);
   const [selectedArea, setSelectedArea] = useState<GrowthAreaKey>('body');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const [gridSize, setGridSize] = useState({ width: 0, height: 0 });
 
   const load = useCallback(async () => {
     setError(false);
@@ -60,9 +65,29 @@ export default function StatsScreen() {
   }, [load]));
 
   const today = localDateStr();
-  const calendar = overview?.calendar ?? [];
-  const calendarRows = Array.from({ length: Math.ceil(calendar.length / 7) }, (_, rowIndex) =>
-    calendar.slice(rowIndex * 7, rowIndex * 7 + 7),
+  const calendar = useMemo(() => overview?.calendar ?? [], [overview]);
+  const calendarRows = useMemo(
+    () => Array.from({ length: Math.ceil(calendar.length / 7) }, (_, rowIndex) =>
+      calendar.slice(rowIndex * 7, rowIndex * 7 + 7),
+    ),
+    [calendar],
+  );
+  const selectScrubbedCell = useCallback((x: number, y: number) => {
+    if (gridSize.width <= 0 || gridSize.height <= 0 || calendarRows.length === 0) return;
+    const col = Math.max(0, Math.min(6, Math.floor((x / gridSize.width) * 7)));
+    const row = Math.max(0, Math.min(calendarRows.length - 1, Math.floor((y / gridSize.height) * calendarRows.length)));
+    const cell = calendarRows[row]?.[col];
+    if (cell && cell.date !== selectedDate) {
+      setSelectedDate(cell.date);
+      void selectionHaptic();
+    }
+  }, [calendarRows, gridSize.height, gridSize.width, selectedDate]);
+  const scrubGesture = useMemo(
+    () => Gesture.Pan()
+      .activeOffsetX([-6, 6])
+      .onBegin(event => { runOnJS(selectScrubbedCell)(event.x, event.y); })
+      .onUpdate(event => { runOnJS(selectScrubbedCell)(event.x, event.y); }),
+    [selectScrubbedCell],
   );
   const selectedDay = selectedDate ? calendar.find(day => day.date === selectedDate) ?? null : null;
   const totalCalendarCount = calendar.reduce((sum, day) => sum + day.count, 0);
@@ -111,41 +136,49 @@ export default function StatsScreen() {
               );
             })}
           </View>
-          <View style={{ gap: 6 }}>
-            {calendarRows.map((row, rowIndex) => (
-              <View key={`row-${rowIndex}`} style={{ flexDirection: 'row', gap: 6 }}>
-                {row.map(day => {
-                  const isSelected = selectedDate === day.date;
-                  const fill = day.rest ? COLORS.surface2 : day.count > 0 ? COLORS.accent : COLORS.border;
-                  return (
-                    <Pressable
-                      key={day.date}
-                      accessibilityLabel={`${friendlyDate(day.date)}: ${day.rest ? 'rest day, ' : ''}${activityLabel(day.count)}`}
-                      accessibilityState={{ selected: isSelected }}
-                      onPress={() => setSelectedDate(current => current === day.date ? null : day.date)}
-                      style={{
-                        flex: 1,
-                        aspectRatio: 1.4,
-                        maxHeight: 32,
-                        borderRadius: 6,
-                        backgroundColor: fill,
-                        borderWidth: isSelected ? 1.5 : day.date === today ? 1 : day.rest ? 1 : 0,
-                        borderColor: isSelected ? COLORS.cream : day.date === today ? COLORS.text : day.rest ? COLORS.creamMuted : 'transparent',
-                        opacity: day.rest ? 1 : heatOpacity(day.count),
-                      }}
-                    >
-                      <View />
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ))}
-          </View>
+          <GestureDetector gesture={scrubGesture}>
+            <View
+              onLayout={event => {
+                const { width, height } = event.nativeEvent.layout;
+                setGridSize({ width, height });
+              }}
+              style={{ gap: 6 }}
+            >
+              {calendarRows.map((row, rowIndex) => (
+                <View key={`row-${rowIndex}`} style={{ flexDirection: 'row', gap: 6 }}>
+                  {row.map(day => {
+                    const isSelected = selectedDate === day.date;
+                    const fill = day.rest ? COLORS.surface2 : day.count > 0 ? COLORS.accent : COLORS.border;
+                    return (
+                      <Pressable
+                        key={day.date}
+                        accessibilityLabel={`${friendlyDate(day.date)}: ${day.rest ? 'rest day, ' : ''}${activityLabel(day.count)}`}
+                        accessibilityState={{ selected: isSelected }}
+                        onPress={() => setSelectedDate(current => current === day.date ? null : day.date)}
+                        style={{
+                          flex: 1,
+                          aspectRatio: 1.4,
+                          maxHeight: 32,
+                          borderRadius: 6,
+                          backgroundColor: fill,
+                          borderWidth: isSelected ? 1.5 : day.date === today ? 1 : day.rest ? 1 : 0,
+                          borderColor: isSelected ? COLORS.cream : day.date === today ? COLORS.text : day.rest ? COLORS.creamMuted : 'transparent',
+                          opacity: day.rest ? 1 : heatOpacity(day.count),
+                        }}
+                      >
+                        <View />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          </GestureDetector>
           <View style={{ height: 40, justifyContent: 'center', marginTop: 8 }}>
             <Text numberOfLines={2} style={{ color: selectedDay ? COLORS.text : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 17 }}>
               {selectedDay
                 ? `${friendlyDate(selectedDay.date)} · ${selectedDay.rest ? 'Rest day · ' : ''}${activityLabel(selectedDay.count)}`
-                : 'Tap a day to see recorded activity.'}
+                : 'Tap or drag across days to inspect.'}
             </Text>
           </View>
         </View>
@@ -189,6 +222,19 @@ export default function StatsScreen() {
               <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
                 {momentumDescription(activeAttribute.momentum, activeAttribute.status, activeAttribute.activeDays, activeAttribute.activeWeeks)}
               </Text>
+              {activeAttribute.status !== 'Calibrated' ? (
+                <View style={{ marginTop: 12 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 6 }}>
+                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+                      Rhythm baseline
+                    </Text>
+                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                      Day {Math.min(5, activeAttribute.activeDays)} of 5
+                    </Text>
+                  </View>
+                  <MotionProgress progress={Math.min(1, activeAttribute.activeDays / 5)} color={activeColor} />
+                </View>
+              ) : null}
               {mix.total > 0 ? (
                 <>
                   <Text style={{ ...kicker, marginTop: 16, marginBottom: 8 }}>Activity breakdown</Text>

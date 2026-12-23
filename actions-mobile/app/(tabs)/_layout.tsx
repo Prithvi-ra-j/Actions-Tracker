@@ -11,6 +11,7 @@ import { RADII } from '../../src/theme/radii';
 import { AppText as Text } from '../../src/ui/AppText';
 import { BodySection, setBodySection, useBodySection } from '../../src/ui/bodySection';
 import { Pressable } from '../../src/ui/Pressable';
+import { logAppOpenedToday, logFunnelEvent } from '../../src/db/funnelLog';
 import { PrototypeIcon, PrototypeIconName } from '../../src/ui/PrototypeIcon';
 import { QuickLogSheet } from '../../src/ui/QuickLogSheet';
 
@@ -33,7 +34,6 @@ const bodyItems: (NavItem & { key: BodySection })[] = [
 const moreItems: { name: string; title: string; icon: PrototypeIconName; href: Href }[] = [
   { name: 'habits', title: 'Habits', icon: 'habit', href: '/(tabs)/habits' },
   { name: 'recaps', title: 'Recaps', icon: 'recaps', href: '/(tabs)/recaps' },
-  { name: 'audits', title: 'Audits', icon: 'audit', href: '/(tabs)/audits' },
   { name: 'you', title: 'You', icon: 'user', href: '/(tabs)/you' },
   { name: 'settings', title: 'Settings', icon: 'gear', href: '/(tabs)/settings' },
 ];
@@ -74,6 +74,18 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   }, [dockScaleX, inBody, reduceMotion]);
 
   const dockPulseStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: dockScaleX.get() }] }));
+
+  const addRotateStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: withSpring(quickLogOpen ? '45deg' : '0deg', SPRING.snap) }],
+  }));
+
+  useEffect(() => {
+    void logAppOpenedToday();
+  }, []);
+
+  useEffect(() => {
+    if (active) void logFunnelEvent('tab_opened', active);
+  }, [active]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -272,7 +284,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                       overflow: 'hidden',
                     }}
                   >
-                    <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.muted} />
+                    <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.muted} />
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -306,7 +318,9 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
             elevation: 12,
           }}
         >
-          <PrototypeIcon name="add" size={22} color={COLORS.ink} />
+          <Animated.View style={reduceMotion ? undefined : addRotateStyle}>
+            <PrototypeIcon name="add" size={22} color={COLORS.ink} />
+          </Animated.View>
         </Pressable>
       </View>
       <QuickLogSheet visible={quickLogOpen} contextTab={active} bodySection={bodySection} onClose={() => setQuickLogOpen(false)} />

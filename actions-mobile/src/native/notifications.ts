@@ -24,6 +24,7 @@ export async function prepareHabitReminders() {
   }
   await Notifications.setNotificationCategoryAsync('habit_reminder', [
     { identifier: 'DONE', buttonTitle: 'Done' },
+    { identifier: 'TINY', buttonTitle: 'Tiny' },
     { identifier: 'SNOOZE', buttonTitle: 'Snooze 10 min' },
   ]);
   const permission = await Notifications.requestPermissionsAsync();
@@ -80,16 +81,25 @@ export async function syncHabitReminders() {
   }
 }
 
-export async function completeReminderHabit(habitId: string, reminderDate: string) {
+export async function completeReminderHabit(habitId: string, reminderDate: string, version: 'full' | 'tiny' = 'full') {
   const habit = await habitsRepository.getById(habitId);
   const today = localDateStr();
   if (reminderDate !== today) return;
-  const restDay = await settingsRepository.getById('restDay');
-  if (!habit || habit.status !== 'active' || restDay?.value === today || !isHabitDue(habit.frequency, new Date(`${today}T12:00:00`).getDay())) return;
+  const [restDay, datedRestDay] = await Promise.all([
+    settingsRepository.getById('restDay'),
+    settingsRepository.getById(`restDay:${today}`),
+  ]);
+  if (!habit || habit.status !== 'active' || restDay?.value === today || datedRestDay?.value === true || !isHabitDue(habit.frequency, new Date(`${today}T12:00:00`).getDay())) return;
   const id = `occ_${habitId}_${today}`;
   const occurrence = await occurrencesRepository.getById(id);
   if (occurrence && occurrence.status !== 'expected' && occurrence.status !== 'unknown') return;
-  const completed = { ...(occurrence ?? createOccurrenceRecord({ habitId, scheduledFor: today, status: 'expected' })), status: 'completed' as const, completedAt: new Date().toISOString() };
+  const completed = {
+    ...(occurrence ?? createOccurrenceRecord({ habitId, scheduledFor: today, status: 'expected' })),
+    status: 'completed' as const,
+    completionVersion: version,
+    ...(version === 'tiny' && habit.tinyVersion ? { completionVersionText: habit.tinyVersion } : {}),
+    completedAt: new Date().toISOString(),
+  };
   await occurrencesRepository.update(completed as OccurrenceRecord);
 }
 

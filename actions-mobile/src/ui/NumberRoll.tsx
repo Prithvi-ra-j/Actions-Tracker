@@ -1,13 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { TextStyle } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
-import { DURATION } from '../theme/motion';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import { SPRING } from '../theme/motion';
 import { useMotionPreference } from '../theme/MotionPreference';
 import { AppText as Text } from './AppText';
 
 /**
- * Smoothly counts up/down to a target integer while respecting reduced motion.
- * Always pairs explicit generous lineHeight so Instrument Serif glyphs never clip on Android.
+ * Lightweight animated number readout with District-style vertical settle and generous Android serif lineHeight.
+ * Runs purely on the UI thread via transform/opacity — zero extra React re-renders or setState in effects.
  */
 export function NumberRoll({
   value,
@@ -19,37 +19,43 @@ export function NumberRoll({
   const osReduced = useReducedMotion();
   const { liteMotion } = useMotionPreference();
   const reduceMotion = osReduced || liteMotion;
-  const [shown, setShown] = useState(value);
+  const previousRef = useRef(value);
+  const translateY = useSharedValue(0);
+  const opacity = useSharedValue(1);
 
   useEffect(() => {
-    if (reduceMotion) return;
-    const start = performance.now();
-    const duration = Math.min(DURATION.count, 420);
-    let raf = 0;
-    const step = (now: number) => {
-      const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setShown(Math.round(value * eased));
-      if (t < 1) raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [reduceMotion, value]);
+    const previous = previousRef.current;
+    previousRef.current = value;
+    if (value === previous || reduceMotion) return;
+    const direction = value > previous ? 1 : -1;
+    translateY.value = direction * 8;
+    opacity.value = 0.25;
+    translateY.value = withSpring(0, SPRING.snap);
+    opacity.value = withSpring(1, SPRING.gentle);
+  }, [opacity, reduceMotion, translateY, value]);
+
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: translateY.value }],
+  }));
 
   const fontSize = style?.fontSize ?? 34;
   return (
-    <Text
-      style={[
-        {
-          fontFamily: 'InstrumentSerif_400Regular',
-          fontSize,
-          lineHeight: Math.ceil(fontSize * 1.32),
-          includeFontPadding: true,
-        },
-        style,
-      ]}
-    >
-      {reduceMotion ? value : shown}
-    </Text>
+    <Animated.View style={animatedStyle}>
+      <Text
+        style={[
+          {
+            fontFamily: 'InstrumentSerif_400Regular',
+            fontSize,
+            lineHeight: Math.ceil(fontSize * 1.32),
+            includeFontPadding: true,
+            fontVariant: ['tabular-nums'],
+          },
+          style,
+        ]}
+      >
+        {value}
+      </Text>
+    </Animated.View>
   );
 }

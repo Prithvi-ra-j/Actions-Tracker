@@ -38,11 +38,20 @@ describe('habit reminders', () => {
   });
 
   it('completes the scheduled occurrence for the requested habit', async () => {
-    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'daily' } });
+    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'daily' }, tinyVersion: 'Put on shoes' });
     repositories.settingsRepository.getById.mockResolvedValue(null);
     repositories.occurrencesRepository.getById.mockResolvedValue({ id: 'occ_walk_2026-12-09', habitId: 'walk', scheduledFor: '2026-12-09', status: 'expected' });
     await completeReminderHabit('walk', '2026-12-09');
-    expect(repositories.occurrencesRepository.update).toHaveBeenCalledWith(expect.objectContaining({ id: 'occ_walk_2026-12-09', status: 'completed' }));
+    expect(repositories.occurrencesRepository.update).toHaveBeenCalledWith(expect.objectContaining({ id: 'occ_walk_2026-12-09', status: 'completed', completionVersion: 'full' }));
+    await completeReminderHabit('walk', '2026-12-09', 'tiny');
+    expect(repositories.occurrencesRepository.update).toHaveBeenCalledWith(expect.objectContaining({ id: 'occ_walk_2026-12-09', status: 'completed', completionVersion: 'tiny', completionVersionText: 'Put on shoes' }));
+  });
+
+  it('does not complete a dated rest-day habit', async () => {
+    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'daily' } });
+    repositories.settingsRepository.getById.mockImplementation(async (key: string) => key === 'restDay:2026-12-09' ? { value: true } : null);
+    await completeReminderHabit('walk', '2026-12-09');
+    expect(repositories.occurrencesRepository.update).not.toHaveBeenCalled();
   });
 
   it('does not complete a rest-day or unscheduled habit', async () => {

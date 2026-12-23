@@ -28,8 +28,12 @@ export default function RootLayout() {
       lastHandled = key;
       const action = response.actionIdentifier;
       const habitId = response.notification.request.content.data?.habitId;
-      if (action === 'DONE' && typeof habitId === 'string') {
-        await completeReminderHabit(habitId, localDateStr(new Date(response.notification.date))).catch(() => undefined);
+      if ((action === 'DONE' || action === 'TINY') && typeof habitId === 'string') {
+        await completeReminderHabit(
+          habitId,
+          localDateStr(new Date(response.notification.date)),
+          action === 'TINY' ? 'tiny' : 'full',
+        ).catch(() => undefined);
       }
       if (action === 'SNOOZE') {
         void Notifications.scheduleNotificationAsync({

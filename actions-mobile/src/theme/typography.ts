@@ -4,13 +4,13 @@ export const TYPOGRAPHY = {
   display: {
     fontFamily: 'InstrumentSerif_400Regular',
     fontSize: 38,
-    lineHeight: 39,
+    lineHeight: 46,
     letterSpacing: -0.4,
   },
   numberXL: {
     fontFamily: 'InstrumentSerif_400Regular',
     fontSize: 96,
-    lineHeight: 96,
+    lineHeight: 110,
   },
   title: {
     fontFamily: 'Geist_600SemiBold',

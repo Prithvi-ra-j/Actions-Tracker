@@ -1,6 +1,6 @@
 export type StarterHabit = {
   name: string;
-  domain: 'body' | 'discipline' | 'knowledge' | 'social' | 'creativity' | 'strategy';
+  domain: 'body' | 'knowledge' | 'strategy' | 'creativity' | 'social';
   timeSlot: string;
   tinyVersion: string;
 };

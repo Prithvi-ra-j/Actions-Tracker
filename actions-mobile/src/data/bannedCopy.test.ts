@@ -6,7 +6,7 @@ function sourceFiles(directory: string): string[] {
   return readdirSync(directory).flatMap(name => {
     const path = join(directory, name);
     if (statSync(path).isDirectory()) return sourceFiles(path);
-    return /\.(ts|tsx|js|jsx)$/.test(name) ? [path] : [];
+    return /\.(ts|tsx|js|jsx)$/.test(name) && !/\.test\./.test(name) ? [path] : [];
   });
 }
 
@@ -18,11 +18,22 @@ describe('user-facing copy guard', () => {
       ...sourceFiles(join(process.cwd(), 'src', 'ui')),
       ...sourceFiles(join(process.cwd(), 'src', 'native')),
     ];
-    const forbidden = ['Actions Tracker', 'Judgment', 'Discipline', 'Level up'];
+    const forbidden = [
+      'actions tracker',
+      'crush your goals',
+      'unlock your potential',
+      'supercharge',
+      'level up',
+      "you've got this",
+    ];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
+      const lower = text.toLowerCase();
       for (const banned of forbidden) {
-        expect(text, `${banned} found in ${file}`).not.toContain(banned);
+        expect(lower, `${banned} found in ${file}`).not.toContain(banned);
+      }
+      for (const exactBanned of ['Judgment', 'Discipline']) {
+        expect(text, `${exactBanned} found in ${file}`).not.toContain(exactBanned);
       }
     }
   });

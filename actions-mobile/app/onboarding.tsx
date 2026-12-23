@@ -1,139 +1,191 @@
-import { useState } from 'react';
-import { Switch, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, View } from 'react-native';
 import { router } from 'expo-router';
-import { ACTIVE_GROWTH_AREAS, GROWTH_AREAS } from '../src/data/growthAreas';
-import { STARTER_HABITS } from '../src/data/habitTemplates';
-import {
-  appMetaRepository,
-  axisConfigRepository,
-  habitsRepository,
-  settingsRepository,
-  occurrencesRepository,
-} from '../src/db/launchRepositories';
-import { createOccurrenceRecord } from '../src/core/occurrenceEngine';
-import { localDateStr } from '../src/core/dateHelpers';
+import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../src/data/growthAreas';
+import { STARTER_HABITS, StarterHabit } from '../src/data/habitTemplates';
+import { logFunnelEvent } from '../src/db/funnelLog';
+import { commitOnboarding, loadOnboardingDraft, saveOnboardingDraft } from '../src/db/onboardingCommit';
+import { successHaptic } from '../src/native/haptics';
 import { prepareHabitReminders, syncHabitReminders } from '../src/native/notifications';
-import { Screen } from '../src/ui/Screen';
-import { Chip } from '../src/ui/Chip';
-import { Button } from '../src/ui/Button';
 import { COLORS } from '../src/theme/colors';
-import { TYPOGRAPHY } from '../src/theme/typography';
-import { AppText as Text } from '../src/ui/AppText';
+import { RADII } from '../src/theme/radii';
+import { MotionProgress } from '../src/ui/MotionProgress';
+import { BeatAction, BeatFocus, BeatHook, BeatProof } from '../src/ui/onboarding/OnboardingSteps';
+import { Pressable } from '../src/ui/Pressable';
+import { PrototypeIcon } from '../src/ui/PrototypeIcon';
+import { Screen } from '../src/ui/Screen';
 
-function newHabitId() {
-  return `habit_${Date.now()}`;
-}
+const DEFAULT_STARTER = STARTER_HABITS[0]!;
 
 export default function OnboardingScreen() {
-  const [welcome, setWelcome] = useState(true);
-  const [selected, setSelected] = useState<string[]>(ACTIVE_GROWTH_AREAS.map(area => area.key));
-  const [starterId, setStarterId] = useState(STARTER_HABITS[0]!.name);
-  const [wantsReminder, setWantsReminder] = useState(false);
+  const [step, setStep] = useState<0 | 1 | 2 | 3>(0);
+  const [selectedAreas, setSelectedAreas] = useState<GrowthAreaKey[]>(ACTIVE_GROWTH_AREAS.map(area => area.key));
+  const [habitName, setHabitName] = useState(DEFAULT_STARTER.name);
+  const [domain, setDomain] = useState<GrowthAreaKey>(DEFAULT_STARTER.domain as GrowthAreaKey);
+  const [timeSlot, setTimeSlot] = useState(DEFAULT_STARTER.timeSlot);
+  const [tinyVersion, setTinyVersion] = useState(DEFAULT_STARTER.tinyVersion);
+  const [firstWinVersion, setFirstWinVersion] = useState<'full' | 'tiny' | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
-  const visibleStarters = STARTER_HABITS.filter(item => selected.includes(item.domain));
-  const chosen = visibleStarters.find(item => item.name === starterId) ?? visibleStarters[0] ?? STARTER_HABITS[0]!;
+  useEffect(() => {
+    void (async () => {
+      const draft = await loadOnboardingDraft();
+      if (draft) {
+        setStep(draft.step);
+        if (draft.selectedAreas.length > 0) setSelectedAreas(draft.selectedAreas);
+        if (draft.habitName) setHabitName(draft.habitName);
+        setDomain(draft.domain);
+        setTimeSlot(draft.timeSlot);
+        setTinyVersion(draft.tinyVersion);
+        setFirstWinVersion(draft.firstWinVersion);
+      } else {
+        void logFunnelEvent('onboarding_started');
+      }
+      setHydrated(true);
+    })();
+  }, []);
 
-  async function finish() {
-    if (selected.length === 0) return;
-    let remindersEnabled = false;
-    if (wantsReminder) {
-      remindersEnabled = await prepareHabitReminders().catch(() => false);
-    }
-    for (const area of GROWTH_AREAS) {
-      await axisConfigRepository.create({
-        id: `axis_${area.key}`,
-        key: area.key,
-        enabled: !area.comingSoon && selected.includes(area.key),
-        ...(area.comingSoon ? { comingSoon: true } : {}),
-      });
-    }
-    const habit = {
-      id: newHabitId(),
-      name: chosen.name,
-      createdAt: new Date().toISOString(),
-      domain: chosen.domain,
-      status: 'active' as const,
-      frequency: { type: 'daily' as const },
-      tinyVersion: chosen.tinyVersion,
-      timeSlot: chosen.timeSlot,
-      reminderEnabled: remindersEnabled,
-      reminderTime: chosen.timeSlot,
-    };
-    await habitsRepository.create(habit);
-    await occurrencesRepository.create(createOccurrenceRecord({
-      habitId: habit.id,
-      scheduledFor: localDateStr(),
-      status: 'expected',
-    }) as never);
-    await appMetaRepository.create({ id: 'onboarded', key: 'onboarded', value: true });
-    await settingsRepository.create({ id: 'remindersEnabled', key: 'remindersEnabled', value: remindersEnabled });
-    if (remindersEnabled) await syncHabitReminders().catch(() => undefined);
-    router.replace('/(tabs)/today');
-  }
+  useEffect(() => {
+    if (!hydrated) return;
+    void saveOnboardingDraft({
+      step,
+      selectedAreas,
+      habitName,
+      domain,
+      timeSlot,
+      tinyVersion,
+      firstWinVersion,
+    });
+  }, [domain, firstWinVersion, habitName, hydrated, selectedAreas, step, timeSlot, tinyVersion]);
 
-  if (welcome) {
-    const logo = ['01000', '01110', '10001', '10001', '11111', '10001', '10001', '10001'];
-    return (
-      <Screen>
-        <View style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: 8 }}>
-          <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ gap: 5, marginBottom: 36 }}>
-            {logo.map((row, rowIndex) => (
-              <View key={rowIndex} style={{ flexDirection: 'row', gap: 5 }}>
-                {row.split('').map((dot, dotIndex) => <View key={dotIndex} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: dot === '1' ? rowIndex === 0 ? COLORS.accent : COLORS.text : 'transparent' }} />)}
-              </View>
-            ))}
-          </View>
-          <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 14 }}>A personal operating system</Text>
-          <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>Without action, nothing <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic' }}>changes.</Text></Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21, marginTop: 14, marginBottom: 18 }}>Small things, done daily. Growth comes from real actions.</Text>
-          <Button label="Begin" onPress={() => setWelcome(false)} />
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textAlign: 'center', marginTop: 14 }}>No account. Your data stays on this phone.</Text>
-        </View>
-      </Screen>
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (step > 0) {
+        setStep(current => (current - 1) as 0 | 1 | 2 | 3);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [step]);
+
+  function toggleArea(key: GrowthAreaKey) {
+    setSelectedAreas(current =>
+      current.includes(key) ? current.filter(item => item !== key) : [...current, key],
     );
   }
 
+  function pickStarter(starter: StarterHabit) {
+    setHabitName(starter.name);
+    setDomain(starter.domain as GrowthAreaKey);
+    setTimeSlot(starter.timeSlot);
+    setTinyVersion(starter.tinyVersion);
+  }
+
+  function goToStep(next: 0 | 1 | 2 | 3) {
+    if (next > step) {
+      void logFunnelEvent('onboarding_beat_completed', `beat_${step}`);
+    }
+    setStep(next);
+  }
+
+  async function handleCompleteProof(version: 'full' | 'tiny' | null) {
+    setFirstWinVersion(version);
+    if (version) await successHaptic();
+  }
+
+  async function handleFinish(wantsReminder: boolean) {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      let remindersEnabled = false;
+      if (wantsReminder) {
+        remindersEnabled = await prepareHabitReminders().catch(() => false);
+      }
+      await commitOnboarding({
+        selectedAreas: selectedAreas.length > 0 ? selectedAreas : ACTIVE_GROWTH_AREAS.map(area => area.key),
+        habitName,
+        domain: selectedAreas.includes(domain) ? domain : (selectedAreas[0] ?? 'body'),
+        timeSlot,
+        tinyVersion,
+        firstWinVersion,
+        remindersEnabled,
+      });
+      if (remindersEnabled) await syncHabitReminders().catch(() => undefined);
+      router.replace('/(tabs)/today');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (!hydrated) return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
+
   return (
     <Screen>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 8 }}>Build your rhythm</Text>
-      <Text style={{ color: COLORS.muted, fontSize: 16, lineHeight: 24, marginBottom: 24 }}>
-        Choose areas to begin. You can change these later.
-      </Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-        {ACTIVE_GROWTH_AREAS.map(area => (
-          <Chip
-            key={area.key}
-            label={area.label}
-            selected={selected.includes(area.key)}
-            onPress={() => setSelected(current =>
-              current.includes(area.key) ? current.filter(item => item !== area.key) : [...current, area.key],
-            )}
+      <View style={{ flex: 1 }}>
+        {step > 0 ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 22 }}>
+            <Pressable
+              accessibilityLabel="Back"
+              pressSize="icon"
+              onPress={() => setStep(current => Math.max(0, current - 1) as 0 | 1 | 2 | 3)}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: RADII.pill,
+                backgroundColor: COLORS.surface,
+                borderWidth: 1,
+                borderColor: COLORS.border,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <PrototypeIcon name="back" size={18} color={COLORS.text} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <MotionProgress progress={step / 3} color={step === 3 ? COLORS.accent : COLORS.cream} />
+            </View>
+          </View>
+        ) : null}
+
+        {step === 0 ? <BeatHook onBegin={() => goToStep(1)} /> : null}
+        {step === 1 ? (
+          <BeatFocus
+            selectedAreas={selectedAreas}
+            onToggleArea={toggleArea}
+            onNext={() => {
+              if (selectedAreas.length > 0 && !selectedAreas.includes(domain)) {
+                setDomain(selectedAreas[0]!);
+              }
+              goToStep(2);
+            }}
           />
-        ))}
-      </View>
-      <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginTop: 32, marginBottom: 12 }}>
-        Start with one habit
-      </Text>
-      {visibleStarters.map(item => (
-        <View key={item.name} style={{ marginBottom: 8 }}>
-          <Chip label={`${item.name} · ${item.timeSlot}`} selected={chosen.name === item.name} onPress={() => setStarterId(item.name)} />
-        </View>
-      ))}
-      <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, padding: 14, borderRadius: 16, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border }}>
-        <View style={{ flex: 1, paddingRight: 12 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 15 }}>Daily reminder at {chosen.timeSlot}</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Quiet nudge — you can change or turn off anytime.</Text>
-        </View>
-        <Switch
-          accessibilityLabel={`Remind me daily at ${chosen.timeSlot}`}
-          value={wantsReminder}
-          onValueChange={setWantsReminder}
-          trackColor={{ false: COLORS.border, true: COLORS.accent }}
-          thumbColor={wantsReminder ? COLORS.cream : COLORS.disabledText}
-        />
-      </View>
-      <View style={{ marginTop: 24 }}>
-        <Button label="Start today" onPress={finish} disabled={selected.length === 0} />
+        ) : null}
+        {step === 2 ? (
+          <BeatAction
+            selectedAreas={selectedAreas}
+            habitName={habitName}
+            tinyVersion={tinyVersion}
+            timeSlot={timeSlot}
+            onPickStarter={pickStarter}
+            onChangeName={setHabitName}
+            onChangeTiny={setTinyVersion}
+            onChangeTime={setTimeSlot}
+            onNext={() => goToStep(3)}
+          />
+        ) : null}
+        {step === 3 ? (
+          <BeatProof
+            habitName={habitName}
+            tinyVersion={tinyVersion}
+            timeSlot={timeSlot}
+            firstWinVersion={firstWinVersion}
+            submitting={submitting}
+            onCompleteProof={version => { void handleCompleteProof(version); }}
+            onFinish={wantsReminder => { void handleFinish(wantsReminder); }}
+          />
+        ) : null}
       </View>
     </Screen>
   );

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable as NativePressable, ScrollView, Switch, View } from 'react-native';
+import { Modal, Pressable as NativePressable, ScrollView, Share, Switch, View } from 'react-native';
 import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -47,8 +47,11 @@ import {
 } from '../../src/db/snapshots';
 import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
 import { LAUNCH_STORES } from '../../src/db/schema';
+import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
+import { summarizeFunnelLog } from '../../src/db/funnelLog';
 import { clearAIProviderConfig } from '../../src/core/aiProvider';
+import { HomeWidgetPreview } from '../../src/ui/ShareCardPreview';
 
 export default function SettingsScreen() {
   const [haptics, setHaptics] = useState(true);
@@ -71,6 +74,12 @@ export default function SettingsScreen() {
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
   const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
+  const [widgetData, setWidgetData] = useState({
+    habitName: 'Morning walk',
+    completedToday: 0,
+    scheduledToday: 1,
+    weekCompleted: [false, false, false, false, false, false, false],
+  });
   const insets = useSafeAreaInsets();
 
   useEffect(() => {
@@ -85,6 +94,27 @@ export default function SettingsScreen() {
         setSnapshotFiles(snapshots);
       })
       .catch(() => setReminderError('Could not load reminder settings.'));
+    Promise.all([habitsRepository.getAll(), occurrencesRepository.getAll()])
+      .then(([habits, occurrences]) => {
+        const today = localDateStr();
+        const active = habits.filter(h => h.status === 'active');
+        const todayOccs = occurrences.filter(o => o.scheduledFor === today);
+        const openHabit = active.find(h => {
+          const occ = todayOccs.find(o => o.habitId === h.id);
+          return !occ || occ.status === 'expected' || occ.status === 'unknown';
+        }) ?? active[0];
+        const weekCompleted = Array.from({ length: 7 }, (_, i) => {
+          const day = subtractDays(today, 6 - i);
+          return occurrences.some(o => o.scheduledFor === day && o.status === 'completed');
+        });
+        setWidgetData({
+          habitName: openHabit?.name ?? 'Add a habit',
+          completedToday: todayOccs.filter(o => o.status === 'completed').length,
+          scheduledToday: Math.max(active.length, todayOccs.length, 1),
+          weekCompleted,
+        });
+      })
+      .catch(() => undefined);
   }, []);
 
   async function toggleHaptics(value: boolean) {
@@ -288,6 +318,31 @@ export default function SettingsScreen() {
     }
   }
 
+  async function exportAnonymousSummary() {
+    try {
+      const summary = await summarizeFunnelLog();
+      const topTabs = summary.topTabs.length > 0
+        ? summary.topTabs.map(item => `${item.tab} (${item.opens})`).join(', ')
+        : 'none yet';
+      const message = [
+        `Actions beta summary (${Constants.expoConfig?.version ?? '1.0.0'})`,
+        `Active days: ${summary.activeDays}`,
+        `Onboarding complete: ${summary.onboardingCompleted ? 'yes' : 'no'}`,
+        `First action logged: ${summary.firstActionCompleted ? 'yes' : 'no'}`,
+        `Reminders opted in: ${summary.reminderOptedIn ? 'yes' : 'no'}`,
+        `Completions: ${summary.completions} (tiny: ${summary.tinyCompletions})`,
+        `Quick logs: ${summary.quickLogs} | Rest days: ${summary.restDays}`,
+        `Undo rate: ${summary.undoRatePct}% (${summary.undoCount})`,
+        `Recaps shared: ${summary.recapsShared}`,
+        `Top screens: ${topTabs}`,
+        `(No habit names, notes, or personal data included.)`,
+      ].join('\n');
+      await Share.share({ message });
+    } catch {
+      setBackupMessage('Could not share summary right now.');
+    }
+  }
+
   return (
     <Screen>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Settings.</Text>
@@ -337,6 +392,20 @@ export default function SettingsScreen() {
         {backupMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{backupMessage}</Text> : null}
       </View>
       <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting} />
+      <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Home-screen widget (preview)</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
+          Live layout preview using your real Today data. Native home-screen pinning ships in the Android build.
+        </Text>
+        <HomeWidgetPreview {...widgetData} />
+      </View>
+      <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Beta summary</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
+          Share counts only — active days, top screens, and undo rate. Zero habit names, notes, or personal data leave your phone.
+        </Text>
+        <Button label="Share anonymous summary" secondary onPress={() => void exportAnonymousSummary()} />
+      </View>
       {__DEV__ ? (
         <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>30-day sample data (dev only)</Text>

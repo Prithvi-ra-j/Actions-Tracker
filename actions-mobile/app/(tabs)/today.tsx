@@ -1,10 +1,11 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
-import Animated, { FadeInDown, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeInDown, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { COPY } from '../../src/copy';
 import { COLORS } from '../../src/theme/colors';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
@@ -14,6 +15,8 @@ import { SPACE } from '../../src/theme/spacing';
 import { daysBetween, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { completeOccurrence, summarizeToday, uncompleteOccurrence } from '../../src/core/occurrenceEngine';
+import { logFunnelEvent } from '../../src/db/funnelLog';
+import { ONBOARDING_ARRIVAL_KEY } from '../../src/db/onboardingCommit';
 import {
   occurrencesRepository,
   settingsRepository,
@@ -23,7 +26,8 @@ import {
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
-import { successHaptic } from '../../src/native/haptics';
+import { selectionHaptic, successHaptic } from '../../src/native/haptics';
+import { AnimatedCheck } from '../../src/ui/AnimatedCheck';
 import { Screen } from '../../src/ui/Screen';
 import { Pressable } from '../../src/ui/Pressable';
 import { EmptyState } from '../../src/ui/EmptyState';
@@ -31,97 +35,145 @@ import { Toast } from '../../src/ui/Toast';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { MotionItem } from '../../src/ui/MotionItem';
 import { MotionProgress } from '../../src/ui/MotionProgress';
+import { NumberRoll } from '../../src/ui/NumberRoll';
 
 type TodayRow = HabitRecord & { occurrence: OccurrenceRecord | null };
+type WeekDot = { date: string; label: string; completed: number; rest: boolean; isToday: boolean };
+
+const LIFETIME_MILESTONES = [1, 5, 10, 25, 50, 100, 365] as const;
+const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 let nextUndoId = 1;
 
 function HabitRow({ row, onComplete, onUncomplete, featured = false }: { row: TodayRow; onComplete: (row: TodayRow, version?: 'full' | 'tiny') => void; onUncomplete?: (row: TodayRow) => void; featured?: boolean }) {
   const offset = useSharedValue(0);
+  const crossedThreshold = useSharedValue(false);
+  const canComplete = row.occurrence?.status === 'expected' || row.occurrence?.status === 'unknown';
   const gesture = Gesture.Pan()
     .activeOffsetX([-8, 8])
     .onUpdate(event => {
-      if (event.translationX > 0) offset.value = Math.min(event.translationX, 120);
+      if (event.translationX > 0 && canComplete) {
+        offset.value = Math.min(event.translationX, 116);
+        if (offset.value >= 72 && !crossedThreshold.value) {
+          crossedThreshold.value = true;
+          runOnJS(selectionHaptic)();
+        } else if (offset.value < 72 && crossedThreshold.value) {
+          crossedThreshold.value = false;
+        }
+      }
     })
     .onEnd(() => {
-      if (offset.value > 72 && (row.occurrence?.status === 'expected' || row.occurrence?.status === 'unknown')) runOnJS(onComplete)(row);
+      if (offset.value >= 72 && canComplete) runOnJS(onComplete)(row);
+      crossedThreshold.value = false;
       offset.value = withSpring(0, SPRING.gentle);
     });
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  const revealStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, offset.value / 72),
+    transform: [{ scale: 0.75 + Math.min(0.3, offset.value / 260) }],
+  }));
 
   if (featured) {
     return (
-      <Animated.View entering={FadeInDown.duration(DURATION.enter)} style={{ backgroundColor: COLORS.cream, borderRadius: 24, padding: 18, marginBottom: 14 }}>
-        <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>Next up</Text>
-        <Text style={{ color: COLORS.ink, fontSize: 23, fontFamily: 'Geist_600SemiBold', marginTop: 16 }}>{row.name}</Text>
-        {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 16 }}>
-          <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: 24, backgroundColor: COLORS.darkButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-            <PrototypeIcon name="check" size={18} color={COLORS.white} />
-            <Text style={{ color: COLORS.white, fontFamily: 'Geist_600SemiBold' }}>Done</Text>
-          </Pressable>
-          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>Tiny version</Text></Pressable> : null}
+      <Animated.View
+        entering={FadeInDown.duration(DURATION.enter)}
+        layout={LinearTransition.springify().damping(22).stiffness(240)}
+        style={{ backgroundColor: COLORS.cream, borderRadius: RADII.hero, padding: 18, marginBottom: 14, overflow: 'hidden' }}
+      >
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+          <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>Next up</Text>
+          {typeof row.reminderTime === 'string' && row.reminderTime ? (
+            <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{row.reminderTime}</Text>
+          ) : null}
         </View>
-        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 12 }}>Tiny version · {row.tinyVersion}</Text> : null}
+        <Text style={{ color: COLORS.ink, fontSize: 28, lineHeight: 34, fontFamily: 'InstrumentSerif_400Regular', marginTop: 14 }}>{row.name}</Text>
+        {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 14, marginHorizontal: -18 }}>
+          <View style={{ width: 9, height: 18, borderTopRightRadius: 9, borderBottomRightRadius: 9, backgroundColor: COLORS.bg }} />
+          <View style={{ flex: 1, height: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, opacity: 0.42 }} />
+          <View style={{ width: 9, height: 18, borderTopLeftRadius: 9, borderBottomLeftRadius: 9, backgroundColor: COLORS.bg }} />
+        </View>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.darkButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+            <PrototypeIcon name="check" size={18} color={COLORS.cream} />
+            <Text style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold' }}>Done</Text>
+          </Pressable>
+          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>Tiny version</Text></Pressable> : null}
+        </View>
+        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 11 }}>Tiny · {row.tinyVersion}</Text> : null}
       </Animated.View>
     );
   }
 
   return (
-    <GestureDetector gesture={gesture}>
-      <Animated.View style={[animatedStyle, {
-        minHeight: 72,
-        marginBottom: 10,
-        borderRadius: RADII.card,
-        backgroundColor: COLORS.surface,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: 16,
-      }]}>
-        <Pressable accessibilityLabel={`View ${row.name} details`} onPress={() => router.push(`/habit/${row.id}`)} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
-          <Text style={{ color: COLORS.text, fontSize: 16, fontFamily: 'Geist_600SemiBold' }}>{row.name}</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4 }}>
-            {row.occurrence?.status === 'completed' ? 'Completed' : row.occurrence?.status === 'excused' ? 'Rest day' : row.occurrence ? 'Scheduled for today' : 'Not scheduled today'}
-          </Text>
-        </Pressable>
-        {row.occurrence && row.occurrence.status !== 'completed' && row.occurrence.status !== 'excused' ? (
-          <Pressable
-            accessibilityLabel={`Complete ${row.name}`}
-            accessibilityState={{ checked: false }}
-            onPress={() => onComplete(row)}
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 24,
-              borderWidth: 1.5,
-              borderColor: COLORS.muted,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <View />
-          </Pressable>
-        ) : row.occurrence?.status === 'completed' ? (
-          <Pressable
-            accessibilityLabel={`Mark ${row.name} incomplete`}
-            accessibilityState={{ checked: true }}
-            onPress={() => onUncomplete?.(row)}
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 24,
-              backgroundColor: COLORS.cream,
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <PrototypeIcon name="check" size={20} color={COLORS.ink} />
-          </Pressable>
-        ) : null}
+    <View style={{ marginBottom: 10, borderRadius: RADII.card, backgroundColor: COLORS.accentSoft, overflow: 'hidden' }}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          revealStyle,
+          { position: 'absolute', left: 20, top: 0, bottom: 0, justifyContent: 'center' },
+        ]}
+      >
+        <PrototypeIcon name="check" size={20} color={COLORS.accent} />
       </Animated.View>
-    </GestureDetector>
+      <GestureDetector gesture={gesture}>
+        <Animated.View style={[animatedStyle, {
+          minHeight: 72,
+          borderRadius: RADII.card,
+          backgroundColor: COLORS.surface,
+          borderWidth: 1,
+          borderColor: COLORS.border,
+          flexDirection: 'row',
+          alignItems: 'center',
+          padding: 16,
+        }]}>
+          <Pressable accessibilityLabel={`View ${row.name} details`} onPress={() => router.push(`/habit/${row.id}`)} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
+            <Text style={{ color: COLORS.text, fontSize: 16, fontFamily: 'Geist_600SemiBold' }}>{row.name}</Text>
+            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4 }}>
+              {row.occurrence?.status === 'completed'
+                ? row.occurrence.completionVersion === 'tiny' ? 'Tiny version logged' : 'Completed'
+                : row.occurrence?.status === 'excused'
+                  ? row.occurrence.reason === 'parked' ? 'Parked for tomorrow' : 'Rest day'
+                  : row.occurrence ? 'Scheduled for today' : 'Not scheduled today'}
+            </Text>
+          </Pressable>
+          {canComplete ? (
+            <Pressable
+              accessibilityLabel={`Complete ${row.name}`}
+              accessibilityState={{ checked: false }}
+              onPress={() => onComplete(row)}
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 24,
+                borderWidth: 1.5,
+                borderColor: COLORS.muted,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <View />
+            </Pressable>
+          ) : row.occurrence?.status === 'completed' ? (
+            <Pressable
+              accessibilityLabel={`Mark ${row.name} incomplete`}
+              accessibilityState={{ checked: true }}
+              onPress={() => onUncomplete?.(row)}
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: 24,
+                backgroundColor: COLORS.cream,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <AnimatedCheck size={20} color={COLORS.ink} />
+            </Pressable>
+          ) : null}
+        </Animated.View>
+      </GestureDetector>
+    </View>
   );
 }
 
@@ -131,12 +183,17 @@ export default function TodayScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [undo, setUndo] = useState<{ id: number; message: string; occurrence: OccurrenceRecord } | null>(null);
-  const [milestone, setMilestone] = useState(false);
+  const [milestone, setMilestone] = useState<number | null>(null);
+  const [lifetimeCompleted, setLifetimeCompleted] = useState(0);
+  const [weekDots, setWeekDots] = useState<WeekDot[]>([]);
+  const [arrivalNotice, setArrivalNotice] = useState<string | null>(null);
   const [welcomeBack, setWelcomeBack] = useState(false);
   const [restDay, setRestDay] = useState(false);
+  const [restReason, setRestReason] = useState<string | null>(null);
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [demoToast, setDemoToast] = useState<string | null>(null);
   const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
+  const seenMilestonesRef = useRef<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -146,11 +203,34 @@ export default function TodayScreen() {
       const yesterday = subtractDays(today, 1);
       const twoDaysAgo = subtractDays(today, 2);
       const { habits, occurrences: refreshed, restDates } = await syncAndSettleHabitOccurrences(today);
-      const lastActive = await settingsRepository.getById('lastActiveDate');
+      const [lastActive, arrival, reasonRecord] = await Promise.all([
+        settingsRepository.getById('lastActiveDate'),
+        settingsRepository.getById(ONBOARDING_ARRIVAL_KEY),
+        settingsRepository.getById(`restReason:${today}`),
+      ]);
+      if (arrival?.value === 'logged' || arrival?.value === 'ready') {
+        setArrivalNotice(arrival.value === 'logged' ? COPY.todayCopy.arrivedLogged : COPY.todayCopy.arrivedReady);
+        await settingsRepository.delete(ONBOARDING_ARRIVAL_KEY).catch(() => undefined);
+      }
+      setRestReason(typeof reasonRecord?.value === 'string' ? reasonRecord.value : null);
       setInDemoDb(isUsingDemoDatabase());
       setRestDay(restDates.has(today));
       setWelcomeBack(typeof lastActive?.value === 'string' && parseLocalDate(lastActive.value) !== null && daysBetween(lastActive.value, today) > 1);
       await settingsRepository.create({ id: 'lastActiveDate', key: 'lastActiveDate', value: today });
+      setLifetimeCompleted(refreshed.filter(item => item.status === 'completed').length);
+      const ribbon: WeekDot[] = [];
+      for (let i = 6; i >= 0; i -= 1) {
+        const d = subtractDays(today, i);
+        const weekday = parseLocalDate(d)?.getDay() ?? 0;
+        ribbon.push({
+          date: d,
+          label: DAY_LETTERS[weekday] ?? '',
+          completed: refreshed.filter(item => item.scheduledFor === d && item.status === 'completed').length,
+          rest: restDates.has(d),
+          isToday: d === today,
+        });
+      }
+      setWeekDots(ribbon);
       const activeHabits = habits.filter(habit => habit.status === 'active');
       setRows(activeHabits.map(habit => ({
         ...habit,
@@ -180,8 +260,8 @@ export default function TodayScreen() {
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (milestone) {
-        setMilestone(false);
+      if (milestone !== null) {
+        setMilestone(null);
         return true;
       }
       return false;
@@ -195,10 +275,18 @@ export default function TodayScreen() {
     const completed: OccurrenceRecord = completeOccurrence(previous, { primary: row.domain, secondary: row.secondaryDomain, primaryShare: row.primaryShare }, version, row.tinyVersion, new Date().toISOString());
     await occurrencesRepository.update(completed);
     await successHaptic();
+    const today = localDateStr();
+    const nextLifetime = lifetimeCompleted + 1;
+    setLifetimeCompleted(nextLifetime);
+    setWeekDots(current => current.map(dot => dot.date === today ? { ...dot, completed: dot.completed + 1 } : dot));
     setRows(current => current.map(item => item.id === row.id ? { ...item, occurrence: completed } : item));
-    setUndo({ id: Date.now(), message: 'Habit completed.', occurrence: previous });
-    const completedCount = rows.filter(item => item.occurrence?.status === 'completed').length + 1;
-    if (completedCount > 0 && completedCount % 5 === 0) setMilestone(true);
+    setUndo({ id: nextUndoId++, message: version === 'tiny' ? 'Tiny version logged.' : 'Habit completed.', occurrence: previous });
+    void logFunnelEvent(version === 'tiny' ? 'tiny_completed' : 'habit_completed');
+    if (LIFETIME_MILESTONES.includes(nextLifetime as (typeof LIFETIME_MILESTONES)[number]) && !seenMilestonesRef.current.has(nextLifetime)) {
+      seenMilestonesRef.current.add(nextLifetime);
+      setMilestone(nextLifetime);
+      void logFunnelEvent('milestone_reached', String(nextLifetime));
+    }
   }
 
   async function uncomplete(row: TodayRow) {
@@ -206,13 +294,18 @@ export default function TodayScreen() {
     const previous = { ...row.occurrence };
     const updated = uncompleteOccurrence(previous) as OccurrenceRecord;
     await occurrencesRepository.update(updated);
+    const today = localDateStr();
+    setLifetimeCompleted(current => Math.max(0, current - 1));
+    setWeekDots(current => current.map(dot => dot.date === today ? { ...dot, completed: Math.max(0, dot.completed - 1) } : dot));
     setRows(current => current.map(item => item.id === row.id ? { ...item, occurrence: updated } : item));
-    setUndo({ id: Date.now(), message: 'Marked incomplete.', occurrence: previous });
+    setUndo({ id: nextUndoId++, message: 'Marked incomplete.', occurrence: previous });
+    void logFunnelEvent('undo_tapped');
   }
 
   async function undoCompletion() {
     if (!undo) return;
     await occurrencesRepository.update(undo.occurrence);
+    void logFunnelEvent('undo_tapped');
     setUndo(null);
     await load();
   }
@@ -263,14 +356,36 @@ export default function TodayScreen() {
         await occurrencesRepository.update({ ...row.occurrence, status: 'excused', reason: 'rest_day' });
       }
     }
+    void logFunnelEvent('rest_day_tapped');
+    await load();
+  }
+
+  async function saveRestReason(reason: string) {
+    const today = localDateStr();
+    setRestReason(reason);
+    await settingsRepository.create({ id: `restReason:${today}`, key: `restReason:${today}`, value: reason });
+    await selectionHaptic();
+  }
+
+  async function parkOpenForTomorrow() {
+    for (const row of rows) {
+      if (row.occurrence && ['expected', 'unknown'].includes(row.occurrence.status)) {
+        await occurrencesRepository.update({ ...row.occurrence, status: 'excused', reason: 'parked' });
+      }
+    }
+    setDemoToast(COPY.todayCopy.parkedNotice);
     await load();
   }
 
   const { allDone, completed: completedCount, scheduled: scheduledCount } = summarizeToday(rows.map(row => row.occurrence?.status ?? null));
   const nextHabit = rows.find(row => row.occurrence?.status === 'expected' || row.occurrence?.status === 'unknown');
   const hour = new Date().getHours();
+  const isEvening = hour >= 18;
   const greeting = hour < 5 ? 'Late night.' : hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: '2-digit', month: 'short' }).format(new Date());
+  const milestoneMeta = milestone !== null
+    ? COPY.milestones[milestone as keyof typeof COPY.milestones] ?? { title: `${milestone} actions.`, body: 'Quiet evidence that keeps adding up.' }
+    : null;
 
   const listHeader = (
     <View>
@@ -329,6 +444,14 @@ export default function TodayScreen() {
         </View>
       </Animated.View>
       {!loading && !error && nextHabit ? <HabitRow row={nextHabit} onComplete={complete} onUncomplete={uncomplete} featured /> : null}
+      {!loading && arrivalNotice ? (
+        <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.accentBorder, padding: 14, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1 }}>{arrivalNotice}</Text>
+          <Pressable accessibilityLabel="Dismiss welcome note" pressSize="icon" onPress={() => setArrivalNotice(null)} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+            <PrototypeIcon name="close" size={14} color={COLORS.muted} />
+          </Pressable>
+        </View>
+      ) : null}
       {!loading && welcomeBack ? (
         <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 14, marginBottom: 12 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Welcome back.</Text>
@@ -336,28 +459,94 @@ export default function TodayScreen() {
         </View>
       ) : null}
       {!loading && restDay ? (
-        <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, padding: 14, marginBottom: 12 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Rest day.</Text>
+        <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 14, marginBottom: 12 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <PrototypeIcon name="rest" size={16} color={COLORS.cream} />
+            <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Rest day.</Text>
+          </View>
           <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4 }}>Your planned actions are excused today. You can return tomorrow.</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+            {COPY.restReasons.map(reason => {
+              const selected = restReason === reason;
+              return (
+                <Pressable
+                  key={reason}
+                  accessibilityLabel={`Rest reason ${reason}`}
+                  accessibilityState={{ selected }}
+                  onPress={() => void saveRestReason(reason)}
+                  style={{
+                    minHeight: 34,
+                    paddingHorizontal: 11,
+                    borderRadius: RADII.pill,
+                    borderWidth: 1,
+                    borderColor: selected ? COLORS.cream : COLORS.border,
+                    backgroundColor: selected ? COLORS.selectedSurface : 'transparent',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: selected ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{reason}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       ) : null}
       {!loading && !error && rows.length > 0 ? (
-        <Animated.View entering={FadeInDown.delay(CONTENT_STAGGER * 2).duration(DURATION.enter)} style={{ backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 20, padding: 16, marginBottom: 12 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Daily progress</Text>
+        <Animated.View entering={FadeInDown.delay(CONTENT_STAGGER * 2).duration(DURATION.enter)} style={{ backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card, padding: 16, marginBottom: 12 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Daily rhythm</Text>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{lifetimeCompleted} total</Text>
+            </View>
             {!restDay && !allDone ? (
-              <Pressable accessibilityLabel="Take a rest day" hitSlop={6} onPress={() => void markRestDay()} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2 }}>
-                <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Rest day</Text>
-              </Pressable>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                {isEvening ? (
+                  <Pressable accessibilityLabel="Park open habits for tomorrow" hitSlop={4} onPress={() => void parkOpenForTomorrow()} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2 }}>
+                    <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Close day</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable accessibilityLabel="Take a rest day" hitSlop={4} onPress={() => void markRestDay()} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2 }}>
+                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Rest day</Text>
+                </Pressable>
+              </View>
             ) : null}
           </View>
           <MotionProgress progress={scheduledCount > 0 ? completedCount / scheduledCount : 0} color={completedCount >= scheduledCount && scheduledCount > 0 ? COLORS.accent : COLORS.cream} style={{ marginTop: 12 }} />
+          {weekDots.length === 7 ? (
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.border }}>
+              {weekDots.map(dot => (
+                <View key={dot.date} style={{ alignItems: 'center', gap: 5, flex: 1 }}>
+                  <View
+                    style={{
+                      width: 10,
+                      height: 10,
+                      borderRadius: 5,
+                      backgroundColor: dot.completed > 0 ? COLORS.accent : dot.rest ? 'transparent' : COLORS.border,
+                      borderWidth: dot.rest ? 1 : dot.isToday && dot.completed === 0 ? 1 : 0,
+                      borderStyle: dot.rest ? 'dashed' : 'solid',
+                      borderColor: dot.rest ? COLORS.creamMuted : dot.isToday ? COLORS.cream : 'transparent',
+                    }}
+                  />
+                  <Text style={{ color: dot.isToday ? COLORS.text : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+                    {dot.label}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
         </Animated.View>
       ) : null}
       {!loading && !error && allDone ? (
-        <View style={{ marginBottom: 12 }}>
-          <EmptyState title="Day complete. Rest is part of pacing." />
-        </View>
+        <Animated.View entering={FadeInDown.duration(DURATION.enter)} style={{ marginBottom: 12, borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.accentBorder, backgroundColor: COLORS.surface, padding: 18 }}>
+          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.accent }}>{COPY.todayCopy.dayCompleteTitle}</Text>
+          <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 28, lineHeight: 34, marginTop: 6 }}>
+            {COPY.todayCopy.allDoneQuiet}
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 10 }}>
+            <NumberRoll value={lifetimeCompleted} style={{ fontSize: 32, color: COLORS.cream }} />
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>lifetime actions recorded</Text>
+          </View>
+        </Animated.View>
       ) : null}
     </View>
   );
@@ -465,22 +654,35 @@ export default function TodayScreen() {
           onDismiss={() => setDemoToast(null)}
         />
       ) : null}
-      {milestone ? (
+      {milestone !== null && milestoneMeta ? (
         <View
           accessibilityRole="alert"
-          style={{ position: 'absolute', left: 24, right: 24, top: 180, bottom: 180, borderRadius: 24, backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COLORS.accent, zIndex: 45 }}
+          style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: COLORS.overlay, alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 45 }}
         >
-          <Text style={{ ...TYPOGRAPHY.title, color: COLORS.accent }}>You showed up</Text>
-          <Text style={{ color: COLORS.text, fontSize: 16, marginTop: 8 }}>A small milestone worth noticing.</Text>
-          <View style={{ marginTop: 16, width: 160 }}>
+          <Animated.View
+            entering={FadeInDown.duration(DURATION.enter)}
+            style={{ width: '100%', borderRadius: RADII.hero, backgroundColor: COLORS.cream, padding: 24, overflow: 'hidden' }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+              <Text style={{ ...TYPOGRAPHY.label, color: COLORS.creamMuted }}>Lifetime milestone</Text>
+              <PrototypeIcon name="milestone" size={20} color={COLORS.ink} />
+            </View>
+            <NumberRoll value={milestone} style={{ fontSize: 72, color: COLORS.ink, marginTop: 8 }} />
+            <Text style={{ color: COLORS.ink, fontFamily: 'InstrumentSerif_400Regular', fontSize: 30, lineHeight: 36 }}>{milestoneMeta.title}</Text>
+            <Text style={{ color: COLORS.creamMuted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21, marginTop: 6 }}>{milestoneMeta.body}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 18, marginHorizontal: -24 }}>
+              <View style={{ width: 10, height: 20, borderTopRightRadius: 10, borderBottomRightRadius: 10, backgroundColor: COLORS.bg }} />
+              <View style={{ flex: 1, height: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, opacity: 0.45 }} />
+              <View style={{ width: 10, height: 20, borderTopLeftRadius: 10, borderBottomLeftRadius: 10, backgroundColor: COLORS.bg }} />
+            </View>
             <Pressable
               accessibilityLabel="Dismiss milestone"
-              onPress={() => setMilestone(false)}
-              style={{ minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center' }}
+              onPress={() => setMilestone(null)}
+              style={{ minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.darkButton, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Text style={{ color: COLORS.onAccent, fontFamily: 'Geist_600SemiBold' }}>Continue</Text>
+              <Text style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold' }}>Continue</Text>
             </Pressable>
-          </View>
+          </Animated.View>
         </View>
       ) : null}
     </Screen>
