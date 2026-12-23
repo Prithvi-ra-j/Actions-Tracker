@@ -13,6 +13,7 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
+import { Skeleton } from '../../src/ui/Skeleton';
 import { MotionItem } from '../../src/ui/MotionItem';
 import { RecapShareCard } from '../../src/ui/ShareCardPreview';
 
@@ -66,7 +67,7 @@ export default function RecapsScreen() {
   return (
     <Screen>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Recaps.</Text>
-      {loading ? <View style={{ height: 300, backgroundColor: COLORS.surface, borderRadius: 20 }} /> : error ? (
+      {loading ? <Skeleton height={300} borderRadius={24} /> : error ? (
         <View style={{ marginBottom: 20 }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>Could not load your recaps.</Text><Button label="Retry" onPress={() => void load()} /></View>
       ) : (
         <>

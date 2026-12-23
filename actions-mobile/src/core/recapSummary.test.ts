@@ -20,6 +20,20 @@ describe('recap summaries', () => {
     });
   });
 
+  it('never lets activeDays plus restDays exceed the 7-day week window', () => {
+    const summary = summarizeRecap([
+      { scheduledFor: '2026-12-01', status: 'completed' },
+      { scheduledFor: '2026-12-01', status: 'excused', reason: 'rest_day' },
+      { scheduledFor: '2026-12-02', status: 'excused', reason: 'rest_day' },
+    ], [
+      { date: '2026-12-02', type: 'gym_session' },
+      { date: '2026-12-03', type: 'manual_evidence' },
+    ], '2026-12-01', '2026-12-07');
+    expect(summary.activeDays).toBe(3);
+    expect(summary.restDays).toBe(0);
+    expect(summary.activeDays + summary.restDays).toBeLessThanOrEqual(7);
+  });
+
   it('creates stable previous-week and monthly ranges including leap-month ends', () => {
     expect(weekRange('2026-12-12', 1)).toEqual({ startDate: '2026-11-29', endDate: '2026-12-05' });
     expect(monthRange('2024-03-15', 1)).toEqual({ startDate: '2024-02-01', endDate: '2024-02-29' });

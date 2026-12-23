@@ -9,7 +9,9 @@ import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { RADII } from '../../src/theme/radii';
 import { learningsRepository, LearningRecord } from '../../src/db/launchRepositories';
 import { recordLearningPractice } from '../../src/db/learningPractice';
+import { successHaptic } from '../../src/native/haptics';
 import { Screen } from '../../src/ui/Screen';
+import { Skeleton } from '../../src/ui/Skeleton';
 import { ChapterFilter } from '../../src/ui/ChapterFilter';
 import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
@@ -54,6 +56,7 @@ export default function LearnScreen() {
     });
     setTitle('');
     setCreating(false);
+    await successHaptic();
     await load();
   }
 
@@ -67,6 +70,7 @@ export default function LearnScreen() {
 
   async function logPractice(topic: LearningRecord) {
     await recordLearningPractice(topic.id);
+    await successHaptic();
     await load();
   }
 
@@ -113,9 +117,9 @@ export default function LearnScreen() {
               autoFocus
               value={title}
               onChangeText={setTitle}
-              placeholder="Topic"
+              placeholder="Anything new you learned today?"
               placeholderTextColor={COLORS.muted}
-              accessibilityLabel="Learning topic"
+              accessibilityLabel="What did you learn?"
               style={{ minHeight: 48, borderRadius: 12, backgroundColor: COLORS.bg, borderWidth: 1, borderColor: COLORS.border, color: COLORS.text, paddingHorizontal: 14, marginBottom: 12 }}
             />
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -144,9 +148,12 @@ export default function LearnScreen() {
           </View>
         ) : null}
         {loading ? (
-          <View style={{ height: 72, borderRadius: RADII.card, backgroundColor: COLORS.surface }} />
+          <View style={{ gap: 12 }}>
+            <Skeleton height={120} />
+            <Skeleton height={120} />
+          </View>
         ) : topics.length === 0 ? (
-          <EmptyState title="Add one topic worth understanding." action="New topic" onAction={() => setCreating(true)} />
+          <EmptyState title="Anything new you learned today? It can be about anything." action="Add note" onAction={() => setCreating(true)} />
         ) : (
           <View style={{ gap: 12 }}>
             {topics.map(item => {

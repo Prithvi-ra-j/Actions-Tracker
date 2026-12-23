@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import Animated, { FadeInDown, FadeOutDown, useReducedMotion } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme/colors';
 import { DURATION, EXIT_EASING, MOTION_EASING } from '../theme/motion';
 import { useMotionPreference } from '../theme/MotionPreference';
@@ -24,6 +25,7 @@ export function Toast({
   duration?: number;
   toastKey?: string | number;
 }) {
+  const insets = useSafeAreaInsets();
   const osReduced = useReducedMotion();
   const { liteMotion } = useMotionPreference();
   const reduceMotion = osReduced || liteMotion;
@@ -50,7 +52,7 @@ export function Toast({
         position: 'absolute',
         left: SPACE.md,
         right: SPACE.md,
-        bottom: SPACE.sm,
+        bottom: insets.bottom + 94,
         minHeight: 54,
         borderRadius: RADII.control,
         backgroundColor: COLORS.cream,

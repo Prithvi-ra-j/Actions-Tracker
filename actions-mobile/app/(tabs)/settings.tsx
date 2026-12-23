@@ -48,6 +48,7 @@ import {
 import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
 import { LAUNCH_STORES } from '../../src/db/schema';
 import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
+import { computeTodayMetrics } from '../../src/core/activityMetrics';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { summarizeFunnelLog } from '../../src/db/funnelLog';
 import { clearAIProviderConfig } from '../../src/core/aiProvider';
@@ -96,22 +97,15 @@ export default function SettingsScreen() {
     Promise.all([habitsRepository.getAll(), occurrencesRepository.getAll()])
       .then(([habits, occurrences]) => {
         const today = localDateStr();
-        const active = habits.filter(h => h.status === 'active');
-        const todayOccs = occurrences.filter(o => o.scheduledFor === today);
-        const scheduledIds = new Set(todayOccs.map(o => o.habitId));
-        const scheduledHabits = active.filter(h => scheduledIds.has(h.id));
-        const openHabit = scheduledHabits.find(h => {
-          const occ = todayOccs.find(o => o.habitId === h.id);
-          return occ && (occ.status === 'expected' || occ.status === 'unknown');
-        }) ?? scheduledHabits[0] ?? active[0];
+        const metrics = computeTodayMetrics(habits, occurrences, today);
         const weekCompleted = Array.from({ length: 7 }, (_, i) => {
           const day = subtractDays(today, 6 - i);
           return occurrences.some(o => o.scheduledFor === day && o.status === 'completed');
         });
         setWidgetData({
-          habitName: openHabit?.name ?? 'Add a habit',
-          completedToday: todayOccs.filter(o => o.status === 'completed').length,
-          scheduledToday: scheduledHabits.length > 0 ? scheduledHabits.length : Math.max(todayOccs.length, 0),
+          habitName: metrics.nextHabit?.name ?? (metrics.allDone ? 'All done' : 'Add a habit'),
+          completedToday: metrics.completedCount,
+          scheduledToday: metrics.scheduledCount,
           weekCompleted,
         });
       })
@@ -438,7 +432,7 @@ export default function SettingsScreen() {
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Food data & licenses</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6, lineHeight: 20 }}>
-          Built-in Indian food suggestions in Body → Fuel are name-only curated entries; no nutrition values are claimed. No external food database is bundled because a redistributable license could not be verified. Enter nutrition values from package labels or your own estimates.
+          Online nutrition lookup in Body → Fuel uses Open Food Facts (ODbL open-data license) prioritized for India, showing verified per-100 g values when available. Built-in Hinglish suggestions are name-only and never invent nutrition numbers.
         </Text>
       </View>
       {__DEV__ ? (

@@ -67,15 +67,12 @@ describe('body workout tracking', () => {
 
   it('offers recent and curated movements with case-insensitive search', () => {
     const options = getExerciseLibrary('row', ['Cable row', 'Cable row']);
-    expect(options).toEqual([
-      'Cable row',
-      'One-arm dumbbell row',
-      'Bent-over row',
-      'Seated cable row',
-      'Chest-supported row',
-      'T-bar row',
-      'Indoor rowing',
-    ]);
+    expect(options[0]).toBe('Cable row');
+    expect(options).toContain('One-arm dumbbell row');
+    expect(options).toContain('Seated cable row');
+    expect(options).toContain('Renegade row');
+    expect(options).toContain('Indoor rowing');
+    expect(options.length).toBeLessThanOrEqual(12);
   });
 
   it('searches an expanded movement library and caps the unfiltered picker list', () => {
@@ -110,6 +107,8 @@ describe('body workout tracking', () => {
       serving: '',
       source: 'curated',
     });
+    expect(getFoodSuggestions('kela', recent, saved)[0]?.title).toBe('Banana');
+    expect(getFoodSuggestions('anda', recent, saved)[0]?.title).toBe('Egg / anda');
   });
 
   it('persists independent set values and rejects set-count mismatches', async () => {

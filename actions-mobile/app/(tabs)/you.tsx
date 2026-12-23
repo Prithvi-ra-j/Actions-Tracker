@@ -49,8 +49,8 @@ export default function YouScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
   const [actions, setActions] = useState(0);
   const [entries, setEntries] = useState<EvidenceLogRecord[]>([]);
-  const [identityLine, setIdentityLine] = useState('');
-  const [draftIdentity, setDraftIdentity] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [draftName, setDraftName] = useState('');
   const [editingProfile, setEditingProfile] = useState(false);
   const [editingEntry, setEditingEntry] = useState<string | null>(null);
   const [entryDraft, setEntryDraft] = useState('');
@@ -64,18 +64,18 @@ export default function YouScreen() {
   const load = useCallback(async () => {
     setError(false);
     try {
-      const [nextOverview, allOccurrences, nextEntries, profile] = await Promise.all([
+      const [nextOverview, allOccurrences, nextEntries, nameRecord] = await Promise.all([
         loadGrowthOverview(),
         occurrencesRepository.getAll(),
         listEvidenceLog(),
-        settingsRepository.getById('identityLine'),
+        settingsRepository.getById('displayName'),
       ]);
       setOverview(nextOverview);
       setActions(allOccurrences.filter(item => item.status === 'completed').length);
       setEntries(nextEntries);
-      const value = typeof profile?.value === 'string' ? profile.value : '';
-      setIdentityLine(value);
-      setDraftIdentity(value);
+      const value = typeof nameRecord?.value === 'string' ? nameRecord.value : '';
+      setDisplayName(value);
+      setDraftName(value);
     } catch {
       setError(true);
     } finally {
@@ -90,15 +90,15 @@ export default function YouScreen() {
   const calibrated = overview ? ACTIVE_GROWTH_AREAS.filter(area => overview.attributes[area.key]?.status === 'Calibrated').length : 0;
 
   async function saveProfile() {
-    const value = draftIdentity.trim().slice(0, 120);
+    const value = draftName.trim().slice(0, 60);
     try {
-      await settingsRepository.create({ id: 'identityLine', key: 'identityLine', value });
-      setIdentityLine(value);
-      setDraftIdentity(value);
+      await settingsRepository.create({ id: 'displayName', key: 'displayName', value });
+      setDisplayName(value);
+      setDraftName(value);
       setEditingProfile(false);
-      setNotice('Profile saved.');
+      setNotice('Name saved.');
     } catch {
-      setNotice('Could not save your profile. Please try again.');
+      setNotice('Could not save your name. Please try again.');
     }
   }
 
@@ -156,36 +156,37 @@ export default function YouScreen() {
 
   return (
     <Screen scrollRef={scrollRef}>
-      <Text style={label}>More · You</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>A record of you.</Text>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding: 16, marginTop: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card }}>
-        <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: COLORS.ink, fontSize: 27, fontFamily: 'InstrumentSerif_400Regular' }}>A</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular' }}>Your profile</Text>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 4 }}>{entries.length.toLocaleString('en-US')} logged · {actions.toLocaleString('en-US')} completed</Text>
-        </View>
-        <Pressable accessibilityLabel="Edit profile" onPress={() => setEditingProfile(value => !value)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}><PrototypeIcon name="note" color={COLORS.text} size={19} /></Pressable>
-      </View>
-      <Text style={{ ...label, marginTop: 18, marginBottom: 8 }}>Identity line</Text>
-      <View style={{ padding: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: 18 }}>
-        {editingProfile ? (
-          <>
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 8 }}>I’m someone who…</Text>
-            <TextInput value={draftIdentity} onChangeText={setDraftIdentity} maxLength={120} accessibilityLabel="Identity line" placeholder="keeps showing up for what matters" placeholderTextColor={COLORS.muted} style={inputStyle} />
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-              <Button label="Save profile" onPress={() => void saveProfile()} style={{ flex: 1 }} />
-              <Button label="Cancel" secondary onPress={() => { setDraftIdentity(identityLine); setEditingProfile(false); }} style={{ flex: 1 }} />
-            </View>
-          </>
-        ) : (
-          <Pressable accessibilityLabel="Edit identity line" onPress={() => setEditingProfile(true)} style={{ minHeight: 44, justifyContent: 'center' }}>
-            <Text style={{ color: identityLine ? COLORS.text : COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15 }}>
-              {identityLine ? `“I’m someone who ${identityLine}.”` : 'Add a line about the person you are becoming.'}
+      <Text style={label}>More · Profile</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>Profile.</Text>
+      <View style={{ padding: 16, marginTop: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+          <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: COLORS.ink, fontSize: 27, fontFamily: 'InstrumentSerif_400Regular' }}>
+              {(displayName.trim()[0] ?? 'A').toUpperCase()}
             </Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: COLORS.text, fontSize: 26, lineHeight: 32, fontFamily: 'InstrumentSerif_400Regular' }}>
+              {displayName.trim() || 'Add your name'}
+            </Text>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 2 }}>
+              {entries.length.toLocaleString('en-US')} entries · {actions.toLocaleString('en-US')} completions
+            </Text>
+          </View>
+          <Pressable accessibilityLabel="Edit name" onPress={() => setEditingProfile(value => !value)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <PrototypeIcon name="note" color={COLORS.text} size={19} />
           </Pressable>
-        )}
+        </View>
+        {editingProfile ? (
+          <View style={{ marginTop: 14 }}>
+            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 6 }}>Your name</Text>
+            <TextInput value={draftName} onChangeText={setDraftName} maxLength={60} accessibilityLabel="Your name" placeholder="Enter your name" placeholderTextColor={COLORS.muted} style={inputStyle} />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              <Button label="Save" onPress={() => void saveProfile()} style={{ flex: 1 }} />
+              <Button label="Cancel" secondary onPress={() => { setDraftName(displayName); setEditingProfile(false); }} style={{ flex: 1 }} />
+            </View>
+          </View>
+        ) : null}
       </View>
 
       <Text style={{ ...label, marginTop: 24, marginBottom: 8 }}>Your activity</Text>

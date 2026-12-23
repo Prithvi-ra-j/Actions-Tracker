@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { FlashList } from '@shopify/flash-list';
-import Animated, { FadeInDown, LinearTransition, runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { FadeInDown, LinearTransition, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COPY } from '../../src/copy';
@@ -14,7 +14,8 @@ import { RADII } from '../../src/theme/radii';
 import { SPACE } from '../../src/theme/spacing';
 import { daysBetween, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
-import { completeOccurrence, summarizeToday, uncompleteOccurrence } from '../../src/core/occurrenceEngine';
+import { computeTodayMetrics } from '../../src/core/activityMetrics';
+import { completeOccurrence, uncompleteOccurrence } from '../../src/core/occurrenceEngine';
 import { logFunnelEvent } from '../../src/db/funnelLog';
 import { ONBOARDING_ARRIVAL_KEY } from '../../src/db/onboardingCommit';
 import {
@@ -36,6 +37,7 @@ import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { MotionItem } from '../../src/ui/MotionItem';
 import { MotionProgress } from '../../src/ui/MotionProgress';
 import { NumberRoll } from '../../src/ui/NumberRoll';
+import { Skeleton } from '../../src/ui/Skeleton';
 
 type TodayRow = HabitRecord & { occurrence: OccurrenceRecord | null };
 type WeekDot = { date: string; label: string; completed: number; rest: boolean; isToday: boolean };
@@ -45,32 +47,57 @@ const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 let nextUndoId = 1;
 
-function HabitRow({ row, onComplete, onUncomplete, featured = false }: { row: TodayRow; onComplete: (row: TodayRow, version?: 'full' | 'tiny') => void; onUncomplete?: (row: TodayRow) => void; featured?: boolean }) {
+let swipeHintShown = false;
+
+function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHint = false }: { row: TodayRow; onComplete: (row: TodayRow, version?: 'full' | 'tiny') => void; onUncomplete?: (row: TodayRow) => void; featured?: boolean; showSwipeHint?: boolean }) {
+  const reduced = useReducedMotion();
   const offset = useSharedValue(0);
   const crossedThreshold = useSharedValue(false);
   const canComplete = row.occurrence?.status === 'expected' || row.occurrence?.status === 'unknown';
+
+  useEffect(() => {
+    if (!showSwipeHint || !canComplete || reduced || swipeHintShown) return;
+    swipeHintShown = true;
+    offset.set(
+      withDelay(
+        650,
+        withSequence(
+          withTiming(18, { duration: 240 }),
+          withSpring(0, SPRING.gentle),
+        ),
+      ),
+    );
+  }, [canComplete, offset, reduced, showSwipeHint]);
+
   const gesture = Gesture.Pan()
     .activeOffsetX([-8, 8])
     .onUpdate(event => {
-      if (event.translationX > 0 && canComplete) {
-        offset.value = Math.min(event.translationX, 116);
-        if (offset.value >= 72 && !crossedThreshold.value) {
-          crossedThreshold.value = true;
+      if (!canComplete) return;
+      if (event.translationX >= 0) {
+        offset.set(Math.min(event.translationX, 116));
+        if (offset.get() >= 72 && !crossedThreshold.get()) {
+          crossedThreshold.set(true);
           runOnJS(selectionHaptic)();
-        } else if (offset.value < 72 && crossedThreshold.value) {
-          crossedThreshold.value = false;
+        } else if (offset.get() < 72 && crossedThreshold.get()) {
+          crossedThreshold.set(false);
         }
+      } else {
+        // Rubber-band resistance on the non-actionable left pull.
+        offset.set(-Math.min(Math.abs(event.translationX) * 0.16, 22));
       }
     })
-    .onEnd(() => {
-      if (offset.value >= 72 && canComplete) runOnJS(onComplete)(row);
-      crossedThreshold.value = false;
-      offset.value = withSpring(0, SPRING.gentle);
+    .onEnd(event => {
+      // Velocity flick OR distance threshold completes cleanly (Apple HIG feel).
+      if (canComplete && (offset.get() >= 72 || event.velocityX >= 650)) {
+        runOnJS(onComplete)(row);
+      }
+      crossedThreshold.set(false);
+      offset.set(withSpring(0, SPRING.gentle));
     });
-  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }));
+  const animatedStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.get() }] }));
   const revealStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, offset.value / 72),
-    transform: [{ scale: 0.75 + Math.min(0.3, offset.value / 260) }],
+    opacity: Math.max(0, Math.min(1, offset.get() / 72)),
+    transform: [{ scale: 0.75 + Math.max(0, Math.min(0.3, offset.get() / 260)) }],
   }));
 
   if (featured) {
@@ -357,6 +384,7 @@ export default function TodayScreen() {
         await occurrencesRepository.update({ ...row.occurrence, status: 'excused', reason: 'rest_day' });
       }
     }
+    await selectionHaptic();
     void logFunnelEvent('rest_day_tapped');
     await load();
   }
@@ -379,6 +407,7 @@ export default function TodayScreen() {
       }
     }
     setRestReason(null);
+    await selectionHaptic();
     await load();
   }
 
@@ -388,19 +417,19 @@ export default function TodayScreen() {
         await occurrencesRepository.update({ ...row.occurrence, status: 'excused', reason: 'parked' });
       }
     }
+    await selectionHaptic();
     setDemoToast(COPY.todayCopy.parkedNotice);
     await load();
   }
 
-  const { allDone, completed: completedCount, scheduled: scheduledCount } = summarizeToday(rows.map(row => row.occurrence?.status ?? null));
-  const openScheduled = rows
-    .filter(row => row.occurrence?.status === 'expected' || row.occurrence?.status === 'unknown')
-    .sort((a, b) => {
-      const aTime = typeof a.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(a.reminderTime) ? a.reminderTime : '99:99';
-      const bTime = typeof b.reminderTime === 'string' && /^\d{2}:\d{2}$/.test(b.reminderTime) ? b.reminderTime : '99:99';
-      return aTime.localeCompare(bTime);
-    });
-  const nextHabit = restDay ? undefined : openScheduled[0];
+  const todayStr = localDateStr();
+  const todayOccurrences = rows.flatMap(row => (row.occurrence ? [row.occurrence] : []));
+  const { allDone, completedCount, scheduledCount, nextHabit } = computeTodayMetrics(
+    rows,
+    todayOccurrences,
+    todayStr,
+    restDay,
+  );
   const hour = new Date().getHours();
   const isEvening = hour >= 18;
   const greeting = hour < 5 ? 'Late night.' : hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
@@ -590,7 +619,9 @@ export default function TodayScreen() {
           ListEmptyComponent={
             loading ? (
               <View style={{ gap: 10 }}>
-                {[1, 2, 3].map(item => <View key={item} style={{ height: 72, borderRadius: RADII.card, backgroundColor: COLORS.surface }} />)}
+                <Skeleton height={156} borderRadius={RADII.hero} />
+                <Skeleton height={72} />
+                <Skeleton height={72} />
               </View>
             ) : error ? (
               <EmptyState title={error} action="Retry" onAction={() => void load()} />
@@ -648,7 +679,11 @@ export default function TodayScreen() {
           }
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: SPACE.contentBottom }}
-          renderItem={({ item, index }) => <MotionItem index={index}><HabitRow row={item} onComplete={complete} onUncomplete={uncomplete} /></MotionItem>}
+          renderItem={({ item, index }) => (
+            <MotionItem index={index}>
+              <HabitRow row={item} onComplete={complete} onUncomplete={uncomplete} showSwipeHint={index === 0} />
+            </MotionItem>
+          )}
         />
         <View pointerEvents="none" style={{ position: 'absolute', top: -SPACE.md, left: -SPACE.screen, right: -SPACE.screen, height: 26, zIndex: 15 }}>
           <Svg width="100%" height="100%">

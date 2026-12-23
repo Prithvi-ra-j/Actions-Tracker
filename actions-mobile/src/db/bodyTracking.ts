@@ -66,38 +66,68 @@ const HIDE_NUTRITION_SETTING = 'bodyHideNutritionNumbers';
 const SAVED_MEALS_SETTING = 'bodySavedMeals';
 
 export const COMMON_EXERCISES = [
-  'Bodyweight squat', 'Goblet squat', 'Barbell squat', 'Front squat', 'Box squat',
-  'Reverse lunge', 'Walking lunge', 'Split squat', 'Bulgarian split squat', 'Step-up',
-  'Leg press', 'Leg extension', 'Hamstring curl', 'Calf raise', 'Romanian deadlift',
-  'Conventional deadlift', 'Sumo deadlift', 'Trap-bar deadlift', 'Good morning',
-  'Glute bridge', 'Hip thrust', 'Kettlebell swing', 'Farmer carry',
-  'Push-up', 'Incline push-up', 'Knee push-up', 'Diamond push-up', 'Dumbbell bench press',
-  'Barbell bench press', 'Incline dumbbell press', 'Incline barbell press', 'Chest fly',
-  'Overhead press', 'Dumbbell shoulder press', 'Lateral raise', 'Front raise',
-  'Triceps pushdown', 'Overhead triceps extension', 'Bench dip',
-  'One-arm dumbbell row', 'Bent-over row', 'Cable row', 'Seated cable row',
-  'Chest-supported row', 'T-bar row', 'Lat pulldown', 'Assisted pull-up',
-  'Pull-up', 'Chin-up', 'Face pull', 'Reverse fly', 'Dumbbell curl', 'Hammer curl',
-  'Plank', 'Side plank', 'Dead bug', 'Bird dog', 'Crunch', 'Bicycle crunch',
-  'Leg raise', 'Hanging knee raise', 'Russian twist', 'Mountain climber', 'Burpee',
-  'Jumping jack', 'High knees', 'Brisk walk', 'Hiking', 'Easy jog', 'Running',
-  'Stationary bike', 'Outdoor cycling', 'Indoor rowing', 'Swimming', 'Elliptical',
-  'Stair climbing', 'Jump rope', 'Dancing',
+  // Strength — Barbell & Free Weights
+  'Barbell squat', 'Front squat', 'Box squat', 'Hack squat', 'Goblet squat', 'Bulgarian split squat', 'Split squat',
+  'Reverse lunge', 'Walking lunge', 'Dumbbell lunge', 'Step-up', 'Conventional deadlift', 'Sumo deadlift',
+  'Romanian deadlift', 'Dumbbell Romanian deadlift', 'Trap-bar deadlift', 'Good morning', 'Hip thrust',
+  'Barbell bench press', 'Incline barbell press', 'Decline barbell press', 'Dumbbell bench press',
+  'Incline dumbbell press', 'Dumbbell chest fly', 'Overhead press', 'Arnold press', 'Dumbbell shoulder press',
+  'Lateral raise', 'Front raise', 'Rear delt fly', 'Bent-over barbell row', 'Pendlay row',
+  'One-arm dumbbell row', 'Chest-supported dumbbell row', 'T-bar row', 'Barbell curl', 'Dumbbell curl',
+  'Hammer curl', 'Preacher curl', 'Skull crusher', 'Overhead triceps extension', 'Shrug', 'Calf raise',
+  'Seated calf raise', 'Farmer carry', 'Suitcase carry', 'Kettlebell swing', 'Turkish get-up',
+  // Strength — Machines
+  'Leg press', 'Leg extension', 'Seated leg curl', 'Lying leg curl', 'Hip abduction machine', 'Hip adduction machine',
+  'Chest press machine', 'Incline chest press machine', 'Pec deck fly', 'Shoulder press machine',
+  'Lat pulldown', 'Close-grip lat pulldown', 'Seated cable row', 'Machine row', 'Assisted pull-up',
+  'Assisted dip', 'Smith machine squat', 'Smith machine bench press', 'Smith machine shoulder press',
+  'Back extension machine', 'Ab crunch machine',
+  // Strength — Cables
+  'Cable fly', 'Low-to-high cable fly', 'High-to-low cable fly', 'Cable row', 'Single-arm cable row',
+  'Cable face pull', 'Cable lateral raise', 'Cable bicep curl', 'Rope hammer curl', 'Triceps rope pushdown',
+  'Straight-bar triceps pushdown', 'Overhead cable triceps extension', 'Cable woodchopper', 'Cable pull-through',
+  'Cable crunch', 'Pallof press',
+  // Strength — Dumbbell + Bodyweight / Hybrid Combos
+  'Weighted pull-up', 'Weighted chin-up', 'Weighted dip', 'Weighted push-up', 'Dumbbell thruster',
+  'Renegade row', 'Devil press', 'Man maker', 'Burpee with dumbbells', 'Weighted step-up',
+  'Weighted glute bridge', 'Dumbbell clean and press',
+  // Bodyweight & Calisthenics
+  'Bodyweight squat', 'Jump squat', 'Glute bridge', 'Single-leg glute bridge', 'Push-up', 'Incline push-up',
+  'Knee push-up', 'Diamond push-up', 'Archer push-up', 'Pike push-up', 'Pull-up', 'Chin-up',
+  'Inverted row', 'Dips', 'Bench dip', 'Handstand hold', 'L-sit hold', 'Dead hang',
+  'Plank', 'Side plank', 'Hollow hold', 'Wall sit', 'Dead bug', 'Bird dog',
+  'Crunch', 'Bicycle crunch', 'Reverse crunch', 'Leg raise', 'Hanging knee raise', 'Hanging leg raise',
+  'Russian twist', 'Mountain climber', 'Burpee', 'Jumping jack', 'High knees',
+  // Cardio & Conditioning
+  'Brisk walk', 'Incline treadmill walk', 'Easy jog', 'Running', 'Tempo run', 'Interval sprints',
+  'Hiking', 'StairMaster', 'Stair climbing', 'Stationary bike', 'Assault bike', 'Outdoor cycling',
+  'Indoor rowing', 'Swimming', 'Elliptical', 'Jump rope', 'Battle ropes', 'Sled push', 'Sled pull',
+  'Dancing', 'Table tennis', 'Badminton', 'Football', 'Basketball', 'Cricket',
 ] as const;
 
 export const STARTER_WORKOUT_TEMPLATES = [
-  { title: 'Full body basics', exercises: ['Bodyweight squat', 'Push-up', 'One-arm dumbbell row', 'Glute bridge'] },
-  { title: 'Upper body', exercises: ['Push-up', 'One-arm dumbbell row', 'Overhead press', 'Plank'] },
-  { title: 'Lower body', exercises: ['Goblet squat', 'Romanian deadlift', 'Reverse lunge', 'Calf raise'] },
+  { title: 'Full body basics', exercises: ['Goblet squat', 'Push-up', 'One-arm dumbbell row', 'Glute bridge'] },
+  { title: 'Upper body', exercises: ['Dumbbell bench press', 'Lat pulldown', 'Overhead press', 'Cable face pull'] },
+  { title: 'Lower body', exercises: ['Barbell squat', 'Romanian deadlift', 'Leg press', 'Seated leg curl'] },
   { title: 'Gentle movement', exercises: ['Brisk walk', 'Bodyweight squat', 'Bird dog'] },
 ] as const;
 
-const CARDIO_NAME = /\b(cardio|run|running|jog|jogging|walk|walking|bike|biking|cycle|cycling|rowing|rower|swim|swimming|elliptical|treadmill|jump rope|spin class|hike|hiking|stair climbing|dancing)\b/i;
-const BODYWEIGHT_NAME = /\b(plank|push.?up|bodyweight|dead bug|bird dog|jumping jack|burpee|mountain climber|crunch|leg raise|high knees)\b/i;
+const KNOWN_EXERCISE_MAP = new Map<string, string>(COMMON_EXERCISES.map(name => [name.toLowerCase(), name]));
+const CARDIO_NAME = /\b(cardio|run|running|jog|jogging|sprint|sprints|walk|walking|bike|biking|cycle|cycling|rowing|rower|swim|swimming|elliptical|treadmill|stairmaster|stair climbing|jump rope|battle ropes|sled push|sled pull|spin class|hike|hiking|dancing|table tennis|badminton|football|basketball|cricket)\b/i;
+const WEIGHTED_STRENGTH_NAME = /\b(barbell|dumbbell|kettlebell|cable|machine|smith|weighted|press|squat|deadlift|row|pulldown|curl|pushdown|extension|raise|fly|flye|lunge|step-up|hip thrust|leg press|pec deck|woodchopper|pallof|thruster|shrug|carry|clean|calf raise|rdl|ohp|turkish get-up|devil press|man maker|good morning|pull-through|face pull)\b/i;
+const PURE_BODYWEIGHT_NAME = /\b(bodyweight|plank|push.?up|pull.?up|chin.?up|dip|dips|dead hang|handstand|l-sit|hollow hold|wall sit|dead bug|bird dog|jumping jack|burpee|mountain climber|crunch|leg raise|knee raise|russian twist|high knees|glute bridge|inverted row|jump squat)\b/i;
+
+export function isKnownExercise(name: string): boolean {
+  return KNOWN_EXERCISE_MAP.has(name.trim().toLowerCase());
+}
 
 export function inferExerciseKind(name: string): ExerciseKind {
-  if (CARDIO_NAME.test(name)) return 'cardio';
-  if (BODYWEIGHT_NAME.test(name)) return 'bodyweight';
+  const clean = name.trim();
+  if (CARDIO_NAME.test(clean) && !/cable row|barbell row|dumbbell row|machine row|inverted row|t-bar row|upright row|renegade row/i.test(clean)) return 'cardio';
+  if (/bodyweight squat|jump squat|inverted row|glute bridge|burpee(?! with dumbbells)/i.test(clean) && !/weighted|dumbbell|barbell/i.test(clean)) return 'bodyweight';
+  if (WEIGHTED_STRENGTH_NAME.test(clean) && !/assisted/i.test(clean)) return 'strength';
+  if (/assisted pull-up|assisted dip/i.test(clean)) return 'strength';
+  if (PURE_BODYWEIGHT_NAME.test(clean)) return 'bodyweight';
   return 'strength';
 }
 
@@ -120,10 +150,71 @@ export type BodyWellnessEntry = DocumentRecord & {
 
 export const CURATED_INDIA_FOODS = [
   'Idli', 'Plain dosa', 'Masala dosa', 'Sambar', 'Coconut chutney', 'Poha',
-  'Upma', 'Roti / chapati', 'Plain rice', 'Dal', 'Rajma', 'Chole',
-  'Paneer bhurji', 'Curd / dahi', 'Khichdi', 'Aloo paratha', 'Besan chilla',
-  'Vegetable pulao', 'Lemon rice', 'Thepla', 'Sprouts chaat', 'Banana',
+  'Upma', 'Roti / chapati', 'Phulka', 'Plain rice', 'Dal', 'Toor dal', 'Moong dal',
+  'Rajma', 'Chole', 'Chana', 'Paneer', 'Paneer bhurji', 'Curd / dahi', 'Chaas / buttermilk',
+  'Lassi', 'Khichdi', 'Aloo paratha', 'Paneer paratha', 'Besan chilla', 'Moong dal chilla',
+  'Vegetable pulao', 'Lemon rice', 'Thepla', 'Sprouts chaat', 'Makhana', 'Sattu drink',
+  'Egg / anda', 'Boiled eggs', 'Omelette', 'Chicken breast', 'Chicken curry', 'Fish curry',
+  'Tofu', 'Oats', 'Whey protein', 'Peanut butter', 'Milk / doodh', 'Chai',
+  'Banana', 'Apple', 'Almonds / badam', 'Sabzi',
 ] as const;
+
+const FOOD_ALIASES: Record<string, string[]> = {
+  'roti / chapati': ['roti', 'chapati', 'chappati', 'phulka', 'fulka', 'gehu'],
+  'plain rice': ['rice', 'chawal', 'bhat', 'anna'],
+  'dal': ['dal', 'daal', 'dahl', 'lentil'],
+  'curd / dahi': ['curd', 'dahi', 'yogurt', 'perugu', 'thayir'],
+  'chaas / buttermilk': ['chaas', 'chhas', 'buttermilk', 'mattha'],
+  'egg / anda': ['egg', 'eggs', 'anda', 'ande', 'muttai', 'guddu'],
+  'chicken breast': ['chicken', 'murgi', 'murga', 'kodi'],
+  'chicken curry': ['chicken', 'murgi', 'murga'],
+  'milk / doodh': ['milk', 'doodh', 'dudh', 'paal'],
+  'banana': ['banana', 'kela', 'kele'],
+  'almonds / badam': ['almond', 'almonds', 'badam'],
+  'chole': ['chole', 'chana', 'chickpea', 'kabuli'],
+  'paneer': ['paneer', 'panir', 'cottage cheese'],
+  'sattu drink': ['sattu', 'satttu'],
+  'whey protein': ['whey', 'protein', 'shake'],
+  'sabzi': ['sabzi', 'sabji', 'subzi', 'bhaji', 'veg'],
+};
+
+const SAVED_WORKOUTS_SETTING = 'bodySavedWorkouts';
+export type SavedWorkoutTemplate = { title: string; exercises: string[] };
+
+export async function loadSavedWorkouts(): Promise<SavedWorkoutTemplate[]> {
+  const record = await settingsRepository.getById(SAVED_WORKOUTS_SETTING);
+  if (!Array.isArray(record?.value)) return [];
+  return record.value.filter(
+    (item): item is SavedWorkoutTemplate =>
+      typeof item === 'object' &&
+      item !== null &&
+      typeof (item as SavedWorkoutTemplate).title === 'string' &&
+      Array.isArray((item as SavedWorkoutTemplate).exercises),
+  );
+}
+
+export async function saveWorkoutTemplate(template: SavedWorkoutTemplate): Promise<SavedWorkoutTemplate[]> {
+  const title = template.title.trim();
+  if (!title) throw new Error('Enter a workout name before saving.');
+  const seen = new Set<string>();
+  const exercises: string[] = [];
+  for (const raw of template.exercises) {
+    const clean = raw.trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) throw new Error(`Duplicate exercise: ${clean}. Remove the duplicate first.`);
+    seen.add(key);
+    exercises.push(clean);
+  }
+  if (!exercises.length) throw new Error('Add at least one exercise.');
+  const existing = await loadSavedWorkouts();
+  if (existing.some(item => item.title.trim().toLowerCase() === title.toLowerCase())) {
+    throw new Error(`A workout named "${title}" already exists. Choose a different name.`);
+  }
+  const next = [{ title, exercises }, ...existing].slice(0, 20);
+  await settingsRepository.create({ id: SAVED_WORKOUTS_SETTING, key: SAVED_WORKOUTS_SETTING, value: next });
+  return next;
+}
 
 export function getFoodSuggestions(
   query: string,
@@ -167,7 +258,13 @@ export function getFoodSuggestions(
     .map(title => ({ title, serving: '', source: 'curated' }));
   const seen = new Set<string>();
   return [...loggedOptions, ...curatedOptions]
-    .filter(option => !normalizedQuery || option.title.toLocaleLowerCase().includes(normalizedQuery))
+    .filter(option => {
+      if (!normalizedQuery) return true;
+      const key = option.title.toLocaleLowerCase();
+      if (key.includes(normalizedQuery)) return true;
+      const aliases = FOOD_ALIASES[key];
+      return aliases ? aliases.some(alias => alias.includes(normalizedQuery) || normalizedQuery.includes(alias)) : false;
+    })
     .filter(option => {
       const key = `${option.title.trim().toLocaleLowerCase()}|${option.serving.trim().toLocaleLowerCase()}`;
       if (!key || seen.has(key)) return false;

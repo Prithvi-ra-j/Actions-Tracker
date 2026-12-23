@@ -1,7 +1,7 @@
 import { View } from 'react-native';
 import Animated, { FadeInRight, useReducedMotion } from 'react-native-reanimated';
 import { COPY } from '../../copy';
-import { ACTIVE_GROWTH_AREAS, GROWTH_AREAS, GrowthAreaKey } from '../../data/growthAreas';
+import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../../data/growthAreas';
 import { STARTER_HABITS, StarterHabit } from '../../data/habitTemplates';
 import { AXIS_COLORS, COLORS } from '../../theme/colors';
 import { DURATION, MOTION_EASING } from '../../theme/motion';
@@ -66,7 +66,6 @@ export function BeatFocus({
   const osReduced = useReducedMotion();
   const { liteMotion } = useMotionPreference();
   const reduceMotion = osReduced || liteMotion;
-  const comingSoon = GROWTH_AREAS.filter(area => area.comingSoon);
 
   return (
     <Animated.View
@@ -137,28 +136,6 @@ export function BeatFocus({
             );
           })}
         </View>
-
-        {comingSoon.length > 0 ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-            <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Coming next</Text>
-            {comingSoon.map(area => (
-              <View
-                key={area.key}
-                accessibilityLabel={`${area.label}, coming next`}
-                style={{
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: RADII.pill,
-                  borderWidth: 1,
-                  borderStyle: 'dashed',
-                  borderColor: COLORS.border,
-                }}
-              >
-                <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12 }}>{area.label}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
       </View>
 
       <View style={{ marginTop: 28 }}>

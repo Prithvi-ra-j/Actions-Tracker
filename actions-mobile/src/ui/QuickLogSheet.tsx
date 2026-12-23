@@ -363,13 +363,10 @@ export function QuickLogSheet({
             <GestureDetector gesture={dragDismiss}>
               <View style={{ paddingBottom: SPACE.xs }}>
                 <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 10 }} />
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', minHeight: 28, marginBottom: 6 }}>
                   <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>
                     {kind ? `Capture · ${kind === 'reading' ? 'learning' : kind}` : 'Capture'}
                   </Text>
-                  <Pressable accessibilityLabel="Close quick log" pressSize="icon" hitSlop={2} onPress={close} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
-                    <PrototypeIcon name="close" size={16} color={COLORS.muted} />
-                  </Pressable>
                 </View>
               </View>
             </GestureDetector>

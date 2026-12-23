@@ -40,9 +40,15 @@ const moreItems: { name: string; title: string; icon: PrototypeIconName; href: H
 const moreRoutes = moreItems.map(item => item.name);
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
-type BarProps = TabBarProps & { menuOpen: boolean; setMenuOpen: (open: boolean) => void; onBarHeight: (height: number) => void };
+type BarProps = TabBarProps & {
+  menuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
+  quickLogOpen: boolean;
+  setQuickLogOpen: (open: boolean) => void;
+  onBarHeight: (height: number) => void;
+};
 
-function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, onBarHeight }: BarProps) {
+function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, quickLogOpen, setQuickLogOpen, onBarHeight }: BarProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const compact = width < 360;
@@ -51,7 +57,6 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   const reduceMotion = osReduced || liteMotion;
   const bodySection = useBodySection();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [quickLogOpen, setQuickLogOpen] = useState(false);
   const [itemsWidth, setItemsWidth] = useState(0);
   const active = state.routes[state.index]?.name;
   const inBody = active === 'body' && !menuOpen;
@@ -77,6 +82,9 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
 
   const addRotateStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: withSpring(quickLogOpen ? '45deg' : '0deg', SPRING.snap) }],
+  }));
+  const moreRotateStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: withSpring(menuOpen ? '90deg' : '0deg', SPRING.snap) }],
   }));
 
   useEffect(() => {
@@ -286,7 +294,13 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                       overflow: 'hidden',
                     }}
                   >
-                    <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.muted} />
+                    {!inBody && item.key === 'more' && !reduceMotion ? (
+                      <Animated.View style={moreRotateStyle}>
+                        <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.muted} />
+                      </Animated.View>
+                    ) : (
+                      <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.muted} />
+                    )}
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
@@ -332,7 +346,17 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
 
 export default function TabLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
+  const overlayOpen = menuOpen || quickLogOpen;
+  const depthStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: reduceMotion ? 1 : withSpring(overlayOpen ? 0.968 : 1, SPRING.sheet) }],
+    borderRadius: reduceMotion ? 0 : withTiming(overlayOpen ? 20 : 0, { duration: DURATION.state, easing: MOTION_EASING }),
+    overflow: 'hidden',
+  }));
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -347,15 +371,24 @@ export default function TabLayout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <View
-        style={{ flex: 1 }}
+      <Animated.View
+        style={[{ flex: 1 }, depthStyle]}
         importantForAccessibility={menuOpen ? 'no-hide-descendants' : 'auto'}
         accessibilityElementsHidden={menuOpen}
         pointerEvents={menuOpen ? 'none' : 'auto'}
       >
         <Tabs
           backBehavior="initialRoute"
-          tabBar={props => <FloatingTabBar {...props} menuOpen={menuOpen} setMenuOpen={setMenuOpen} onBarHeight={setBarHeight} />}
+          tabBar={props => (
+            <FloatingTabBar
+              {...props}
+              menuOpen={menuOpen}
+              setMenuOpen={setMenuOpen}
+              quickLogOpen={quickLogOpen}
+              setQuickLogOpen={setQuickLogOpen}
+              onBarHeight={setBarHeight}
+            />
+          )}
           screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: COLORS.bg } }}
         >
           <Tabs.Screen name="today" />
@@ -370,7 +403,7 @@ export default function TabLayout() {
           <Tabs.Screen name="you" />
           <Tabs.Screen name="settings" />
         </Tabs>
-      </View>
+      </Animated.View>
       {menuOpen ? <MoreMenu bottom={barHeight} onClose={() => setMenuOpen(false)} /> : null}
     </View>
   );

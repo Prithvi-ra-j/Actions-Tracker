@@ -1,16 +1,21 @@
+import { useEffect } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Line, Polygon } from 'react-native-svg';
-import { GROWTH_AREAS, GrowthAreaKey } from '../data/growthAreas';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import Svg, { Circle, Defs, Line, LinearGradient, Polygon, Stop } from 'react-native-svg';
+import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../data/growthAreas';
 import { AXIS_COLORS, COLORS } from '../theme/colors';
+import { SPRING } from '../theme/motion';
+import { useMotionPreference } from '../theme/MotionPreference';
 import { AppText as Text } from './AppText';
 import { Pressable } from './Pressable';
 
-const SIZE = 290;
+const SIZE = 300;
 const CENTER = SIZE / 2;
 const RADIUS = 88;
-const LABEL_RADIUS = 122;
+const LABEL_RADIUS = 126;
 
 function vertex(index: number, count: number, radius: number) {
+  // Start at 12 o'clock so 3 axes form an upright equilateral triangle.
   const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count;
   return {
     x: CENTER + radius * Math.cos(angle),
@@ -18,6 +23,11 @@ function vertex(index: number, count: number, radius: number) {
   };
 }
 
+/**
+ * Dynamic geometric balance instrument driven strictly by ACTIVE_GROWTH_AREAS:
+ * 3 axes -> upright equilateral triangle, 4 -> diamond, 5 -> pentagon.
+ * Shows live center-of-gravity pull dot + crisp drafting guides + corner counts.
+ */
 export function AxisRadarChart({
   counts,
   selectedKey,
@@ -27,23 +37,27 @@ export function AxisRadarChart({
   selectedKey: GrowthAreaKey;
   onSelect: (key: GrowthAreaKey) => void;
 }) {
-  const totalAxes = GROWTH_AREAS.length;
-  const activeMax = Math.max(
-    1,
-    ...GROWTH_AREAS.filter(a => !a.comingSoon).map(a => counts[a.key] ?? 0),
-  );
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
 
-  const ringPoints = (scale: number) =>
-    GROWTH_AREAS.map((_, i) => {
+  const areas = ACTIVE_GROWTH_AREAS;
+  const totalAxes = areas.length;
+  const activeMax = Math.max(1, ...areas.map(area => counts[area.key] ?? 0));
+  const totalWeight = areas.reduce((sum, area) => sum + (counts[area.key] ?? 0), 0);
+
+  const shapePoints = (scale: number) =>
+    areas.map((_, i) => {
       const p = vertex(i, totalAxes, RADIUS * scale);
       return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
     }).join(' ');
 
-  const dataCoords = GROWTH_AREAS.map((area, i) => {
-    const raw = area.comingSoon ? 0 : (counts[area.key] ?? 0);
-    const ratio = area.comingSoon ? 0.08 : Math.max(0.16, raw / activeMax);
+  const dataCoords = areas.map((area, i) => {
+    const raw = counts[area.key] ?? 0;
+    const ratio = totalWeight === 0 ? 0.22 : Math.max(0.18, raw / activeMax);
     return {
       area,
+      raw,
       point: vertex(i, totalAxes, RADIUS * ratio),
       outer: vertex(i, totalAxes, RADIUS),
       labelPoint: vertex(i, totalAxes, LABEL_RADIUS),
@@ -54,21 +68,69 @@ export function AxisRadarChart({
     .map(item => `${item.point.x.toFixed(1)},${item.point.y.toFixed(1)}`)
     .join(' ');
 
+  // Center-of-gravity marker pulls gently toward the strongest active axis.
+  const cogTarget = totalWeight > 0
+    ? {
+        x: dataCoords.reduce((sum, item) => sum + item.point.x * item.raw, 0) / totalWeight - CENTER,
+        y: dataCoords.reduce((sum, item) => sum + item.point.y * item.raw, 0) / totalWeight - CENTER,
+      }
+    : { x: 0, y: 0 };
+
+  const cogX = useSharedValue(cogTarget.x);
+  const cogY = useSharedValue(cogTarget.y);
+
+  useEffect(() => {
+    if (reduceMotion) {
+      cogX.set(cogTarget.x);
+      cogY.set(cogTarget.y);
+      return;
+    }
+    cogX.set(withSpring(cogTarget.x, SPRING.gentle));
+    cogY.set(withSpring(cogTarget.y, SPRING.gentle));
+  }, [cogTarget.x, cogTarget.y, cogX, cogY, reduceMotion]);
+
+  const cogStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: cogX.get() }, { translateY: cogY.get() }],
+  }));
+
+  const activeColor = AXIS_COLORS[selectedKey] ?? COLORS.accent;
+
   return (
     <View style={{ alignItems: 'center', justifyContent: 'center', marginVertical: 4 }}>
       <View style={{ width: SIZE, height: SIZE, position: 'relative' }}>
         <Svg width={SIZE} height={SIZE}>
-          {[0.33, 0.66, 1].map(scale => (
+          <Defs>
+            <LinearGradient id="triadFill" x1="0" y1="0" x2="1" y2="1">
+              <Stop offset="0" stopColor={COLORS.accent} stopOpacity="0.22" />
+              <Stop offset="1" stopColor={COLORS.cream} stopOpacity="0.1" />
+            </LinearGradient>
+          </Defs>
+
+          {/* Outer drafting compass circle */}
+          <Circle
+            cx={CENTER}
+            cy={CENTER}
+            r={RADIUS}
+            fill="none"
+            stroke={COLORS.border}
+            strokeWidth={1}
+            strokeDasharray="2 5"
+            strokeOpacity={0.65}
+          />
+
+          {/* Nested geometric frames (triangle for 3 axes, diamond for 4, etc.) */}
+          {[0.36, 0.68, 1].map(scale => (
             <Polygon
               key={scale}
-              points={ringPoints(scale)}
+              points={shapePoints(scale)}
               fill="none"
               stroke={COLORS.border}
-              strokeWidth={1}
-              strokeOpacity={scale === 1 ? 0.95 : 0.45}
+              strokeWidth={scale === 1 ? 1.15 : 0.9}
+              strokeOpacity={scale === 1 ? 0.95 : 0.4}
             />
           ))}
 
+          {/* Spoke rails + corner drafting ticks */}
           {dataCoords.map(({ area, outer }) => {
             const isSelected = area.key === selectedKey;
             const color = AXIS_COLORS[area.key] ?? COLORS.accent;
@@ -81,21 +143,37 @@ export function AxisRadarChart({
                 y2={outer.y}
                 stroke={isSelected ? color : COLORS.border}
                 strokeWidth={isSelected ? 1.6 : 1}
-                strokeDasharray={area.comingSoon ? '4 4' : undefined}
-                strokeOpacity={area.comingSoon ? 0.45 : isSelected ? 0.95 : 0.55}
+                strokeOpacity={isSelected ? 0.95 : 0.5}
               />
             );
           })}
 
+          {/* Static centroid crosshair */}
+          <Line x1={CENTER - 5} y1={CENTER} x2={CENTER + 5} y2={CENTER} stroke={COLORS.muted} strokeWidth={1} strokeOpacity={0.5} />
+          <Line x1={CENTER} y1={CENTER - 5} x2={CENTER} y2={CENTER + 5} stroke={COLORS.muted} strokeWidth={1} strokeOpacity={0.5} />
+
+          {/* Live balance shape */}
           <Polygon
             points={dataPolygon}
-            fill={COLORS.accent}
-            fillOpacity={0.14}
+            fill="url(#triadFill)"
             stroke={COLORS.cream}
             strokeWidth={1.6}
-            strokeOpacity={0.8}
+            strokeLinejoin="round"
+            strokeOpacity={0.9}
           />
 
+          {/* Outer vertex anchor dots */}
+          {dataCoords.map(({ area, outer }) => (
+            <Circle
+              key={`anchor-${area.key}`}
+              cx={outer.x}
+              cy={outer.y}
+              r={2.2}
+              fill={COLORS.border}
+            />
+          ))}
+
+          {/* Live data vertices */}
           {dataCoords.map(({ area, point }) => {
             const isSelected = area.key === selectedKey;
             const color = AXIS_COLORS[area.key] ?? COLORS.accent;
@@ -104,25 +182,46 @@ export function AxisRadarChart({
                 key={`dot-${area.key}`}
                 cx={point.x}
                 cy={point.y}
-                r={isSelected ? 6.5 : area.comingSoon ? 3.5 : 4.5}
-                fill={area.comingSoon ? COLORS.surface2 : color}
-                stroke={isSelected ? COLORS.cream : color}
-                strokeWidth={isSelected ? 2 : 1.2}
-                opacity={area.comingSoon ? 0.55 : 1}
+                r={isSelected ? 7 : 5}
+                fill={color}
+                stroke={isSelected ? COLORS.cream : COLORS.bg}
+                strokeWidth={isSelected ? 2 : 1.5}
               />
             );
           })}
         </Svg>
 
-        {dataCoords.map(({ area, labelPoint }) => {
+        {/* Spring-animated center-of-gravity pull dot */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            cogStyle,
+            {
+              position: 'absolute',
+              left: CENTER - 5,
+              top: CENTER - 5,
+              width: 10,
+              height: 10,
+              borderRadius: 5,
+              backgroundColor: totalWeight > 0 ? activeColor : COLORS.muted,
+              borderWidth: 2,
+              borderColor: COLORS.bg,
+            },
+          ]}
+        />
+
+        {/* Vertex labels + live tabular counts */}
+        {dataCoords.map(({ area, raw, labelPoint }) => {
           const isSelected = area.key === selectedKey;
           const color = AXIS_COLORS[area.key] ?? COLORS.accent;
-          const width = 90;
-          const height = 44;
+          const width = 96;
+          const height = 46;
+          // Push bottom labels slightly down so they breathe comfortably outside the triangle base.
+          const offsetY = labelPoint.y > CENTER ? 10 : -4;
           return (
             <Pressable
               key={`btn-${area.key}`}
-              accessibilityLabel={area.comingSoon ? `${area.label}, coming soon` : `Select ${area.label}`}
+              accessibilityLabel={`Select ${area.label}, ${raw} recorded`}
               accessibilityState={{ selected: isSelected }}
               haptic="selection"
               pressSize="control"
@@ -130,9 +229,13 @@ export function AxisRadarChart({
               style={{
                 position: 'absolute',
                 left: labelPoint.x - width / 2,
-                top: labelPoint.y - height / 2,
+                top: labelPoint.y - height / 2 + offsetY,
                 width,
                 height,
+                borderRadius: 12,
+                backgroundColor: isSelected ? COLORS.selectedSurface : 'transparent',
+                borderWidth: isSelected ? 1 : 0,
+                borderColor: COLORS.border,
                 alignItems: 'center',
                 justifyContent: 'center',
               }}
@@ -144,26 +247,23 @@ export function AxisRadarChart({
                     height: 6,
                     borderRadius: 3,
                     backgroundColor: color,
-                    opacity: area.comingSoon ? 0.45 : isSelected ? 1 : 0.7,
+                    opacity: isSelected ? 1 : 0.78,
                   }}
                 />
                 <Text
                   numberOfLines={1}
                   style={{
-                    color: isSelected ? COLORS.text : COLORS.muted,
+                    color: isSelected ? COLORS.cream : COLORS.text,
                     fontFamily: isSelected ? 'Geist_600SemiBold' : 'Geist_400Regular',
                     fontSize: 12,
-                    opacity: area.comingSoon && !isSelected ? 0.65 : 1,
                   }}
                 >
                   {area.label}
                 </Text>
               </View>
-              {area.comingSoon ? (
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, opacity: 0.55 }}>
-                  Soon
-                </Text>
-              ) : null}
+              <Text style={{ color: isSelected ? color : COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, marginTop: 1 }}>
+                {raw}
+              </Text>
             </Pressable>
           );
         })}

@@ -19,6 +19,7 @@ import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { Toast } from '../../src/ui/Toast';
 import { successHaptic } from '../../src/native/haptics';
 import { MotionProgress } from '../../src/ui/MotionProgress';
+import { Skeleton } from '../../src/ui/Skeleton';
 
 type GoalToast =
   | { id: number; kind: 'goal'; message: string; goal: GoalRecord }
@@ -80,6 +81,7 @@ export default function GoalsScreen() {
     setTitle('');
     setDomain('strategy');
     setCreating(false);
+    await successHaptic();
     await load();
   }
 
@@ -237,7 +239,10 @@ export default function GoalsScreen() {
           </View>
         ) : null}
         {loading ? (
-          <View style={{ height: 72, borderRadius: RADII.card, backgroundColor: COLORS.surface }} />
+          <View style={{ gap: 12 }}>
+            <Skeleton height={132} />
+            <Skeleton height={132} />
+          </View>
         ) : goals.length === 0 ? (
           <EmptyState title="Choose one outcome to work toward." action="New goal" onAction={() => setCreating(true)} />
         ) : (
