@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Modal, Platform, ScrollView, Share, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
@@ -53,6 +53,8 @@ import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
 import { computeTodayMetrics } from '../../src/core/activityMetrics';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { summarizeFunnelLog } from '../../src/db/funnelLog';
+import { summarizeFlightLog } from '../../src/core/flightRecorder';
+import { shareDiagnosticBundle, wipeFlightLog } from '../../src/db/flightRecorderStorage';
 import { HomeWidgetPreview } from '../../src/ui/ShareCardPreview';
 
 export default function SettingsScreen() {
@@ -73,6 +75,7 @@ export default function SettingsScreen() {
   const [quietEnd, setQuietEnd] = useState('07:00');
   const [quietError, setQuietError] = useState<string | null>(null);
   const [lastCrash, setLastCrash] = useState<Record<string, unknown> | null>(null);
+  const [flightStats, setFlightStats] = useState(() => summarizeFlightLog());
   const [eraseArmed, setEraseArmed] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
@@ -87,6 +90,10 @@ export default function SettingsScreen() {
     weekCompleted: [false, false, false, false, false, false, false],
   });
   const insets = useSafeAreaInsets();
+
+  useFocusEffect(useCallback(() => {
+    setFlightStats(summarizeFlightLog());
+  }, []));
 
   useEffect(() => {
     settingsRepository.getById('hapticsEnabled').then(record => setHaptics(record?.value !== false));
@@ -360,6 +367,21 @@ export default function SettingsScreen() {
     }
   }
 
+  async function exportDiagnosticJson() {
+    try {
+      await shareDiagnosticBundle({ demoMode: inDemoDb });
+      setFlightStats(summarizeFlightLog());
+    } catch {
+      setBackupMessage('Could not export diagnostic report right now.');
+    }
+  }
+
+  async function clearDiagnosticLog() {
+    await wipeFlightLog();
+    setFlightStats(summarizeFlightLog());
+    setBackupMessage('Diagnostic log cleared.');
+  }
+
   async function exportAnonymousSummary() {
     try {
       const summary = await summarizeFunnelLog();
@@ -489,6 +511,18 @@ export default function SettingsScreen() {
         <Button label="Share anonymous summary" secondary onPress={() => void exportAnonymousSummary()} />
         <View style={{ marginTop: 8 }}>
           <Button label="Report a bug / feedback" secondary onPress={() => void sendBugReport()} />
+        </View>
+        <View style={{ borderTopWidth: 1, borderTopColor: COLORS.border, marginTop: 14, paddingTop: 12 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>Diagnostic flight recorder (local)</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4, marginBottom: 10, fontVariant: ['tabular-nums'] }}>
+            {flightStats.totalEvents} events · {flightStats.rageTaps.length} rage taps · {flightStats.failedBackendOps} backend fails · {flightStats.invariantsFailed.length} invariant warns
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="Share diagnostic JSON" secondary onPress={() => void exportDiagnosticJson()} />
+            </View>
+            <Button label="Clear" secondary onPress={() => void clearDiagnosticLog()} />
+          </View>
         </View>
         {lastCrash ? (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>

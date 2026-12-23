@@ -16,6 +16,8 @@ import { completeReminderHabit, syncHabitReminders } from '../src/native/notific
 import { localDateStr } from '../src/core/dateHelpers';
 import { getDatabase } from '../src/db/sqlite';
 import { flushDatabaseSnapshot } from '../src/db/snapshots';
+import { flushFlightLog, initFlightLog } from '../src/db/flightRecorderStorage';
+import { recordFlightEvent } from '../src/core/flightRecorder';
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_600SemiBold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
@@ -29,6 +31,7 @@ export default function RootLayout() {
       lastHandled = key;
       const action = response.actionIdentifier;
       const habitId = response.notification.request.content.data?.habitId;
+      recordFlightEvent('notification', `action_${action.toLowerCase()}`, { ok: true });
       if ((action === 'DONE' || action === 'TINY') && typeof habitId === 'string') {
         await completeReminderHabit(
           habitId,
@@ -60,10 +63,14 @@ export default function RootLayout() {
     return () => { active = false; subscription.remove(); };
   }, [fontsLoaded, fontError]);
   useEffect(() => {
+    void initFlightLog();
+    recordFlightEvent('lifecycle', 'app_boot', { ok: true });
     const subscription = AppState.addEventListener('change', state => {
+      recordFlightEvent('lifecycle', `app_${state}`, { ok: true });
       if (state === 'active') void syncHabitReminders().catch(() => undefined);
       if (state === 'background' || state === 'inactive') {
         void (async () => {
+          await flushFlightLog().catch(() => undefined);
           await flushDatabaseSnapshot(await getDatabase()).catch(() => undefined);
         })();
       }

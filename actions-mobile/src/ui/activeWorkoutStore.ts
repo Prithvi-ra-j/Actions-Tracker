@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { recordFlightEvent } from '../core/flightRecorder';
 import { settingsRepository } from '../db/launchRepositories';
 
 export type PersistedSetDraft = { reps: string; weight: string; completed?: boolean };
@@ -76,6 +77,9 @@ export function setActiveWorkoutSnapshot(
 }
 
 export function clearActiveWorkoutSnapshot() {
+  if (current.workoutDraft) {
+    recordFlightEvent('workout_state', 'clear', { ok: true });
+  }
   current = EMPTY_SNAPSHOT;
   emit();
   if (persistTimer) {
@@ -87,6 +91,7 @@ export function clearActiveWorkoutSnapshot() {
 
 export function startActiveWorkout(draft: PersistedWorkoutDraft, date: string): number {
   const startedAt = Date.now();
+  recordFlightEvent('workout_state', 'start', { ok: true, meta: `${draft.exercises.length} exercises` });
   setActiveWorkoutSnapshot({
     workoutDraft: draft,
     activeSince: startedAt,
@@ -117,6 +122,7 @@ export async function hydrateActiveWorkoutSnapshot(): Promise<ActiveWorkoutSnaps
           restPausedSeconds: typeof candidate.restPausedSeconds === 'number' ? candidate.restPausedSeconds : null,
           date: typeof candidate.date === 'string' ? candidate.date : null,
         };
+        recordFlightEvent('workout_state', 'hydrate_restored', { ok: true });
         emit();
       }
     }

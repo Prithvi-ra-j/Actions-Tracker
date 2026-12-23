@@ -1,6 +1,7 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
 import { Platform, Share, View } from 'react-native';
 import Constants from 'expo-constants';
+import { recordFlightEvent } from '../core/flightRecorder';
 import { settingsRepository } from '../db/launchRepositories';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
@@ -29,6 +30,7 @@ export class ErrorBoundary extends Component<Props, State> {
     const message = error?.message || 'Unexpected error';
     const stack = info?.componentStack ?? '';
     this.setState({ errorMessage: message, componentStack: stack });
+    recordFlightEvent('error', 'error_boundary', { ok: false, meta: message });
     void settingsRepository.create({
       id: LAST_CRASH_KEY,
       key: LAST_CRASH_KEY,

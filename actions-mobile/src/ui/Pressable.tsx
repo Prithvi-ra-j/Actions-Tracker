@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { Insets, Pressable as RNPressable, StyleProp, ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { lightHaptic, selectionHaptic } from '../native/haptics';
+import { recordUiTap } from '../core/flightRecorder';
 import { DURATION, PRESS_SCALES, SPRING } from '../theme/motion';
 import { useMotionPreference } from '../theme/MotionPreference';
 
@@ -18,6 +19,7 @@ export function Pressable({
   pressSize = 'control',
   hitSlop,
   accessibilityState,
+  trackId,
 }: {
   children: ReactNode;
   onPress?: () => void;
@@ -29,6 +31,7 @@ export function Pressable({
   pressSize?: keyof typeof PRESS_SCALES;
   hitSlop?: number | Insets;
   accessibilityState?: { disabled?: boolean; selected?: boolean; checked?: boolean; expanded?: boolean };
+  trackId?: string;
 }) {
   const scale = useSharedValue(1);
   const osReduced = useReducedMotion();
@@ -54,6 +57,7 @@ export function Pressable({
         scale.set(withSpring(1, releaseSpring));
       }}
       onPress={() => {
+        if (trackId) recordUiTap(trackId);
         if (haptic === 'selection') void selectionHaptic();
         else if (haptic) void lightHaptic();
         onPress?.();

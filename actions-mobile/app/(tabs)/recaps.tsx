@@ -3,6 +3,7 @@ import { Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { logFunnelEvent } from '../../src/db/funnelLog';
+import { recordInvariantCheck } from '../../src/core/flightRecorder';
 import { localDateStr } from '../../src/core/dateHelpers';
 import { monthRange, recapWeekLabel, summarizeRecap, weekRange } from '../../src/core/recapSummary';
 import { logsRepository, occurrencesRepository, OccurrenceRecord } from '../../src/db/launchRepositories';
@@ -48,6 +49,11 @@ export default function RecapsScreen() {
 
   const weekPeriod = weekRange(today, week);
   const weekSummary = summarizeRecap(occurrences, logs, weekPeriod.startDate, weekPeriod.endDate);
+  recordInvariantCheck(
+    'recap_week_bounds',
+    weekSummary.activeDays + weekSummary.restDays <= 7 && weekSummary.totalRestDays >= weekSummary.restDays,
+    `active=${weekSummary.activeDays} quietRest=${weekSummary.restDays} totalRest=${weekSummary.totalRestDays}`,
+  );
   const monthPeriod = monthRange(today, month);
   const monthSummary = summarizeRecap(occurrences, logs, monthPeriod.startDate, monthPeriod.endDate);
 

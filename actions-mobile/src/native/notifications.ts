@@ -2,6 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 import { localDateStr } from '../core/dateHelpers';
+import { recordBackendOp, recordFlightEvent } from '../core/flightRecorder';
 import { createOccurrenceRecord, HabitFrequency, isHabitDue } from '../core/occurrenceEngine';
 import { habitsRepository, occurrencesRepository, settingsRepository, OccurrenceRecord } from '../db/launchRepositories';
 
@@ -63,25 +64,36 @@ export function isWithinQuietHours(time: string, quietHours: { start?: string; e
 }
 
 export async function syncHabitReminders() {
-  const enabled = await settingsRepository.getById('remindersEnabled');
-  if (enabled?.value !== true) return;
-  await cancelHabitReminders();
-  const [habits, quietHours] = await Promise.all([
-    habitsRepository.getAll(),
-    settingsRepository.getById('quietHours'),
-  ]);
-  const quiet = quietHours?.value && typeof quietHours.value === 'object'
-    ? quietHours.value as { start?: string; end?: string }
-    : { start: '22:00', end: '07:00' };
-  for (const habit of habits.filter(item => item.status === 'active' && item.reminderEnabled !== false)) {
-    const time = typeof habit.reminderTime === 'string' ? habit.reminderTime : '08:00';
-    if (isWithinQuietHours(time, quiet)) continue;
-    const { hour, minute } = parseReminderTime(time);
-    await scheduleHabitReminder(habit.name, hour, minute, habit.id, habit.frequency ?? { type: 'daily' });
+  const started = Date.now();
+  try {
+    const enabled = await settingsRepository.getById('remindersEnabled');
+    if (enabled?.value !== true) return;
+    await cancelHabitReminders();
+    const [habits, quietHours] = await Promise.all([
+      habitsRepository.getAll(),
+      settingsRepository.getById('quietHours'),
+    ]);
+    const quiet = quietHours?.value && typeof quietHours.value === 'object'
+      ? quietHours.value as { start?: string; end?: string }
+      : { start: '22:00', end: '07:00' };
+    let scheduledCount = 0;
+    for (const habit of habits.filter(item => item.status === 'active' && item.reminderEnabled !== false)) {
+      const time = typeof habit.reminderTime === 'string' ? habit.reminderTime : '08:00';
+      if (isWithinQuietHours(time, quiet)) continue;
+      const { hour, minute } = parseReminderTime(time);
+      const ids = await scheduleHabitReminder(habit.name, hour, minute, habit.id, habit.frequency ?? { type: 'daily' });
+      scheduledCount += ids.length;
+    }
+    recordBackendOp('sync_habit_reminders', Date.now() - started, true, `${scheduledCount} scheduled`);
+    recordFlightEvent('notification', 'reminders_synced', { ok: true, meta: `${scheduledCount}` });
+  } catch (error) {
+    recordBackendOp('sync_habit_reminders', Date.now() - started, false, error instanceof Error ? error.message : 'sync_error');
+    throw error;
   }
 }
 
 export async function completeReminderHabit(habitId: string, reminderDate: string, version: 'full' | 'tiny' = 'full') {
+  const started = Date.now();
   const habit = await habitsRepository.getById(habitId);
   const today = localDateStr();
   if (reminderDate !== today) return;
@@ -101,6 +113,7 @@ export async function completeReminderHabit(habitId: string, reminderDate: strin
     completedAt: new Date().toISOString(),
   };
   await occurrencesRepository.update(completed as OccurrenceRecord);
+  recordBackendOp('complete_reminder_habit', Date.now() - started, true, version);
 }
 
 export async function getScheduledHabitReminders() {

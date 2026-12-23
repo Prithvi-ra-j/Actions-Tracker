@@ -72,6 +72,7 @@ import { Toast } from '../../src/ui/Toast';
 import { ExerciseGuide, getExerciseGuide } from '../../src/data/exerciseLibrary';
 import { computeSessionVolume, formatCompactExerciseSummary } from '../../src/core/bodyVolume';
 import { OnlineFoodMatch, searchOpenFoodFacts } from '../../src/core/foodLookup';
+import { recordNetworkOp } from '../../src/core/flightRecorder';
 import { successHaptic } from '../../src/native/haptics';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -766,11 +767,14 @@ function BodyContent({ tab }: { tab: BodySection }) {
     if (q.length < 2 || onlineLookupBusy) return;
     setOnlineLookupBusy(true);
     setOnlineLookupError(null);
+    const started = Date.now();
     try {
       const matches = await searchOpenFoodFacts(q);
+      recordNetworkOp('open_food_facts', Date.now() - started, true, `${matches.length} hits`);
       setOnlineFoods(matches);
       if (matches.length === 0) setOnlineLookupError('No matching food found online. Enter values manually below.');
-    } catch {
+    } catch (caught) {
+      recordNetworkOp('open_food_facts', Date.now() - started, false, caught instanceof Error ? caught.message : 'fetch_error');
       setOnlineFoods([]);
       setOnlineLookupError('Could not reach Open Food Facts right now. Check connection or enter values manually.');
     } finally {

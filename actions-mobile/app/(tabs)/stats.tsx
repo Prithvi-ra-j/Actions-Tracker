@@ -12,6 +12,7 @@ import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview'
 import { localDateStr, parseLocalDate } from '../../src/core/dateHelpers';
 import { evidenceMix, evidenceMovedThisWeek, momentumDescription, momentumLabel } from '../../src/core/progressPresentation';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
+import { recordInvariantCheck } from '../../src/core/flightRecorder';
 import { selectionHaptic } from '../../src/native/haptics';
 import { AxisRadarChart } from '../../src/ui/AxisRadarChart';
 import { MotionProgress } from '../../src/ui/MotionProgress';
@@ -231,6 +232,11 @@ export default function StatsScreen() {
             notes: otherNotesAndEntries,
             milestones: activeAttribute.milestones,
           });
+          recordInvariantCheck(
+            `triad_sum:${activeAreaMeta.key}`,
+            cleanMix.total === activeAttribute.recorded,
+            `expected=${activeAttribute.recorded} actual=${cleanMix.total}`,
+          );
           const visibleSegments = cleanMix.segments.filter(segment => segment.value > 0);
           const recentWeek = evidenceMovedThisWeek(activeAttribute.recentItems, today);
           return (

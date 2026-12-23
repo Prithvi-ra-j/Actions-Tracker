@@ -19,6 +19,7 @@ import { completeOccurrence, uncompleteOccurrence } from '../../src/core/occurre
 import { detectHabitProofSpec, formatHabitProofSummary, HabitProof, HabitProofSpec } from '../../src/core/habitProof';
 import { HabitProofContext, loadHabitProofContext, persistHabitProofSideEffects } from '../../src/db/habitProof';
 import { logFunnelEvent } from '../../src/db/funnelLog';
+import { recordCompletionSignal, recordUndoSignal } from '../../src/core/flightRecorder';
 import { ONBOARDING_ARRIVAL_KEY } from '../../src/db/onboardingCommit';
 import {
   occurrencesRepository,
@@ -126,11 +127,11 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
           <View style={{ width: 9, height: 18, borderTopLeftRadius: 9, borderBottomLeftRadius: 9, backgroundColor: COLORS.bg }} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pressable accessibilityLabel={`Complete ${row.name}`} onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.darkButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Pressable accessibilityLabel={`Complete ${row.name}`} trackId="today.next_up.done" onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.darkButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <PrototypeIcon name="check" size={18} color={COLORS.cream} />
             <Text style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold' }}>Done</Text>
           </Pressable>
-          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>Tiny version</Text></Pressable> : null}
+          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} trackId="today.next_up.tiny" onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>Tiny version</Text></Pressable> : null}
         </View>
         {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 11 }}>{`Tiny · ${row.tinyVersion}`}</Text> : null}
       </Animated.View>
@@ -359,6 +360,7 @@ export default function TodayScreen() {
       occurrence: previous,
     });
     void logFunnelEvent(version === 'tiny' ? 'tiny_completed' : 'habit_completed');
+    recordCompletionSignal();
     if (LIFETIME_MILESTONES.includes(nextLifetime as (typeof LIFETIME_MILESTONES)[number]) && !seenMilestonesRef.current.has(nextLifetime)) {
       seenMilestonesRef.current.add(nextLifetime);
       setMilestone(nextLifetime);
@@ -388,12 +390,14 @@ export default function TodayScreen() {
     setRows(current => current.map(item => item.id === row.id ? { ...item, occurrence: updated } : item));
     setUndo({ id: nextUndoId++, message: 'Marked incomplete.', occurrence: previous });
     void logFunnelEvent('undo_tapped');
+    recordUndoSignal('today_row_uncheck');
   }
 
   async function undoCompletion() {
     if (!undo) return;
     await occurrencesRepository.update(undo.occurrence);
     void logFunnelEvent('undo_tapped');
+    recordUndoSignal('today_toast_undo');
     setUndo(null);
     await load();
   }

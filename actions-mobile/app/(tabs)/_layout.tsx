@@ -12,6 +12,7 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { BodySection, setBodySection, useBodySection } from '../../src/ui/bodySection';
 import { Pressable } from '../../src/ui/Pressable';
 import { logAppOpenedToday, logFunnelEvent } from '../../src/db/funnelLog';
+import { trackScreenFocus } from '../../src/core/flightRecorder';
 import { PrototypeIcon, PrototypeIconName } from '../../src/ui/PrototypeIcon';
 import { QuickLogSheet } from '../../src/ui/QuickLogSheet';
 
@@ -92,8 +93,11 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   }, []);
 
   useEffect(() => {
-    if (active) void logFunnelEvent('tab_opened', active);
-  }, [active]);
+    if (active) {
+      void logFunnelEvent('tab_opened', active);
+      trackScreenFocus(active === 'body' ? `body:${bodySection.toLowerCase()}` : active);
+    }
+  }, [active, bodySection]);
 
   useEffect(() => {
     const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
@@ -204,6 +208,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
             <Pressable
               accessibilityLabel="Today"
               accessibilityRole="tab"
+              trackId="dock.body.exit_today"
               haptic="selection"
               pressSize="icon"
               onPress={() => { setMenuOpen(false); navigate('today'); }}
@@ -283,6 +288,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                     accessibilityLabel={item.title}
                     accessibilityRole={!inBody && item.key === 'more' ? 'button' : 'tab'}
                     accessibilityState={{ selected, ...(!inBody && item.key === 'more' ? { expanded: menuOpen } : {}) }}
+                    trackId={inBody ? `dock.body.${item.key.toLowerCase()}` : `dock.tab.${item.key}`}
                     haptic="selection"
                     pressSize="control"
                     onPress={() => press(item)}
@@ -319,6 +325,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
         </Animated.View>
         <Pressable
           accessibilityLabel="Quick log"
+          trackId="dock.quick_log"
           pressSize="icon"
           onPress={() => { setMenuOpen(false); setQuickLogOpen(true); }}
           style={{
