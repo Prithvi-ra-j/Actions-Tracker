@@ -53,7 +53,7 @@ export default function RecapsScreen() {
   async function share(kind: 'week' | 'month') {
     const summary = kind === 'week' ? weekSummary : monthSummary;
     const period = kind === 'week' ? recapWeekLabel(summary.startDate, summary.endDate) : monthTitle(summary.startDate);
-    const message = `${kind === 'week' ? 'My weekly recap' : 'My monthly recap'} · ${period}\nActions were recorded on ${summary.activeDays} ${summary.activeDays === 1 ? 'day' : 'days'}. ${summary.completed} habit ${summary.completed === 1 ? 'completion' : 'completions'} and ${summary.restDays} ${summary.restDays === 1 ? 'rest day' : 'rest days'} were recorded.`;
+    const message = `${kind === 'week' ? 'My weekly recap' : 'My monthly recap'} · ${period}\nActive days: ${summary.activeDays}. Habit completions: ${summary.completed}. Rest ${summary.restDays === 1 ? 'day' : 'days'}: ${summary.restDays}.`;
     try {
       await Share.share({ message });
       void logFunnelEvent('recap_shared', kind);
@@ -108,14 +108,14 @@ export default function RecapsScreen() {
             <RecapShareCard
               variant={cardVariant}
               periodLabel={recapWeekLabel(weekSummary.startDate, weekSummary.endDate)}
-              headline={weekSummary.activeDays === 0 ? 'A little room to begin.' : `Actions found a place on ${weekSummary.activeDays} ${weekSummary.activeDays === 1 ? 'day' : 'days'}.`}
+              headline={weekSummary.activeDays === 0 ? 'Room to begin.' : `Showed up on\n${weekSummary.activeDays} ${weekSummary.activeDays === 1 ? 'day' : 'days'}.`}
               completed={weekSummary.completed}
               activeDays={weekSummary.activeDays}
               restDays={weekSummary.restDays}
             />
           </MotionItem>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textAlign: 'center', marginTop: 8 }}>
-            Live preview · PNG image capture unlocks with native build
+            Preview · PNG export ships with native build
           </Text>
           <Button label="Share weekly recap" onPress={() => void share('week')} style={{ marginTop: 12 }} />
 
@@ -147,7 +147,7 @@ export default function RecapsScreen() {
               );
             })}
           </View>
-          {notice ? <Text accessibilityRole="status" style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12 }}>{notice}</Text> : null}
+          {notice ? <Text accessibilityLiveRegion="polite" style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12 }}>{notice}</Text> : null}
         </>
       )}
     </Screen>

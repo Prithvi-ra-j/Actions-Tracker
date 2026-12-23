@@ -357,6 +357,7 @@ export async function saveBodyWellnessEntry(input: {
   date: string;
   type: 'water' | 'sleep';
   amount: string | number;
+  replaceExisting?: boolean;
 }) {
   requireDate(input.date);
   const amount = parseAmount(input.amount, input.type === 'water' ? 'Water' : 'Sleep', true);
@@ -372,6 +373,9 @@ export async function saveBodyWellnessEntry(input: {
     createdAt: new Date().toISOString(),
   };
   const db = await getDatabase();
+  if (input.replaceExisting) {
+    await db.runAsync('DELETE FROM logs WHERE date = ? AND type = ?', input.date, input.type);
+  }
   await db.runAsync('INSERT INTO logs (id, date, axis, type, data) VALUES (?, ?, ?, ?, ?)', entry.id, entry.date, entry.axis, entry.type, JSON.stringify(entry));
   notifyActivityChanged();
   return entry;
@@ -502,7 +506,7 @@ function normalizeWorkoutExercises(input: WorkoutEntryInput['exercises']): Exerc
     if (setRows && setRows.length !== sets) throw new Error(`Exercise ${index + 1} needs one entry for each set.`);
     const hasReps = setRows ? setRows.some(set => set.reps > 0) : reps > 0;
     if (kind === 'bodyweight' && !hasReps && holdSeconds === 0) {
-      throw new Error(`Exercise ${index + 1} needs reps or a hold time.`);
+      throw new Error(`${name} needs reps or a hold time (or remove it before saving).`);
     }
     return {
       name: name.slice(0, 100),

@@ -14,7 +14,7 @@ export function Toast({
   action,
   onAction,
   onDismiss,
-  duration = 5500,
+  duration = 6500,
   toastKey,
 }: {
   message: string;

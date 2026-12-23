@@ -48,7 +48,9 @@ export default function GoalsScreen() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setGoals(await goalsRepository.getAll());
+    const loaded = await goalsRepository.getAll();
+    const rank = { active: 0, paused: 1, completed: 2 } as const;
+    setGoals([...loaded].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9)));
     setLoading(false);
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -183,7 +185,12 @@ export default function GoalsScreen() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {creating ? (
           <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 14 }}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>New goal</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>New goal</Text>
+              <Pressable accessibilityLabel="Close new goal form" onPress={() => { setCreating(false); setTitle(''); }} style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
+                <PrototypeIcon name="close" size={14} color={COLORS.muted} />
+              </Pressable>
+            </View>
             <TextInput
               autoFocus
               value={title}
@@ -223,6 +230,9 @@ export default function GoalsScreen() {
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <View style={{ flex: 1 }}><Button label="Cancel" onPress={() => { setEditing(null); setTitle(''); }} secondary /></View>
               <View style={{ flex: 1 }}><Button label="Save" onPress={saveEdit} disabled={!title.trim()} /></View>
+            </View>
+            <View style={{ marginTop: 10 }}>
+              <HoldToConfirm label="Hold to delete goal" destructive onConfirm={() => { const target = editing; setEditing(null); setTitle(''); void deleteGoal(target); }} />
             </View>
           </View>
         ) : null}
@@ -290,9 +300,6 @@ export default function GoalsScreen() {
                     <View style={{ flex: 1 }}>
                       <Button label={item.status === 'paused' ? 'Resume' : 'Pause'} onPress={() => void toggleStatus(item)} secondary style={{ minHeight: 44 }} />
                     </View>
-                  </View>
-                  <View style={{ marginTop: 8 }}>
-                    <HoldToConfirm label="Hold to delete goal" destructive onConfirm={() => void deleteGoal(item)} />
                   </View>
                 </View>
               );

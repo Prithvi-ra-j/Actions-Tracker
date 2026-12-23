@@ -84,12 +84,23 @@ export default function HabitsScreen() {
                 <View accessible accessibilityLabel={`${weekCompleted} of ${weekPlanned} planned days completed in the last 7 days`} style={{ flexDirection: 'row', gap: 3 }}>
                   {week.map(date => {
                     const occ = mine.find(item => item.scheduledFor === date);
-                    const dotColor = occ?.status === 'completed'
-                      ? COLORS.text
-                      : occ?.status === 'missed'
-                        ? COLORS.accentBorder
-                        : COLORS.border;
-                    return <View key={date} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: dotColor }} />;
+                    const isTiny = occ?.status === 'completed' && occ.completionVersion === 'tiny';
+                    const isFull = occ?.status === 'completed' && !isTiny;
+                    const isRest = occ?.status === 'excused';
+                    return (
+                      <View
+                        key={date}
+                        style={{
+                          width: 7,
+                          height: 7,
+                          borderRadius: 3.5,
+                          backgroundColor: isFull ? COLORS.accent : isTiny ? COLORS.cream : isRest ? COLORS.surface2 : COLORS.border,
+                          borderWidth: isRest ? 1 : 0,
+                          borderStyle: isRest ? 'dashed' : 'solid',
+                          borderColor: isRest ? COLORS.creamMuted : 'transparent',
+                        }}
+                      />
+                    );
                   })}
                 </View>
                 <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{ratioLabel}</Text>

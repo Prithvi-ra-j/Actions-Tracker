@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable as NativePressable, ScrollView, Share, Switch, View } from 'react-native';
+import { Modal, Pressable as NativePressable, ScrollView, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -35,7 +35,7 @@ import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
-import { useMotionPreference } from '../../src/theme/MotionPreference';
+import { Toggle } from '../../src/ui/Toggle';
 import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import {
   clearDatabaseSnapshots,
@@ -59,7 +59,6 @@ export default function SettingsScreen() {
   const [remindersBusy, setRemindersBusy] = useState(false);
   const [reminderError, setReminderError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
-  const { liteMotion, setLiteMotion } = useMotionPreference();
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
   const [backupCount, setBackupCount] = useState(0);
@@ -99,10 +98,12 @@ export default function SettingsScreen() {
         const today = localDateStr();
         const active = habits.filter(h => h.status === 'active');
         const todayOccs = occurrences.filter(o => o.scheduledFor === today);
-        const openHabit = active.find(h => {
+        const scheduledIds = new Set(todayOccs.map(o => o.habitId));
+        const scheduledHabits = active.filter(h => scheduledIds.has(h.id));
+        const openHabit = scheduledHabits.find(h => {
           const occ = todayOccs.find(o => o.habitId === h.id);
-          return !occ || occ.status === 'expected' || occ.status === 'unknown';
-        }) ?? active[0];
+          return occ && (occ.status === 'expected' || occ.status === 'unknown');
+        }) ?? scheduledHabits[0] ?? active[0];
         const weekCompleted = Array.from({ length: 7 }, (_, i) => {
           const day = subtractDays(today, 6 - i);
           return occurrences.some(o => o.scheduledFor === day && o.status === 'completed');
@@ -110,7 +111,7 @@ export default function SettingsScreen() {
         setWidgetData({
           habitName: openHabit?.name ?? 'Add a habit',
           completedToday: todayOccs.filter(o => o.status === 'completed').length,
-          scheduledToday: Math.max(active.length, todayOccs.length, 1),
+          scheduledToday: scheduledHabits.length > 0 ? scheduledHabits.length : Math.max(todayOccs.length, 0),
           weekCompleted,
         });
       })
@@ -352,7 +353,7 @@ export default function SettingsScreen() {
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Habit reminders</Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>Permission is requested when enabled</Text>
         </View>
-        <Switch accessibilityLabel="Habit reminders" disabled={remindersBusy} value={reminders} onValueChange={toggleReminders} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={reminders ? COLORS.cream : COLORS.disabledText} />
+        <Toggle accessibilityLabel="Habit reminders" disabled={remindersBusy} value={reminders} onValueChange={toggleReminders} />
       </View>
       {reminderError ? <Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>{reminderError}</Text> : null}
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 16 }}>
@@ -370,17 +371,13 @@ export default function SettingsScreen() {
         </View>
         <View style={{ marginTop: 10 }}><Button label="Save quiet hours" onPress={() => void saveQuietHours()} secondary /></View>
       </View>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Motion and feel</Text>
-      <View style={{ minHeight: 64, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, marginBottom: 8 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Haptics</Text>
-        <Switch accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={haptics ? COLORS.cream : COLORS.disabledText} />
-      </View>
-      <View style={{ minHeight: 72, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, marginBottom: 16 }}>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Feel</Text>
+      <View style={{ minHeight: 64, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, marginBottom: 16 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Lite motion</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>Calmer animation</Text>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Haptics</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>Motion follows your device Reduce Motion setting.</Text>
         </View>
-        <Switch accessibilityLabel="Lite motion" value={liteMotion} onValueChange={setLiteMotion} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={liteMotion ? COLORS.cream : COLORS.disabledText} />
+        <Toggle accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} />
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Data</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>

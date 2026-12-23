@@ -84,8 +84,7 @@ export default function StatsScreen() {
   }, [calendarRows, gridSize.height, gridSize.width, selectedDate]);
   const scrubGesture = useMemo(
     () => Gesture.Pan()
-      .activeOffsetX([-6, 6])
-      .onBegin(event => { runOnJS(selectScrubbedCell)(event.x, event.y); })
+      .activeOffsetX([-8, 8])
       .onUpdate(event => { runOnJS(selectScrubbedCell)(event.x, event.y); }),
     [selectScrubbedCell],
   );

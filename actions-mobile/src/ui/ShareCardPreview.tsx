@@ -58,7 +58,6 @@ export function RecapShareCard({
   restDays: number;
 }) {
   const isEdition = variant === 'edition';
-  const bg = isEdition ? COLORS.cream : COLORS.surface;
   const fg = isEdition ? COLORS.ink : COLORS.text;
   const sub = isEdition ? COLORS.creamMuted : COLORS.muted;
   const rule = isEdition ? COLORS.creamMuted : COLORS.border;
@@ -70,9 +69,9 @@ export function RecapShareCard({
       accessibilityLabel={`${isEdition ? 'Cream edition' : 'Dark poster'} recap card for ${periodLabel}: ${completed} completions, ${activeDays} active days, ${restDays} rest days`}
       style={{
         minHeight: 300,
-        backgroundColor: bg,
-        borderWidth: isEdition ? 0 : 1,
-        borderColor: COLORS.border,
+        backgroundColor: isEdition ? COLORS.cream : COLORS.surface2,
+        borderWidth: 1,
+        borderColor: isEdition ? COLORS.cream : COLORS.border,
         borderRadius: RADII.hero,
         padding: 20,
         justifyContent: 'space-between',
@@ -111,9 +110,9 @@ export function RecapShareCard({
       <View>
         <View style={{ flexDirection: 'row', gap: 12, marginTop: 14 }}>
           {[
-            { value: completed, label: 'Logged' },
-            { value: activeDays, label: 'Active days' },
-            { value: restDays, label: 'Rest days' },
+            { value: completed, label: 'Completions' },
+            { value: activeDays, label: activeDays === 1 ? 'Active day' : 'Active days' },
+            { value: restDays, label: restDays === 1 ? 'Rest day' : 'Rest days' },
           ].map(item => (
             <View key={item.label} style={{ flex: 1, alignItems: 'center' }}>
               <NumberRoll value={item.value} style={{ color: fg, fontSize: 38, textAlign: 'center' }} />
@@ -148,22 +147,23 @@ export function HomeWidgetPreview({
   scheduledToday: number;
   weekCompleted: boolean[];
 }) {
+  const completed = completedToday >= scheduledToday && scheduledToday > 0;
   return (
     <View
       accessible
       accessibilityLabel={`Home screen widget preview: ${habitName}, ${completedToday} of ${scheduledToday} done today`}
       style={{
         borderRadius: RADII.card,
-        backgroundColor: COLORS.bg,
+        backgroundColor: COLORS.surface2,
         borderWidth: 1,
-        borderColor: COLORS.border,
+        borderColor: COLORS.creamMuted,
         padding: 16,
       }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <MiniDotMark inkColor={COLORS.text} />
-          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Next up</Text>
+          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>{completed ? 'All done' : 'Next up'}</Text>
         </View>
         <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
           {completedToday}<Text style={{ color: COLORS.muted }}> / {scheduledToday}</Text>
@@ -193,12 +193,14 @@ export function HomeWidgetPreview({
             width: 44,
             height: 44,
             borderRadius: 22,
-            backgroundColor: COLORS.cream,
+            backgroundColor: completed ? COLORS.cream : 'transparent',
+            borderWidth: completed ? 0 : 1.5,
+            borderColor: COLORS.cream,
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          <PrototypeIcon name="check" size={18} color={COLORS.ink} />
+          {completed ? <PrototypeIcon name="check" size={18} color={COLORS.ink} /> : null}
         </View>
       </View>
     </View>

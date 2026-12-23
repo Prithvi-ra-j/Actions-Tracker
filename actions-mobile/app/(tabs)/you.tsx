@@ -262,7 +262,7 @@ export default function YouScreen() {
           {calibrated} of {ACTIVE_GROWTH_AREAS.length} active attributes have a steady baseline.
         </Text>
       ) : null}
-      {notice ? <Text accessibilityRole="status" style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12 }}>{notice}</Text> : null}
+      {notice ? <Text accessibilityLiveRegion="polite" style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12 }}>{notice}</Text> : null}
     </Screen>
   );
 }

@@ -41,8 +41,8 @@ export const COPY = {
   todayCopy: {
     eveningKicker: 'Evening close',
     dayCompleteTitle: 'Day complete.',
-    dayCompleteSub: 'Rest is part of pacing. Your record keeps building.',
-    allDoneQuiet: 'Quietly logged. Nothing left to chase today.',
+    dayCompleteSub: 'Rest is part of pacing.',
+    allDoneQuiet: 'All set for today.',
     arrivedLogged: 'Day 1 logged. See you tomorrow.',
     arrivedReady: 'Plan ready. Take today one step at a time.',
     closeDayAction: 'Park for tomorrow',

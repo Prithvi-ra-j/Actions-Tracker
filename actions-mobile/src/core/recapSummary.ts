@@ -30,15 +30,16 @@ export function summarizeRecap(
   const completed = occurrences.filter(item =>
     item.status === 'completed' && item.scheduledFor >= startDate && item.scheduledFor <= endDate,
   );
-  const restDays = new Set(occurrences.filter(item =>
-    item.status === 'excused' && item.reason === 'rest_day' &&
-    item.scheduledFor >= startDate && item.scheduledFor <= endDate,
-  ).map(item => item.scheduledFor.slice(0, 10)));
   const activeDays = new Set(completed.map(item => item.scheduledFor.slice(0, 10)));
   for (const log of logs) {
     if (typeof log.date === 'string' && RECAP_LOG_TYPES.has(String(log.type)) &&
         log.date >= startDate && log.date <= endDate) activeDays.add(log.date.slice(0, 10));
   }
+  const restDays = new Set(occurrences.filter(item =>
+    item.status === 'excused' && item.reason === 'rest_day' &&
+    item.scheduledFor >= startDate && item.scheduledFor <= endDate &&
+    !activeDays.has(item.scheduledFor.slice(0, 10)),
+  ).map(item => item.scheduledFor.slice(0, 10)));
   return {
     startDate,
     endDate,

@@ -1,14 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, View } from 'react-native';
-import {
-  BottomSheetBackdrop,
-  BottomSheetBackdropProps,
-  BottomSheetModal,
-  BottomSheetScrollView,
-  BottomSheetTextInput,
-} from '@gorhom/bottom-sheet';
+import { useEffect, useMemo, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
+import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ScrollView } from 'react-native-gesture-handler';
 import { localDateStr } from '../core/dateHelpers';
 import { completeOccurrence, findMatchingHabitsForQuickLog } from '../core/occurrenceEngine';
 import { parseQuickLog, parseQuickLogMany, QuickLogKind } from '../core/parseQuickLog';
@@ -20,9 +14,12 @@ import { successHaptic } from '../native/haptics';
 import type { BodySection } from './bodySection';
 import { GrowthAreaPicker } from './GrowthAreaPicker';
 import { COLORS } from '../theme/colors';
+import { DURATION, MOTION_EASING, SPRING } from '../theme/motion';
+import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
 import { AppText as Text } from './AppText';
+import { AppTextInput as TextInput } from './AppTextInput';
 import { Button } from './Button';
 import { Pressable } from './Pressable';
 import { PrototypeIcon, PrototypeIconName } from './PrototypeIcon';
@@ -92,7 +89,9 @@ export function QuickLogSheet({
   bodySection?: BodySection;
 }) {
   const insets = useSafeAreaInsets();
-  const sheetRef = useRef<BottomSheetModal>(null);
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduceMotion = osReduced || liteMotion;
   const [input, setInput] = useState('');
   const [selectedKind, setSelectedKind] = useState<QuickLogKind | null>(null);
   const kind = selectedKind ?? (visible ? initialKind : null);
@@ -101,9 +100,12 @@ export function QuickLogSheet({
   const [axis, setAxis] = useState('body');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [habits, setHabits] = useState<HabitRecord[]>([]);
   const [occurrences, setOccurrences] = useState<OccurrenceRecord[]>([]);
   const [skipHabitLinkIds, setSkipHabitLinkIds] = useState<string[]>([]);
+  const translateY = useSharedValue(0);
+  const backdropOpacity = useSharedValue(0);
   const today = localDateStr();
   const parsed = parseQuickLog(input);
   const multiParsed = parseQuickLogMany(input);
@@ -145,38 +147,42 @@ export function QuickLogSheet({
         : parsed.kind;
 
   useEffect(() => {
-    if (visible) {
-      sheetRef.current?.present();
-      void Promise.all([habitsRepository.getAll(), occurrencesRepository.getAll()])
-        .then(([nextHabits, nextOccurrences]) => {
-          setHabits(nextHabits);
-          setOccurrences(nextOccurrences);
-          setSkipHabitLinkIds([]);
-        })
-        .catch(() => undefined);
-    } else {
-      sheetRef.current?.dismiss();
+    if (!visible) return;
+    translateY.set(reduceMotion ? 0 : 42);
+    backdropOpacity.set(reduceMotion ? 1 : 0);
+    if (!reduceMotion) {
+      translateY.set(withSpring(0, SPRING.sheet));
+      backdropOpacity.set(withTiming(1, { duration: DURATION.state, easing: MOTION_EASING }));
     }
-  }, [visible]);
+    void Promise.all([habitsRepository.getAll(), occurrencesRepository.getAll()])
+      .then(([nextHabits, nextOccurrences]) => {
+        setHabits(nextHabits);
+        setOccurrences(nextOccurrences);
+        setSkipHabitLinkIds([]);
+      })
+      .catch(() => undefined);
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hideSub = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [backdropOpacity, reduceMotion, translateY, visible]);
 
-  const resetState = useCallback(() => {
+  function close() {
+    if (saving) return;
     Keyboard.dismiss();
+    setKeyboardOpen(false);
     setInput('');
     setSelectedKind(null);
     setText('');
     setValue('');
     setError('');
     setSkipHabitLinkIds([]);
-  }, []);
-
-  const handleDismiss = useCallback(() => {
-    resetState();
+    translateY.set(0);
     onClose();
-  }, [onClose, resetState]);
-
-  function close() {
-    if (saving) return;
-    sheetRef.current?.dismiss();
   }
 
   function handleBack() {
@@ -208,7 +214,7 @@ export function QuickLogSheet({
       await logFunnelEvent('quick_log_saved', preset.kind);
       await successHaptic();
       notifyActivityChanged();
-      sheetRef.current?.dismiss();
+      close();
     } catch {
       setError('Could not save. Please try again.');
     } finally {
@@ -239,10 +245,17 @@ export function QuickLogSheet({
       }
       await successHaptic();
       notifyActivityChanged();
-      sheetRef.current?.dismiss();
+      setSaving(false);
+      Keyboard.dismiss();
+      setKeyboardOpen(false);
+      setInput('');
+      setSelectedKind(null);
+      setText('');
+      setValue('');
+      setSkipHabitLinkIds([]);
+      onClose();
     } catch {
       setError('Could not save. Please try again.');
-    } finally {
       setSaving(false);
     }
   }
@@ -267,317 +280,354 @@ export function QuickLogSheet({
       }
       await successHaptic();
       notifyActivityChanged();
-      sheetRef.current?.dismiss();
+      setSaving(false);
+      Keyboard.dismiss();
+      setKeyboardOpen(false);
+      setInput('');
+      setSelectedKind(null);
+      setText('');
+      setValue('');
+      setSkipHabitLinkIds([]);
+      onClose();
     } catch {
       setError('Could not save all entries. Please try again.');
-    } finally {
       setSaving(false);
     }
   }
 
-  const renderBackdrop = useCallback(
-    (props: BottomSheetBackdropProps) => (
-      <BottomSheetBackdrop
-        {...props}
-        appearsOnIndex={0}
-        disappearsOnIndex={-1}
-        opacity={0.68}
-        pressBehavior="close"
-      />
-    ),
-    [],
-  );
+  const dragDismiss = Gesture.Pan()
+    .activeOffsetY([6, 6])
+    .onUpdate(event => {
+      if (saving) return;
+      const dy = event.translationY;
+      translateY.set(dy > 0 ? dy : dy * 0.14);
+      backdropOpacity.set(Math.max(0.15, 1 - Math.max(0, dy) / 360));
+    })
+    .onEnd(event => {
+      if (saving) return;
+      if (event.translationY > 110 || event.velocityY > 800) {
+        backdropOpacity.set(withTiming(0, { duration: DURATION.navSwap }));
+        translateY.set(withTiming(420, { duration: DURATION.navSwap }, finished => {
+          if (finished) runOnJS(close)();
+        }));
+      } else {
+        translateY.set(withSpring(0, SPRING.sheet));
+        backdropOpacity.set(withTiming(1, { duration: DURATION.navSwap }));
+      }
+    });
+
+  const sheetAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: translateY.get() }],
+  }));
+  const backdropAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: backdropOpacity.get(),
+  }));
 
   const row1 = choices.slice(0, 2);
   const row2 = choices.slice(2, 4);
+  const bottomPadding = keyboardOpen ? SPACE.sm : Math.max(insets.bottom, SPACE.screen);
 
   return (
-    <BottomSheetModal
-      ref={sheetRef}
-      enableDynamicSizing
-      enablePanDownToClose={!saving}
-      keyboardBehavior="interactive"
-      keyboardBlurBehavior="restore"
-      android_keyboardInputMode="adjustResize"
-      onDismiss={handleDismiss}
-      backdropComponent={renderBackdrop}
-      handleIndicatorStyle={{ backgroundColor: COLORS.border, width: 38 }}
-      backgroundStyle={{
-        backgroundColor: COLORS.surface,
-        borderTopLeftRadius: RADII.sheet,
-        borderTopRightRadius: RADII.sheet,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-      }}
-    >
-      <BottomSheetScrollView
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{
-          paddingHorizontal: SPACE.screen,
-          paddingTop: SPACE.xxs,
-          paddingBottom: Math.max(insets.bottom, SPACE.screen) + SPACE.sm,
-        }}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>
-            {kind ? `Capture · ${kind === 'reading' ? 'learning' : kind}` : 'Capture'}
-          </Text>
-          <Pressable accessibilityLabel="Close quick log" pressSize="icon" hitSlop={2} onPress={close} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
-            <PrototypeIcon name="close" size={16} color={COLORS.muted} />
+    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={handleBack}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1, justifyContent: 'flex-end', paddingTop: insets.top + SPACE.sm }}
+        >
+          <Animated.View
+            style={[
+              { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: COLORS.overlay },
+              backdropAnimatedStyle,
+            ]}
+          />
+          <Pressable accessibilityLabel="Close quick log" haptic={false} onPress={close} style={{ flex: 1 }}>
+            <View />
           </Pressable>
-        </View>
-
-        {!kind ? (
-          <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
-              {QUICK_ONE_TAPS.map(preset => (
-                <Pressable
-                  key={preset.label}
-                  accessibilityLabel={`Quick log ${preset.label}`}
-                  haptic="selection"
-                  disabled={saving}
-                  onPress={() => void saveOneTap(preset)}
-                  style={{
-                    minHeight: 38,
-                    paddingHorizontal: 12,
-                    borderRadius: RADII.pill,
-                    backgroundColor: COLORS.bg,
-                    borderWidth: 1,
-                    borderColor: COLORS.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>{preset.label}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-
-            <View style={{ gap: 8, marginBottom: 14 }}>
-              {[row1, row2].map((row, rowIndex) => (
-                <View key={rowIndex} style={{ flexDirection: 'row', gap: 8 }}>
-                  {row.map(choice => {
-                    const matched = matchedTileKinds.has(choice.kind);
-                    return (
-                      <Pressable
-                        key={choice.kind}
-                        accessibilityLabel={choice.label}
-                        accessibilityState={{ selected: matched }}
-                        onPress={() => review(choice.kind, !hasMulti && matchedTileKind === choice.kind && !parsed.ambiguous)}
-                        style={{
-                          flex: 1,
-                          minHeight: 80,
-                          borderRadius: 16,
-                          borderWidth: matched ? 1.5 : 1,
-                          borderColor: matched ? COLORS.accent : COLORS.border,
-                          backgroundColor: matched ? COLORS.selectedSurface : COLORS.surface2,
-                          padding: 12,
-                          justifyContent: 'space-between',
-                        }}
-                      >
-                        <PrototypeIcon name={choice.icon} active={matched} color={matched ? COLORS.accent : COLORS.text} size={20} />
-                        <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{choice.label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ))}
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderRadius: 27, paddingLeft: 16, paddingRight: 4, backgroundColor: COLORS.bg }}>
-              <BottomSheetTextInput
-                value={input}
-                onChangeText={setInput}
-                accessibilityLabel="Quick log text"
-                placeholder="Type or use mic… e.g. walked 30m, 500ml water"
-                placeholderTextColor={COLORS.muted}
-                returnKeyType="go"
-                onSubmitEditing={() => { if (input.trim()) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}
-                style={{ flex: 1, minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}
-              />
-              <Pressable
-                accessibilityLabel={hasMulti ? `Save ${multiParsed.length} items` : 'Capture entry'}
-                disabled={!input.trim() || saving}
-                onPress={() => { if (hasMulti) void saveAll(); else review(parsed.kind, true); }}
-                style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: input.trim() ? 1 : 0.45 }}
-              >
-                <PrototypeIcon name={hasMulti ? 'check' : 'up'} color={COLORS.ink} size={20} />
-              </Pressable>
-            </View>
-            {hasMulti ? (
-              <View style={{ marginTop: 10, gap: 6 }}>
-                <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
-                  {multiParsed.length} actions detected — tap check to save all:
-                </Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {multiParsed.map((item, idx) => (
-                    <View key={`${item.kind}-${idx}`} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{item.summary}</Text>
-                    </View>
-                  ))}
-                </View>
-                {matchedHabitForMulti.map(habit => {
-                  const checked = !skipHabitLinkIds.includes(habit.id);
-                  return (
-                    <Pressable
-                      key={habit.id}
-                      accessibilityLabel={`Also complete ${habit.name}`}
-                      accessibilityState={{ checked }}
-                      onPress={() => setSkipHabitLinkIds(current => checked ? [...current, habit.id] : current.filter(id => id !== habit.id))}
-                      style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}
-                    >
-                      <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                        {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
-                      </View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>
-                        Also complete “{habit.name}”
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : (
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10, marginBottom: 4 }}>
-                Reads as · {parsed.summary}
-              </Text>
-            )}
-            {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginTop: 6 }}>{error}</Text> : null}
-          </>
-        ) : (
-          <>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
-              Category
-            </Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 6, paddingRight: 16 }}>
-              {reviewKinds.map(option => {
-                const selected = option.kind === kind;
-                return (
-                  <Pressable
-                    key={option.kind}
-                    accessibilityLabel={`Category ${option.label}`}
-                    accessibilityState={{ selected }}
-                    hitSlop={2}
-                    onPress={() => setSelectedKind(option.kind)}
-                    style={{
-                      minHeight: 44,
-                      paddingHorizontal: 14,
-                      borderRadius: 22,
-                      borderWidth: 1,
-                      borderColor: selected ? COLORS.cream : COLORS.border,
-                      backgroundColor: selected ? COLORS.cream : COLORS.surface2,
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12 }}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            {kind === 'note' ? null : (
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
-                Description
-              </Text>
-            )}
-            <BottomSheetTextInput
-              autoFocus={initialKind !== null}
-              value={text}
-              onChangeText={setText}
-              accessibilityLabel={kind === 'note' ? 'Note text' : 'Entry description'}
-              placeholder={kind === 'note' ? 'Write a note…' : 'What did you do?'}
-              placeholderTextColor={COLORS.muted}
-              multiline={kind === 'note'}
-              style={{
-                minHeight: kind === 'note' ? 88 : 50,
-                color: COLORS.text,
+          <Animated.View
+            accessibilityViewIsModal
+            style={[
+              sheetAnimatedStyle,
+              {
+                backgroundColor: COLORS.surface,
+                borderTopLeftRadius: RADII.sheet,
+                borderTopRightRadius: RADII.sheet,
                 borderWidth: 1,
                 borderColor: COLORS.border,
-                borderRadius: 16,
-                paddingHorizontal: 14,
-                paddingVertical: kind === 'note' ? 12 : 10,
-                marginBottom: 10,
-                backgroundColor: COLORS.bg,
-                fontFamily: 'Geist_400Regular',
-                fontSize: 15,
-                textAlignVertical: kind === 'note' ? 'top' : 'center',
-              }}
-            />
-            {!['meal', 'note'].includes(kind) ? (
-              <>
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
-                  {amountLabel(kind)}
-                </Text>
-                <BottomSheetTextInput
-                  value={value}
-                  onChangeText={setValue}
-                  accessibilityLabel={amountLabel(kind)}
-                  keyboardType="decimal-pad"
-                  placeholder={amountPlaceholder(kind)}
-                  placeholderTextColor={COLORS.muted}
-                  style={{
-                    minHeight: 50,
-                    color: COLORS.text,
-                    borderWidth: 1,
-                    borderColor: COLORS.border,
-                    borderRadius: 16,
-                    paddingHorizontal: 14,
-                    marginBottom: 10,
-                    backgroundColor: COLORS.bg,
-                    fontFamily: 'Geist_400Regular',
-                    fontSize: 15,
-                  }}
-                />
-              </>
-            ) : null}
-            {kind === 'note' ? (
-              <GrowthAreaPicker label="Growth area" selected={axis} onSelect={setAxis} style={{ marginBottom: 12 }} />
-            ) : null}
-            {matchedHabitsForReview.length > 0 ? (
-              <View style={{ marginBottom: 10, gap: 4 }}>
-                {matchedHabitsForReview.map(habit => {
-                  const checked = !skipHabitLinkIds.includes(habit.id);
-                  return (
-                    <Pressable
-                      key={habit.id}
-                      accessibilityLabel={`Also complete ${habit.name}`}
-                      accessibilityState={{ checked }}
-                      onPress={() => setSkipHabitLinkIds(current => checked ? [...current, habit.id] : current.filter(id => id !== habit.id))}
-                      style={{
-                        minHeight: 44,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 10,
-                        paddingHorizontal: 12,
-                        borderRadius: 14,
-                        borderWidth: 1,
-                        borderColor: checked ? COLORS.creamMuted : COLORS.border,
-                        backgroundColor: COLORS.surface2,
-                      }}
-                    >
-                      <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
-                        {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
+                paddingHorizontal: SPACE.screen,
+                paddingTop: SPACE.xs,
+                paddingBottom: bottomPadding,
+                maxHeight: keyboardOpen ? '94%' : '86%',
+              },
+            ]}
+          >
+            <GestureDetector gesture={dragDismiss}>
+              <View style={{ paddingBottom: SPACE.xs }}>
+                <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 10 }} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>
+                    {kind ? `Capture · ${kind === 'reading' ? 'learning' : kind}` : 'Capture'}
+                  </Text>
+                  <Pressable accessibilityLabel="Close quick log" pressSize="icon" hitSlop={2} onPress={close} style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
+                    <PrototypeIcon name="close" size={16} color={COLORS.muted} />
+                  </Pressable>
+                </View>
+              </View>
+            </GestureDetector>
+
+            <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+              {!kind ? (
+                <>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
+                    {QUICK_ONE_TAPS.map(preset => (
+                      <Pressable
+                        key={preset.label}
+                        accessibilityLabel={`Quick log ${preset.label}`}
+                        haptic="selection"
+                        disabled={saving}
+                        onPress={() => void saveOneTap(preset)}
+                        style={{
+                          minHeight: 38,
+                          paddingHorizontal: 12,
+                          borderRadius: RADII.pill,
+                          backgroundColor: COLORS.bg,
+                          borderWidth: 1,
+                          borderColor: COLORS.border,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>{preset.label}</Text>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
+
+                  <View style={{ gap: 8, marginBottom: 14 }}>
+                    {[row1, row2].map((row, rowIndex) => (
+                      <View key={rowIndex} style={{ flexDirection: 'row', gap: 8 }}>
+                        {row.map(choice => {
+                          const matched = matchedTileKinds.has(choice.kind);
+                          return (
+                            <Pressable
+                              key={choice.kind}
+                              accessibilityLabel={choice.label}
+                              accessibilityState={{ selected: matched }}
+                              onPress={() => review(choice.kind, !hasMulti && matchedTileKind === choice.kind && !parsed.ambiguous)}
+                              style={{
+                                flex: 1,
+                                minHeight: keyboardOpen ? 64 : 80,
+                                borderRadius: 16,
+                                borderWidth: matched ? 1.5 : 1,
+                                borderColor: matched ? COLORS.accent : COLORS.border,
+                                backgroundColor: matched ? COLORS.selectedSurface : COLORS.surface2,
+                                padding: 12,
+                                justifyContent: 'space-between',
+                              }}
+                            >
+                              <PrototypeIcon name={choice.icon} active={matched} color={matched ? COLORS.accent : COLORS.text} size={20} />
+                              <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{choice.label}</Text>
+                            </Pressable>
+                          );
+                        })}
                       </View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13, flex: 1 }}>
-                        Also complete “{habit.name}”
-                      </Text>
+                    ))}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: COLORS.border, borderRadius: 27, paddingLeft: 16, paddingRight: 4, backgroundColor: COLORS.bg }}>
+                    <TextInput
+                      value={input}
+                      onChangeText={setInput}
+                      accessibilityLabel="Quick log text"
+                      placeholder="Type or use mic… e.g. walked 30m, 500ml water"
+                      placeholderTextColor={COLORS.muted}
+                      returnKeyType="go"
+                      onSubmitEditing={() => { if (input.trim()) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}
+                      style={{ flex: 1, minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}
+                    />
+                    <Pressable
+                      accessibilityLabel={hasMulti ? `Save ${multiParsed.length} items` : 'Capture entry'}
+                      disabled={!input.trim() || saving}
+                      onPress={() => { if (hasMulti) void saveAll(); else review(parsed.kind, true); }}
+                      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: input.trim() ? 1 : 0.45 }}
+                    >
+                      <PrototypeIcon name={hasMulti ? 'check' : 'up'} color={COLORS.ink} size={20} />
                     </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
-            {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{error}</Text> : null}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-              <View style={{ flex: 1 }}>
-                <Button label={initialKind ? 'Cancel' : 'Back'} secondary disabled={saving} onPress={handleBack} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Button label={saving ? 'Saving…' : 'Save'} disabled={saving || !text.trim()} onPress={() => void save()} />
-              </View>
-            </View>
-          </>
-        )}
-      </BottomSheetScrollView>
-    </BottomSheetModal>
+                  </View>
+                  {hasMulti ? (
+                    <View style={{ marginTop: 10, gap: 6 }}>
+                      <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                        {multiParsed.length} actions detected — tap check to save all:
+                      </Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                        {multiParsed.map((item, idx) => (
+                          <View key={`${item.kind}-${idx}`} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
+                            <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{item.summary}</Text>
+                          </View>
+                        ))}
+                      </View>
+                      {matchedHabitForMulti.map(habit => {
+                        const checked = !skipHabitLinkIds.includes(habit.id);
+                        return (
+                          <Pressable
+                            key={habit.id}
+                            accessibilityLabel={`Also complete ${habit.name}`}
+                            accessibilityState={{ checked }}
+                            onPress={() => setSkipHabitLinkIds(current => checked ? [...current, habit.id] : current.filter(id => id !== habit.id))}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}
+                          >
+                            <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                              {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
+                            </View>
+                            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>
+                              Also complete “{habit.name}”
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : (
+                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10, marginBottom: 4 }}>
+                      Reads as · {parsed.summary}
+                    </Text>
+                  )}
+                  {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginTop: 6 }}>{error}</Text> : null}
+                </>
+              ) : (
+                <>
+                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                    Category
+                  </Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 6, paddingRight: 16 }}>
+                    {reviewKinds.map(option => {
+                      const selected = option.kind === kind;
+                      return (
+                        <Pressable
+                          key={option.kind}
+                          accessibilityLabel={`Category ${option.label}`}
+                          accessibilityState={{ selected }}
+                          hitSlop={2}
+                          onPress={() => setSelectedKind(option.kind)}
+                          style={{
+                            minHeight: 44,
+                            paddingHorizontal: 14,
+                            borderRadius: 22,
+                            borderWidth: 1,
+                            borderColor: selected ? COLORS.cream : COLORS.border,
+                            backgroundColor: selected ? COLORS.cream : COLORS.surface2,
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12 }}>
+                            {option.label}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                  {kind === 'note' ? null : (
+                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                      Description
+                    </Text>
+                  )}
+                  <TextInput
+                    autoFocus={initialKind !== null}
+                    value={text}
+                    onChangeText={setText}
+                    accessibilityLabel={kind === 'note' ? 'Note text' : 'Entry description'}
+                    placeholder={kind === 'note' ? 'Write a note…' : 'What did you do?'}
+                    placeholderTextColor={COLORS.muted}
+                    multiline={kind === 'note'}
+                    style={{
+                      minHeight: kind === 'note' ? 88 : 50,
+                      color: COLORS.text,
+                      borderWidth: 1,
+                      borderColor: COLORS.border,
+                      borderRadius: 16,
+                      paddingHorizontal: 14,
+                      paddingVertical: kind === 'note' ? 12 : 10,
+                      marginBottom: 10,
+                      backgroundColor: COLORS.bg,
+                      fontFamily: 'Geist_400Regular',
+                      fontSize: 15,
+                      textAlignVertical: kind === 'note' ? 'top' : 'center',
+                    }}
+                  />
+                  {!['meal', 'note'].includes(kind) ? (
+                    <>
+                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                        {amountLabel(kind)}
+                      </Text>
+                      <TextInput
+                        value={value}
+                        onChangeText={setValue}
+                        accessibilityLabel={amountLabel(kind)}
+                        keyboardType="decimal-pad"
+                        placeholder={amountPlaceholder(kind)}
+                        placeholderTextColor={COLORS.muted}
+                        style={{
+                          minHeight: 50,
+                          color: COLORS.text,
+                          borderWidth: 1,
+                          borderColor: COLORS.border,
+                          borderRadius: 16,
+                          paddingHorizontal: 14,
+                          marginBottom: 10,
+                          backgroundColor: COLORS.bg,
+                          fontFamily: 'Geist_400Regular',
+                          fontSize: 15,
+                        }}
+                      />
+                    </>
+                  ) : null}
+                  {kind === 'note' ? (
+                    <GrowthAreaPicker label="Growth area" selected={axis} onSelect={setAxis} style={{ marginBottom: 12 }} />
+                  ) : null}
+                  {matchedHabitsForReview.length > 0 ? (
+                    <View style={{ marginBottom: 10, gap: 4 }}>
+                      {matchedHabitsForReview.map(habit => {
+                        const checked = !skipHabitLinkIds.includes(habit.id);
+                        return (
+                          <Pressable
+                            key={habit.id}
+                            accessibilityLabel={`Also complete ${habit.name}`}
+                            accessibilityState={{ checked }}
+                            onPress={() => setSkipHabitLinkIds(current => checked ? [...current, habit.id] : current.filter(id => id !== habit.id))}
+                            style={{
+                              minHeight: 44,
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 10,
+                              paddingHorizontal: 12,
+                              borderRadius: 14,
+                              borderWidth: 1,
+                              borderColor: checked ? COLORS.creamMuted : COLORS.border,
+                              backgroundColor: COLORS.surface2,
+                            }}
+                          >
+                            <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
+                              {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
+                            </View>
+                            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13, flex: 1 }}>
+                              Also complete “{habit.name}”
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
+                  {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{error}</Text> : null}
+                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                    <View style={{ flex: 1 }}>
+                      <Button label={initialKind ? 'Cancel' : 'Back'} secondary disabled={saving} onPress={handleBack} />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Button label={saving ? 'Saving…' : 'Save'} disabled={saving || !text.trim()} onPress={() => void save()} />
+                    </View>
+                  </View>
+                </>
+              )}
+            </ScrollView>
+          </Animated.View>
+        </KeyboardAvoidingView>
+      </GestureHandlerRootView>
+    </Modal>
   );
 }

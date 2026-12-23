@@ -16,33 +16,17 @@ import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 
-const STATUS_COLORS: Record<string, string> = {
-  completed: COLORS.cream,
-  excused: COLORS.accent,
-  expected: COLORS.surface2,
-  missed: COLORS.surface,
-  unknown: COLORS.muted,
-  none: COLORS.border,
-};
-
-const STATUS_BORDERS: Record<string, string | undefined> = {
-  completed: COLORS.creamMuted,
-  expected: COLORS.creamMuted,
-  missed: COLORS.accentBorder,
-};
-
 const STATUS_LABELS: Record<string, string> = {
   completed: 'done',
   excused: 'rest day',
   expected: 'planned',
-  missed: 'missed',
+  missed: 'open',
   unknown: 'unrecorded',
-  none: 'no entry',
+  none: 'off',
 };
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const GRID_COLS = 6;
-const GRID_GAP = 8;
+const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
 function friendlyDate(date: string) {
   const parsed = parseLocalDate(date);
@@ -63,7 +47,6 @@ export default function HabitDetailScreen() {
   const [restDay, setRestDay] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [gridWidth, setGridWidth] = useState(0);
   const today = localDateStr();
 
   const load = useCallback(async () => {
@@ -121,11 +104,17 @@ export default function HabitDetailScreen() {
     else router.replace('/(tabs)/habits');
   }
 
-  const days = useMemo(() => Array.from({ length: 30 }, (_, index) => subtractDays(today, 29 - index)), [today]);
-  const dayRows = useMemo(() => Array.from({ length: Math.ceil(days.length / GRID_COLS) }, (_, rowIndex) =>
-    days.slice(rowIndex * GRID_COLS, rowIndex * GRID_COLS + GRID_COLS),
-  ), [days]);
-  const cellSize = gridWidth > 0 ? Math.floor((gridWidth - GRID_GAP * (GRID_COLS - 1)) / GRID_COLS) : 0;
+  const last14Days = useMemo(() => Array.from({ length: 14 }, (_, index) => subtractDays(today, 13 - index)), [today]);
+  const last7Days = useMemo(() => last14Days.slice(7), [last14Days]);
+  const last7Stats = useMemo(() => {
+    const windowOccs = occurrences.filter(item => last7Days.includes(item.scheduledFor.slice(0, 10)));
+    const full = windowOccs.filter(item => item.status === 'completed' && item.completionVersion !== 'tiny').length;
+    const tiny = windowOccs.filter(item => item.status === 'completed' && item.completionVersion === 'tiny').length;
+    const rest = windowOccs.filter(item => item.status === 'excused').length;
+    const planned = windowOccs.filter(item => item.status !== 'excused').length;
+    return { full, tiny, rest, completed: full + tiny, planned };
+  }, [last7Days, occurrences]);
+  const recentEditable = useMemo(() => [subtractDays(today, 2), subtractDays(today, 1), today], [today]);
   const completedToday = occurrences.some(item => item.scheduledFor === today && item.status === 'completed');
   const lastCompleted = occurrences
     .filter(item => item.status === 'completed')
@@ -162,8 +151,8 @@ export default function HabitDetailScreen() {
 
   return (
     <Screen>
-      <Pressable accessibilityLabel="Back to habits" onPress={() => router.back()} style={{ minHeight: 44, justifyContent: 'center', marginBottom: 8 }}>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>‹ Habits</Text>
+      <Pressable accessibilityLabel="Go back" onPress={() => router.back()} style={{ minHeight: 44, justifyContent: 'center', marginBottom: 8 }}>
+        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>‹ Back</Text>
       </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
         <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, flex: 1 }}>{habit.name}</Text>
@@ -182,60 +171,100 @@ export default function HabitDetailScreen() {
           <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 5 }}>No need to make up for missed days. Start again with the tiny version if that helps.</Text>
         </View>
       ) : null}
-      <View style={{ marginTop: 24, marginBottom: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 18 }}>Last 30 days</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>Tap last 3 days to edit</Text>
-      </View>
-      <View
-        accessibilityLabel="Habit activity for the last 30 days"
-        onLayout={event => setGridWidth(event.nativeEvent.layout.width)}
-        style={{ gap: GRID_GAP }}
-      >
-        {dayRows.map((row, rowIndex) => (
-          <View key={`row-${rowIndex}`} style={{ flexDirection: 'row', gap: GRID_GAP }}>
-            {row.map(date => {
-              const occurrence = occurrences.find(item => item.scheduledFor.slice(0, 10) === date);
-              const status = occurrence?.status ?? 'none';
-              const borderColor = STATUS_BORDERS[status];
-              const editable = isWithinGraceWindow(date, today) && status !== 'excused';
-              const cellStyle = {
-                ...(cellSize > 0 ? { width: cellSize, height: cellSize } : { flex: 1, height: 44 }),
-                borderRadius: 9,
-                backgroundColor: STATUS_COLORS[status] ?? STATUS_COLORS.none,
-                borderWidth: editable && date === today ? 1.5 : borderColor ? 1 : 0,
-                borderColor: editable && date === today && status !== 'completed' ? COLORS.cream : borderColor,
-              };
-              if (editable) {
-                return (
-                  <Pressable
-                    key={date}
-                    accessibilityLabel={`${friendlyDate(date)}: ${STATUS_LABELS[status] ?? 'no entry'}. Tap to ${status === 'completed' ? 'mark incomplete' : 'mark done'}.`}
-                    onPress={() => void toggleDay(date)}
-                    style={cellStyle}
-                  >
-                    <View />
-                  </Pressable>
-                );
-              }
-              return (
-                <View
-                  key={date}
-                  accessible
-                  accessibilityLabel={`${friendlyDate(date)}: ${STATUS_LABELS[status] ?? 'no entry'}`}
-                  style={cellStyle}
-                />
-              );
-            })}
+      {/* Habit-specific rhythm rail (distinct from Progress 28-day heatmap) */}
+      <View style={{ marginTop: 22, borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>This week</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+            {last7Stats.completed} of {last7Stats.planned} planned
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 14 }}>
+          {last7Days.map((date, idx) => {
+            const occ = occurrences.find(item => item.scheduledFor.slice(0, 10) === date);
+            const status = occ?.status ?? 'none';
+            const isTiny = status === 'completed' && occ?.completionVersion === 'tiny';
+            const isFull = status === 'completed' && !isTiny;
+            const isRest = status === 'excused';
+            const weekday = parseLocalDate(date)?.getDay() ?? 0;
+            return (
+              <View key={date} style={{ flex: 1, alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}>
+                  <View style={{ flex: 1, height: 1, backgroundColor: idx === 0 ? 'transparent' : COLORS.border }} />
+                  <View
+                    style={{
+                      width: date === today ? 22 : 16,
+                      height: date === today ? 22 : 16,
+                      borderRadius: 11,
+                      backgroundColor: isFull ? COLORS.accent : isTiny ? COLORS.cream : isRest ? COLORS.surface2 : 'transparent',
+                      borderWidth: isFull || isTiny ? 0 : isRest ? 1 : 1.2,
+                      borderStyle: isRest ? 'dashed' : 'solid',
+                      borderColor: isRest ? COLORS.creamMuted : status === 'expected' || status === 'missed' ? COLORS.muted : COLORS.border,
+                    }}
+                  />
+                  <View style={{ flex: 1, height: 1, backgroundColor: idx === 6 ? 'transparent' : COLORS.border }} />
+                </View>
+                <Text style={{ color: date === today ? COLORS.text : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>
+                  {DAY_INITIALS[weekday]}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.border }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: COLORS.accent }} />
+            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Full ({last7Stats.full})</Text>
           </View>
-        ))}
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginTop: 14 }}>
-        {[['completed', 'Done'], ['expected', 'Planned'], ['missed', 'Missed'], ['excused', 'Rest'], ['none', 'No entry']].map(([key, label]) => (
-          <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: STATUS_COLORS[key!], borderWidth: STATUS_BORDERS[key!] ? 1 : 0, borderColor: STATUS_BORDERS[key!] }} />
-            <Text style={{ color: COLORS.muted, fontSize: 12 }}>{label}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: COLORS.cream }} />
+            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Tiny ({last7Stats.tiny})</Text>
           </View>
-        ))}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <View style={{ width: 9, height: 9, borderRadius: 4.5, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, backgroundColor: COLORS.surface2 }} />
+            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Rest ({last7Stats.rest})</Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={{ marginTop: 18 }}>
+        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>
+          Edit recent days
+        </Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          {recentEditable.map(date => {
+            const occurrence = occurrences.find(item => item.scheduledFor.slice(0, 10) === date);
+            const status = occurrence?.status ?? 'none';
+            const done = status === 'completed';
+            const isRest = status === 'excused';
+            const label = date === today ? 'Today' : date === subtractDays(today, 1) ? 'Yesterday' : friendlyDate(date).split(',')[0] ?? '2d ago';
+            return (
+              <Pressable
+                key={date}
+                disabled={isRest}
+                accessibilityLabel={`${friendlyDate(date)}: ${STATUS_LABELS[status] ?? 'no entry'}. ${isRest ? 'Rest day locked.' : done ? 'Tap to mark incomplete.' : 'Tap to mark done.'}`}
+                onPress={() => void toggleDay(date)}
+                style={{
+                  flex: 1,
+                  minHeight: 56,
+                  borderRadius: RADII.chip,
+                  borderWidth: 1,
+                  borderColor: done ? COLORS.accentBorder : isRest ? COLORS.creamMuted : COLORS.border,
+                  backgroundColor: done ? COLORS.accentSoft : COLORS.surface,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  paddingHorizontal: 8,
+                  opacity: isRest ? 0.6 : 1,
+                }}
+              >
+                <Text style={{ color: done ? COLORS.accent : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>{label}</Text>
+                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>
+                  {isRest ? 'Rest' : done ? 'Done' : 'Tap'}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
       </View>
       <View style={{ gap: 10, marginTop: 24 }}>
         <Button label="Edit habit" onPress={() => router.push({ pathname: '/habit-create', params: { id: habit.id } })} />

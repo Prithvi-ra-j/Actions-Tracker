@@ -54,6 +54,7 @@ import { BodySection, useBodySection } from '../../src/ui/bodySection';
 import { MotionItem } from '../../src/ui/MotionItem';
 import { MotionProgress } from '../../src/ui/MotionProgress';
 import { ExerciseInfoModal } from '../../src/ui/ExerciseInfoModal';
+import { Toast } from '../../src/ui/Toast';
 import { ExerciseGuide, getExerciseGuide } from '../../src/data/exerciseLibrary';
 import { computeSessionVolume, formatCompactExerciseSummary } from '../../src/core/bodyVolume';
 
@@ -717,13 +718,13 @@ function BodyContent({ tab }: { tab: BodySection }) {
     }
     setError(null);
     try {
-      await saveBodyWellnessEntry({ date, type, amount });
+      await saveBodyWellnessEntry({ date, type, amount, replaceExisting: type === 'sleep' });
       if (presetAmount === undefined) {
         if (type === 'water') setWaterDraft('');
         else setSleepDraft('');
       }
       await load();
-      setNotice(type === 'water' ? `Added ${numericVal} ml water.` : `Logged ${numericVal} h sleep.`);
+      setNotice(type === 'water' ? `Added ${numericVal} ml water.` : `Sleep set to ${numericVal} h.`);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Entry could not be saved.');
     }
@@ -1115,7 +1116,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                     </View>
                   ) : (
                     <>
-                      {exercise.kind === 'bodyweight' ? (
+                      {exercise.kind === 'bodyweight' && /\b(plank|hang|wall sit|hollow|hold|bridge hold)\b/i.test(exercise.name) ? (
                         <Field label="Hold per set (sec, optional)" value={exercise.holdSeconds} onChange={value => setExerciseField(index, 'holdSeconds', value)} keyboardType="number-pad" />
                       ) : null}
                       <View style={{ gap: 6 }}>
@@ -1268,6 +1269,11 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 <Text style={{ color: COLORS.text }}>Mark as a benchmark attempt</Text>
               </Pressable>
               <Field label="Notes (optional)" value={workoutDraft.notes} onChange={value => setWorkoutDraft(current => current ? { ...current, notes: value } : current)} multiline />
+              {error ? (
+                <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19, marginBottom: 10 }}>
+                  {error}
+                </Text>
+              ) : null}
               <Button label={saving ? 'Saving…' : editingWorkoutId ? 'Save changes' : 'Save workout'} disabled={saving} onPress={() => void submitWorkout()} />
               <Pressable accessibilityLabel="Cancel workout" onPress={requestCancelWorkout} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 10 }}>
                 <Text style={{ color: COLORS.muted, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>Cancel workout</Text>
@@ -1404,6 +1410,65 @@ function BodyContent({ tab }: { tab: BodySection }) {
             ) : null}
           </View>
 
+          <View style={cardStyle}>
+            <Text style={{ ...labelStyle, marginBottom: 10 }}>WATER & SLEEP · OPTIONAL</Text>
+            <Text style={{ color: COLORS.text, marginBottom: 10 }}>Water: {waterTotal} ml · Sleep: {sleepTotal} h</Text>
+            <Text style={{ ...fieldLabelStyle, marginBottom: 6 }}>Water</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+              {[250, 500].map(preset => (
+                <Pressable
+                  key={preset}
+                  accessibilityLabel={`Quick add ${preset} ml water`}
+                  hitSlop={2}
+                  onPress={() => void submitWellness('water', preset)}
+                  style={{
+                    minHeight: 44,
+                    paddingHorizontal: 14,
+                    borderRadius: 22,
+                    borderWidth: 1,
+                    borderColor: COLORS.border,
+                    backgroundColor: COLORS.surface2,
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+{preset} ml</Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={{ ...fieldLabelStyle, marginBottom: 6 }}>Sleep (sets today’s total)</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+              {[6, 7, 8].map(hours => (
+                <Pressable
+                  key={`sleep-${hours}`}
+                  accessibilityLabel={`Set sleep to ${hours} hours`}
+                  hitSlop={2}
+                  onPress={() => void submitWellness('sleep', hours)}
+                  style={{
+                    minHeight: 44,
+                    paddingHorizontal: 14,
+                    borderRadius: 22,
+                    borderWidth: 1,
+                    borderColor: COLORS.border,
+                    backgroundColor: COLORS.surface2,
+                    justifyContent: 'center',
+                  }}
+                >
+                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>{hours}h</Text>
+                </Pressable>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Field label="Water (ml)" value={waterDraft} onChange={setWaterDraft} keyboardType="decimal-pad" placeholder="e.g. 250" />
+                <Button label="Add water" disabled={!waterValid} onPress={() => void submitWellness('water')} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Field label="Sleep (hours)" value={sleepDraft} onChange={setSleepDraft} keyboardType="decimal-pad" placeholder="e.g. 7.5" />
+                <Button label="Set sleep" disabled={!sleepValid} onPress={() => void submitWellness('sleep')} />
+              </View>
+            </View>
+          </View>
+
           <Button label="Add food" onPress={() => { setFoodDraft(emptyFood()); setAdding(true); setError(null); }} style={{ marginBottom: 12 }} />
           {adding ? (
             <View style={cardStyle}>
@@ -1517,64 +1582,6 @@ function BodyContent({ tab }: { tab: BodySection }) {
               ))}
             </>
           ) : null}
-          <View style={cardStyle}>
-            <Text style={{ ...labelStyle, marginBottom: 10 }}>WATER & SLEEP · OPTIONAL</Text>
-            <Text style={{ color: COLORS.text, marginBottom: 10 }}>Water: {waterTotal} ml · Sleep: {sleepTotal} h</Text>
-            <Text style={{ ...fieldLabelStyle, marginBottom: 6 }}>Water</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-              {[250, 500].map(preset => (
-                <Pressable
-                  key={preset}
-                  accessibilityLabel={`Quick add ${preset} ml water`}
-                  hitSlop={2}
-                  onPress={() => void submitWellness('water', preset)}
-                  style={{
-                    minHeight: 44,
-                    paddingHorizontal: 14,
-                    borderRadius: 22,
-                    borderWidth: 1,
-                    borderColor: COLORS.border,
-                    backgroundColor: COLORS.surface2,
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+{preset} ml</Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={{ ...fieldLabelStyle, marginBottom: 6 }}>Sleep</Text>
-            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-              {[6, 7, 8].map(hours => (
-                <Pressable
-                  key={`sleep-${hours}`}
-                  accessibilityLabel={`Quick log ${hours} hours sleep`}
-                  hitSlop={2}
-                  onPress={() => void submitWellness('sleep', hours)}
-                  style={{
-                    minHeight: 44,
-                    paddingHorizontal: 14,
-                    borderRadius: 22,
-                    borderWidth: 1,
-                    borderColor: COLORS.border,
-                    backgroundColor: COLORS.surface2,
-                    justifyContent: 'center',
-                  }}
-                >
-                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+{hours}h</Text>
-                </Pressable>
-              ))}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <Field label="Water (ml)" value={waterDraft} onChange={setWaterDraft} keyboardType="decimal-pad" placeholder="e.g. 250" />
-                <Button label="Add water" disabled={!waterValid} onPress={() => void submitWellness('water')} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Field label="Sleep (hours)" value={sleepDraft} onChange={setSleepDraft} keyboardType="decimal-pad" placeholder="e.g. 7.5" />
-                <Button label="Add sleep" disabled={!sleepValid} onPress={() => void submitWellness('sleep')} />
-              </View>
-            </View>
-          </View>
         </>
       ) : null}
 
@@ -1600,7 +1607,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
           ) : (
             <>
               <View style={cardStyle}>
-                <Text style={{ ...labelStyle, marginBottom: 12 }}>BEST RECORDED LIFTS</Text>
+                <Text style={{ ...labelStyle, marginBottom: 4 }}>BEST RECORDED LIFTS</Text>
+                <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginBottom: 10 }}>Weights shown as entered per set.</Text>
                 {bestLifts.length === 0 ? <Text style={{ color: COLORS.muted }}>Record a strength workout with weights to build your records.</Text> : bestLifts.map(record => (
                   <View key={record.name} style={{ minHeight: 52, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                     <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{record.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>{formatBodyDate(record.date)} · {recordRepSummary(record.exercise, record.weight)}</Text></View>
@@ -1648,7 +1656,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
             position: 'absolute',
             left: 12,
             right: 12,
-            bottom: 10,
+            bottom: insets.bottom + 88,
             borderRadius: 18,
             backgroundColor: COLORS.surface2,
             borderWidth: 1,
@@ -1781,6 +1789,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
       </View>
     </Modal>
     <ExerciseInfoModal guide={activeGuide} onClose={() => setActiveGuide(null)} />
+    {notice ? <Toast toastKey={notice} message={notice} onDismiss={() => setNotice(null)} /> : null}
     </View>
   );
 }

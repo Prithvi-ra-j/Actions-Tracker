@@ -154,25 +154,27 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
       setMenuOpen(!menuOpen);
     } else {
       setMenuOpen(false);
+      if (item.key === 'body') setBodySection('Train');
       navigate(item.key);
     }
   }
 
   return (
-    <>
+    <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: dockHeight + insets.bottom + 36, display: keyboardOpen ? 'none' : 'flex' }}>
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient id="dockFade" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={COLORS.bg} stopOpacity="0" />
-              <Stop offset="0.55" stopColor={COLORS.bg} stopOpacity="0.92" />
-              <Stop offset="1" stopColor={COLORS.bg} stopOpacity="1" />
+              <Stop offset="0.6" stopColor={COLORS.bg} stopOpacity="0.65" />
+              <Stop offset="1" stopColor={COLORS.bg} stopOpacity="0.92" />
             </LinearGradient>
           </Defs>
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#dockFade)" />
         </Svg>
       </View>
       <View
+        pointerEvents="box-none"
         onLayout={event => onBarHeight(keyboardOpen ? 0 : event.nativeEvent.layout.height)}
         style={{
           display: keyboardOpen ? 'none' : 'flex',
@@ -324,7 +326,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
         </Pressable>
       </View>
       <QuickLogSheet visible={quickLogOpen} contextTab={active} bodySection={bodySection} onClose={() => setQuickLogOpen(false)} />
-    </>
+    </View>
   );
 }
 

@@ -23,7 +23,7 @@ export function Pressable({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
-  accessibilityRole?: 'button' | 'tab';
+  accessibilityRole?: 'button' | 'tab' | 'switch';
   disabled?: boolean;
   haptic?: boolean | 'light' | 'selection';
   pressSize?: keyof typeof PRESS_SCALES;

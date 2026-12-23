@@ -138,6 +138,9 @@ export default function LearnScreen() {
               <View style={{ flex: 1 }}><Button label="Cancel" onPress={() => { setEditing(null); setTitle(''); }} secondary /></View>
               <View style={{ flex: 1 }}><Button label="Save" onPress={saveEdit} disabled={!title.trim()} /></View>
             </View>
+            <View style={{ marginTop: 10 }}>
+              <HoldToConfirm label="Hold to delete topic" destructive onConfirm={() => { const target = editing; setEditing(null); setTitle(''); void deleteTopic(target); }} />
+            </View>
           </View>
         ) : null}
         {loading ? (
@@ -156,9 +159,6 @@ export default function LearnScreen() {
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                     <View style={{ flex: 1 }}><Button label="Record practice" onPress={() => void logPractice(item)} /></View>
                     <View style={{ flex: 1 }}><Button label="Edit" onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>
-                  </View>
-                  <View style={{ marginTop: 8 }}>
-                    <HoldToConfirm label="Hold to delete topic" destructive onConfirm={() => void deleteTopic(item)} />
                   </View>
                 </View>
               );

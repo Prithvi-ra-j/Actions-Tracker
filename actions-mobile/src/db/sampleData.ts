@@ -72,6 +72,10 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
   if (!__DEV__) throw new Error('Sample data is only available in development builds.');
   // Seed into an isolated demo database so real data and backups are never polluted.
   await setActiveDatabase(DEMO_DB_NAME);
+  // Clear any leftover rest-day flags for today so Demo DB opens clean without split-brain UI.
+  await settingsRepository.delete('restDay').catch(() => undefined);
+  await settingsRepository.delete(`restDay:${today}`).catch(() => undefined);
+  await settingsRepository.delete(`restReason:${today}`).catch(() => undefined);
 
   // 1. Axis config & profile metadata
   for (const key of ['body', 'knowledge', 'strategy', 'creativity']) {

@@ -92,7 +92,7 @@ export type FunnelSummary = {
 
 export async function summarizeFunnelLog(): Promise<FunnelSummary> {
   const entries = await readLog();
-  const openedDates = new Set(entries.filter(item => item.event === 'app_opened_day').map(item => item.date));
+  const openedDates = new Set(entries.map(item => item.date));
   const tabCounts = new Map<string, number>();
   for (const item of entries) {
     if (item.event === 'tab_opened' && item.meta) {
@@ -108,7 +108,7 @@ export async function summarizeFunnelLog(): Promise<FunnelSummary> {
     firstDate: sortedDates[0] ?? null,
     lastDate: sortedDates[sortedDates.length - 1] ?? null,
     onboardingCompleted: entries.some(item => item.event === 'onboarding_finished'),
-    firstActionCompleted: entries.some(item => item.event === 'first_action_completed'),
+    firstActionCompleted: entries.some(item => item.event === 'first_action_completed') || completions > 0,
     reminderOptedIn: entries.some(item => item.event === 'reminder_opted_in'),
     completions,
     tinyCompletions: entries.filter(item => item.event === 'tiny_completed').length,
