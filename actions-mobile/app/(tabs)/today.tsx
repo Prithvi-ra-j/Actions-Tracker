@@ -16,6 +16,8 @@ import { daysBetween, localDateStr, parseLocalDate, subtractDays } from '../../s
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { computeTodayMetrics } from '../../src/core/activityMetrics';
 import { completeOccurrence, uncompleteOccurrence } from '../../src/core/occurrenceEngine';
+import { detectHabitProofSpec, formatHabitProofSummary, HabitProof, HabitProofSpec } from '../../src/core/habitProof';
+import { HabitProofContext, loadHabitProofContext, persistHabitProofSideEffects } from '../../src/db/habitProof';
 import { logFunnelEvent } from '../../src/db/funnelLog';
 import { ONBOARDING_ARRIVAL_KEY } from '../../src/db/onboardingCommit';
 import {
@@ -38,6 +40,7 @@ import { MotionItem } from '../../src/ui/MotionItem';
 import { MotionProgress } from '../../src/ui/MotionProgress';
 import { NumberRoll } from '../../src/ui/NumberRoll';
 import { Skeleton } from '../../src/ui/Skeleton';
+import { HabitProofSheet } from '../../src/ui/HabitProofSheet';
 
 type TodayRow = HabitRecord & { occurrence: OccurrenceRecord | null };
 type WeekDot = { date: string; label: string; completed: number; rest: boolean; isToday: boolean };
@@ -107,14 +110,16 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
         layout={LinearTransition.springify().damping(22).stiffness(240)}
         style={{ backgroundColor: COLORS.cream, borderRadius: RADII.hero, padding: 18, marginBottom: 14, overflow: 'hidden' }}
       >
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>Next up</Text>
-          {typeof row.reminderTime === 'string' && row.reminderTime ? (
-            <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{row.reminderTime}</Text>
-          ) : null}
-        </View>
-        <Text style={{ color: COLORS.ink, fontSize: 28, lineHeight: 34, fontFamily: 'InstrumentSerif_400Regular', marginTop: 14 }}>{row.name}</Text>
-        {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
+        <Pressable accessibilityLabel={`View ${row.name} details`} haptic="selection" onPress={() => router.push(`/habit/${row.id}`)}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>Next up</Text>
+            {row.reminderEnabled !== false && typeof row.reminderTime === 'string' && row.reminderTime ? (
+              <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{row.reminderTime}</Text>
+            ) : null}
+          </View>
+          <Text style={{ color: COLORS.ink, fontSize: 28, lineHeight: 34, fontFamily: 'InstrumentSerif_400Regular', marginTop: 14 }}>{row.name}</Text>
+          {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
+        </Pressable>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 14, marginHorizontal: -18 }}>
           <View style={{ width: 9, height: 18, borderTopRightRadius: 9, borderBottomRightRadius: 9, backgroundColor: COLORS.bg }} />
           <View style={{ flex: 1, height: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, opacity: 0.42 }} />
@@ -127,7 +132,7 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
           </Pressable>
           {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>Tiny version</Text></Pressable> : null}
         </View>
-        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 11 }}>{`Tiny  ·  ${row.tinyVersion}`}</Text> : null}
+        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 11 }}>{`Tiny · ${row.tinyVersion}`}</Text> : null}
       </Animated.View>
     );
   }
@@ -159,7 +164,8 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
             <Text style={{ color: COLORS.text, fontSize: 16, fontFamily: 'Geist_600SemiBold' }}>{row.name}</Text>
             <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4 }}>
               {row.occurrence?.status === 'completed'
-                ? row.occurrence.completionVersion === 'tiny' ? 'Tiny version logged' : 'Completed'
+                ? formatHabitProofSummary(row.occurrence.proof)
+                  ?? (row.occurrence.completionVersion === 'tiny' ? 'Tiny version logged' : 'Completed')
                 : row.occurrence?.status === 'excused'
                   ? row.occurrence.reason === 'parked' ? 'Parked for tomorrow' : 'Rest day'
                   : row.occurrence ? 'Scheduled for today' : 'Not scheduled today'}
@@ -221,6 +227,14 @@ export default function TodayScreen() {
   const [seedingDemo, setSeedingDemo] = useState(false);
   const [demoToast, setDemoToast] = useState<string | null>(null);
   const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
+  const [pendingProof, setPendingProof] = useState<{
+    habit: HabitRecord;
+    occurrence: OccurrenceRecord;
+    version: 'full' | 'tiny';
+    spec: HabitProofSpec;
+    context: HabitProofContext | null;
+    dayLabel?: string;
+  } | null>(null);
   const seenMilestonesRef = useRef<Set<number>>(new Set());
 
   const load = useCallback(async () => {
@@ -297,24 +311,70 @@ export default function TodayScreen() {
     return () => sub.remove();
   }, [milestone]));
 
-  async function complete(row: TodayRow, version: 'full' | 'tiny' = 'full') {
-    if (!row.occurrence || (row.occurrence.status !== 'expected' && row.occurrence.status !== 'unknown')) return;
-    const previous = { ...row.occurrence };
-    const completed: OccurrenceRecord = completeOccurrence(previous, { primary: row.domain, secondary: row.secondaryDomain, primaryShare: row.primaryShare }, version, row.tinyVersion, new Date().toISOString());
+  async function finalizeCompletion(
+    habit: HabitRecord,
+    occurrence: OccurrenceRecord,
+    version: 'full' | 'tiny',
+    proof?: HabitProof,
+    dayLabel?: string,
+  ) {
+    const previous = { ...occurrence };
+    const savedProof = proof
+      ? await persistHabitProofSideEffects(habit, proof, occurrence.scheduledFor.slice(0, 10)).catch(() => proof)
+      : undefined;
+    const baseCompleted = completeOccurrence(
+      previous,
+      { primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare },
+      version,
+      habit.tinyVersion,
+      new Date().toISOString(),
+    ) as OccurrenceRecord;
+    const completed: OccurrenceRecord = savedProof ? { ...baseCompleted, proof: savedProof } : baseCompleted;
     await occurrencesRepository.update(completed);
     await successHaptic();
+
+    const proofSummary = formatHabitProofSummary(savedProof);
+    if (dayLabel) {
+      setRecentOpenRows(current => current.filter(item => item.occurrence.id !== occurrence.id));
+      setUndo({
+        id: nextUndoId++,
+        message: proofSummary
+          ? `Logged for ${dayLabel.toLowerCase()} · ${proofSummary}`
+          : `Logged for ${dayLabel.toLowerCase()}.`,
+        occurrence: previous,
+      });
+      return;
+    }
+
     const today = localDateStr();
     const nextLifetime = lifetimeCompleted + 1;
     setLifetimeCompleted(nextLifetime);
     setWeekDots(current => current.map(dot => dot.date === today ? { ...dot, completed: dot.completed + 1 } : dot));
-    setRows(current => current.map(item => item.id === row.id ? { ...item, occurrence: completed } : item));
-    setUndo({ id: nextUndoId++, message: version === 'tiny' ? 'Tiny version logged.' : 'Habit completed.', occurrence: previous });
+    setRows(current => current.map(item => item.id === habit.id ? { ...item, occurrence: completed } : item));
+    setUndo({
+      id: nextUndoId++,
+      message: proofSummary
+        ? `${proofSummary}`
+        : version === 'tiny' ? 'Tiny version logged.' : 'Habit completed.',
+      occurrence: previous,
+    });
     void logFunnelEvent(version === 'tiny' ? 'tiny_completed' : 'habit_completed');
     if (LIFETIME_MILESTONES.includes(nextLifetime as (typeof LIFETIME_MILESTONES)[number]) && !seenMilestonesRef.current.has(nextLifetime)) {
       seenMilestonesRef.current.add(nextLifetime);
       setMilestone(nextLifetime);
       void logFunnelEvent('milestone_reached', String(nextLifetime));
     }
+  }
+
+  async function complete(row: TodayRow, version: 'full' | 'tiny' = 'full') {
+    if (!row.occurrence || (row.occurrence.status !== 'expected' && row.occurrence.status !== 'unknown')) return;
+    const spec = detectHabitProofSpec(row.name, row.cue);
+    if (spec.kind !== 'simple') {
+      const context = await loadHabitProofContext(row.id).catch(() => null);
+      setPendingProof({ habit: row, occurrence: row.occurrence, version, spec, context });
+      return;
+    }
+    await finalizeCompletion(row, row.occurrence, version);
   }
 
   async function uncomplete(row: TodayRow) {
@@ -339,18 +399,20 @@ export default function TodayScreen() {
   }
 
   async function completeRecent(entry: { habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }) {
-    const previous = { ...entry.occurrence };
-    const completed: OccurrenceRecord = completeOccurrence(
-      previous,
-      { primary: entry.habit.domain, secondary: entry.habit.secondaryDomain, primaryShare: entry.habit.primaryShare },
-      'full',
-      entry.habit.tinyVersion,
-      new Date().toISOString(),
-    );
-    await occurrencesRepository.update(completed);
-    await successHaptic();
-    setRecentOpenRows(current => current.filter(item => item.occurrence.id !== entry.occurrence.id));
-    setUndo({ id: nextUndoId++, message: `Logged for ${entry.dayLabel.toLowerCase()}.`, occurrence: previous });
+    const spec = detectHabitProofSpec(entry.habit.name, entry.habit.cue);
+    if (spec.kind !== 'simple') {
+      const context = await loadHabitProofContext(entry.habit.id).catch(() => null);
+      setPendingProof({
+        habit: entry.habit,
+        occurrence: entry.occurrence,
+        version: 'full',
+        spec,
+        context,
+        dayLabel: entry.dayLabel,
+      });
+      return;
+    }
+    await finalizeCompletion(entry.habit, entry.occurrence, 'full', undefined, entry.dayLabel);
   }
 
   async function loadDemoData() {
@@ -553,10 +615,18 @@ export default function TodayScreen() {
       ) : null}
       {!loading && !error && rows.length > 0 ? (
         <View style={{ marginBottom: 14 }}>
-          <MotionProgress progress={scheduledCount > 0 ? completedCount / scheduledCount : 0} color={allDone ? COLORS.accent : COLORS.cream} />
+          {restDay ? (
+            <MotionProgress progress={0} color={COLORS.creamMuted} style={{ opacity: 0.45 }} />
+          ) : (
+            <MotionProgress progress={scheduledCount > 0 ? completedCount / scheduledCount : 0} color={allDone ? COLORS.accent : COLORS.cream} />
+          )}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 12 }}>
             {weekDots.length === 7 ? (
-              <View style={{ flexDirection: 'row', gap: 10, flex: 1 }}>
+              <View
+                accessible
+                accessibilityLabel={`Last 7 days: ${weekDots.filter(dot => dot.completed > 0).length} active, ${weekDots.filter(dot => dot.rest).length} rest`}
+                style={{ flexDirection: 'row', gap: 10, flex: 1 }}
+              >
                 {weekDots.map(dot => (
                   <View key={dot.date} style={{ alignItems: 'center', gap: 4 }}>
                     <View
@@ -742,6 +812,22 @@ export default function TodayScreen() {
             </Pressable>
           </Animated.View>
         </View>
+      ) : null}
+      {pendingProof ? (
+        <HabitProofSheet
+          key={`${pendingProof.occurrence.id}:${pendingProof.version}`}
+          visible
+          habitName={pendingProof.habit.name}
+          spec={pendingProof.spec}
+          context={pendingProof.context}
+          version={pendingProof.version}
+          onConfirm={proof => {
+            const pending = pendingProof;
+            setPendingProof(null);
+            void finalizeCompletion(pending.habit, pending.occurrence, pending.version, proof, pending.dayLabel);
+          }}
+          onCancel={() => setPendingProof(null)}
+        />
       ) : null}
     </Screen>
   );

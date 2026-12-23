@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { COLORS } from '../theme/colors';
+import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 
 /**
@@ -27,7 +28,9 @@ export function Skeleton({
   borderRadius?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  const reduced = useReducedMotion();
+  const osReduced = useReducedMotion();
+  const { liteMotion } = useMotionPreference();
+  const reduced = osReduced || liteMotion;
   const opacity = useSharedValue(reduced ? 0.65 : 0.45);
 
   useEffect(() => {

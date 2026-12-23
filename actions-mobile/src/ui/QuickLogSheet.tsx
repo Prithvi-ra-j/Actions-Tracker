@@ -433,7 +433,7 @@ export function QuickLogSheet({
                       value={input}
                       onChangeText={setInput}
                       accessibilityLabel="Quick log text"
-                      placeholder="Type or use mic… e.g. walked 30m, 500ml water"
+                      placeholder="e.g. walked 30m or 500 ml water"
                       placeholderTextColor={COLORS.muted}
                       returnKeyType="go"
                       onSubmitEditing={() => { if (input.trim()) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}
@@ -485,6 +485,11 @@ export function QuickLogSheet({
                       Reads as · {parsed.summary}
                     </Text>
                   )}
+                  {(/(?:^|[\s(])-\d+(?:\.\d+)?/.test(input)) ? (
+                    <Text accessibilityRole="alert" style={{ color: COLORS.danger, fontSize: 12, marginTop: 4 }}>
+                      Negative values are ignored — enter a positive amount.
+                    </Text>
+                  ) : null}
                   {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginTop: 6 }}>{error}</Text> : null}
                 </>
               ) : (

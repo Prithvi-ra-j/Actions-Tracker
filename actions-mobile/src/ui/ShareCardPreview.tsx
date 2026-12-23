@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { COPY } from '../copy';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
@@ -13,6 +15,29 @@ const MINI_MARK = [
   '111',
   '101',
 ];
+
+function buildTicketPath(width: number, height: number, radius: number, notchY: number, notchR: number): string {
+  const w = Math.max(width, radius * 2 + 10);
+  const h = Math.max(height, radius * 2 + notchR * 2 + 10);
+  const r = Math.min(radius, w / 2, h / 2);
+  const ny = Math.max(r + notchR + 4, Math.min(h - r - notchR - 4, notchY));
+  return [
+    `M ${r} 0`,
+    `H ${w - r}`,
+    `Q ${w} 0 ${w} ${r}`,
+    `V ${ny - notchR}`,
+    `A ${notchR} ${notchR} 0 0 0 ${w} ${ny + notchR}`,
+    `V ${h - r}`,
+    `Q ${w} ${h} ${w - r} ${h}`,
+    `H ${r}`,
+    `Q 0 ${h} 0 ${h - r}`,
+    `V ${ny + notchR}`,
+    `A ${notchR} ${notchR} 0 0 0 0 ${ny - notchR}`,
+    `V ${r}`,
+    `Q 0 0 ${r} 0`,
+    'Z',
+  ].join(' ');
+}
 
 function MiniDotMark({ inkColor }: { inkColor: string }) {
   return (
@@ -40,7 +65,8 @@ function MiniDotMark({ inkColor }: { inkColor: string }) {
 
 /**
  * Pure React Native share-card preview for Expo Go (no native view-shot install required yet).
- * Renders both the dark monograph weekly poster and the inverted cream edition card.
+ * Renders both the dark monograph weekly poster and the inverted cream edition card with
+ * true alpha-transparent SVG notch cutouts.
  */
 export function RecapShareCard({
   variant = 'poster',
@@ -61,23 +87,37 @@ export function RecapShareCard({
   const fg = isEdition ? COLORS.ink : COLORS.text;
   const sub = isEdition ? COLORS.creamMuted : COLORS.muted;
   const rule = isEdition ? COLORS.creamMuted : COLORS.border;
-  const notchBg = COLORS.bg;
+  const cardBg = isEdition ? COLORS.cream : COLORS.surface2;
+  const cardStroke = isEdition ? COLORS.cream : COLORS.border;
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [notchCenterY, setNotchCenterY] = useState(148);
 
   return (
     <View
       accessible
       accessibilityLabel={`${isEdition ? 'Cream edition' : 'Dark poster'} recap card for ${periodLabel}: ${completed} completions, ${activeDays} active days, ${restDays} rest days`}
+      onLayout={event => {
+        const { width, height } = event.nativeEvent.layout;
+        if (width !== size.width || height !== size.height) setSize({ width, height });
+      }}
       style={{
         minHeight: 300,
-        backgroundColor: isEdition ? COLORS.cream : COLORS.surface2,
-        borderWidth: 1,
-        borderColor: isEdition ? COLORS.cream : COLORS.border,
-        borderRadius: RADII.hero,
         padding: 20,
         justifyContent: 'space-between',
-        overflow: 'hidden',
       }}
     >
+      {size.width > 0 && size.height > 0 ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: size.width, height: size.height }}>
+          <Svg width={size.width} height={size.height}>
+            <Path
+              d={buildTicketPath(size.width, size.height, RADII.hero, notchCenterY, 10)}
+              fill={cardBg}
+              stroke={cardStroke}
+              strokeWidth={1}
+            />
+          </Svg>
+        </View>
+      ) : null}
       <View>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -101,10 +141,14 @@ export function RecapShareCard({
         </Text>
       </View>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 22, marginHorizontal: -20 }}>
-        <View style={{ width: 10, height: 20, borderTopRightRadius: 10, borderBottomRightRadius: 10, backgroundColor: notchBg }} />
+      <View
+        onLayout={event => {
+          const nextY = event.nativeEvent.layout.y + event.nativeEvent.layout.height / 2;
+          if (Math.abs(nextY - notchCenterY) > 1) setNotchCenterY(nextY);
+        }}
+        style={{ flexDirection: 'row', alignItems: 'center', marginTop: 22, marginHorizontal: -8, height: 20 }}
+      >
         <View style={{ flex: 1, height: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: rule, opacity: isEdition ? 0.45 : 1 }} />
-        <View style={{ width: 10, height: 20, borderTopLeftRadius: 10, borderBottomLeftRadius: 10, backgroundColor: notchBg }} />
       </View>
 
       <View>

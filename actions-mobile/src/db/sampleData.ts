@@ -49,13 +49,68 @@ const SAMPLE_SAVED_MEALS: SavedMeal[] = [
 
 const SAMPLE_WEEK_PLAN: WorkoutPlan = {
   days: [
-    { weekday: 0, focus: 'Rest & walk', exercises: ['Brisk walk', 'Bird dog'] },
-    { weekday: 1, focus: 'Upper body', exercises: ['Push-up', 'One-arm dumbbell row', 'Overhead press', 'Plank'] },
-    { weekday: 2, focus: 'Easy run', exercises: ['Easy jog', 'Dead bug'] },
-    { weekday: 3, focus: 'Lower body', exercises: ['Goblet squat', 'Romanian deadlift', 'Reverse lunge', 'Calf raise'] },
-    { weekday: 4, focus: 'Mobility & core', exercises: ['Bird dog', 'Side plank', 'Dead bug'] },
-    { weekday: 5, focus: 'Full body', exercises: ['Dumbbell bench press', 'Lat pulldown', 'Bulgarian split squat', 'Plank'] },
-    { weekday: 6, focus: 'Longer cardio', exercises: ['Running', 'Brisk walk'] },
+    { weekday: 0, focus: 'Rest day', isRest: true, exercises: [], items: [] },
+    {
+      weekday: 1,
+      focus: 'Upper body',
+      exercises: ['Push-up', 'One-arm dumbbell row', 'Overhead press', 'Plank'],
+      items: [
+        { name: 'Push-up', kind: 'bodyweight', sets: 3, reps: 12 },
+        { name: 'One-arm dumbbell row', kind: 'strength', sets: 3, reps: 10 },
+        { name: 'Overhead press', kind: 'strength', sets: 3, reps: 10 },
+        { name: 'Plank', kind: 'bodyweight', sets: 3, holdSeconds: 45 },
+      ],
+    },
+    {
+      weekday: 2,
+      focus: 'Easy run + Core',
+      exercises: ['Easy jog', 'Dead bug'],
+      items: [
+        { name: 'Easy jog', kind: 'cardio', distanceKm: 3, durationMinutes: 22 },
+        { name: 'Dead bug', kind: 'bodyweight', sets: 3, reps: 10 },
+      ],
+    },
+    {
+      weekday: 3,
+      focus: 'Lower body',
+      exercises: ['Goblet squat', 'Romanian deadlift', 'Reverse lunge', 'Calf raise'],
+      items: [
+        { name: 'Goblet squat', kind: 'strength', sets: 3, reps: 12 },
+        { name: 'Romanian deadlift', kind: 'strength', sets: 3, reps: 10 },
+        { name: 'Reverse lunge', kind: 'strength', sets: 3, reps: 10 },
+        { name: 'Calf raise', kind: 'strength', sets: 3, reps: 15 },
+      ],
+    },
+    {
+      weekday: 4,
+      focus: 'Mobility & core',
+      exercises: ['Bird dog', 'Side plank', 'Dead bug'],
+      items: [
+        { name: 'Bird dog', kind: 'bodyweight', sets: 3, reps: 10 },
+        { name: 'Side plank', kind: 'bodyweight', sets: 2, holdSeconds: 35 },
+        { name: 'Dead bug', kind: 'bodyweight', sets: 3, reps: 10 },
+      ],
+    },
+    {
+      weekday: 5,
+      focus: 'Full body',
+      exercises: ['Dumbbell bench press', 'Lat pulldown', 'Bulgarian split squat', 'Plank'],
+      items: [
+        { name: 'Dumbbell bench press', kind: 'strength', sets: 3, reps: 10 },
+        { name: 'Lat pulldown', kind: 'strength', sets: 3, reps: 10 },
+        { name: 'Bulgarian split squat', kind: 'strength', sets: 3, reps: 8 },
+        { name: 'Plank', kind: 'bodyweight', sets: 3, holdSeconds: 45 },
+      ],
+    },
+    {
+      weekday: 6,
+      focus: 'Longer cardio',
+      exercises: ['Running', 'Brisk walk'],
+      items: [
+        { name: 'Running', kind: 'cardio', distanceKm: 5, durationMinutes: 35 },
+        { name: 'Brisk walk', kind: 'cardio', distanceKm: 1.5, durationMinutes: 15 },
+      ],
+    },
   ],
 };
 

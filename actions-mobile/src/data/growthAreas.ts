@@ -8,8 +8,8 @@ export type GrowthArea = {
 
 export const GROWTH_AREAS: readonly GrowthArea[] = [
   { key: 'body', label: 'Vitality' },
-  { key: 'knowledge', label: 'Intellect' },
   { key: 'strategy', label: 'Clarity' },
+  { key: 'knowledge', label: 'Intellect' },
   { key: 'creativity', label: 'Creation', comingSoon: true },
   { key: 'social', label: 'Connection', comingSoon: true },
 ] as const;

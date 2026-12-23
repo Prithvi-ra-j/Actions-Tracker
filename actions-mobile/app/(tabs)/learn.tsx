@@ -8,7 +8,7 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { RADII } from '../../src/theme/radii';
 import { learningsRepository, LearningRecord } from '../../src/db/launchRepositories';
-import { recordLearningPractice } from '../../src/db/learningPractice';
+import { recordLearningPractice, undoLearningPractice } from '../../src/db/learningPractice';
 import { successHaptic } from '../../src/native/haptics';
 import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
@@ -17,6 +17,9 @@ import { EmptyState } from '../../src/ui/EmptyState';
 import { Pressable } from '../../src/ui/Pressable';
 import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
+import { Toast } from '../../src/ui/Toast';
+
+let nextLearnToastId = 1;
 
 export default function LearnScreen() {
   const [topics, setTopics] = useState<LearningRecord[]>([]);
@@ -24,6 +27,7 @@ export default function LearnScreen() {
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [editing, setEditing] = useState<LearningRecord | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; topicId: string; logId: string } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -69,8 +73,17 @@ export default function LearnScreen() {
   }
 
   async function logPractice(topic: LearningRecord) {
-    await recordLearningPractice(topic.id);
+    const result = await recordLearningPractice(topic.id);
     await successHaptic();
+    setToast({ id: nextLearnToastId++, message: 'Practice logged.', topicId: topic.id, logId: result.logId });
+    await load();
+  }
+
+  async function undoPractice() {
+    if (!toast) return;
+    const pending = toast;
+    setToast(null);
+    await undoLearningPractice(pending.topicId, pending.logId);
     await load();
   }
 
@@ -156,7 +169,7 @@ export default function LearnScreen() {
           <EmptyState title="Anything new you learned today? It can be about anything." action="Add note" onAction={() => setCreating(true)} />
         ) : (
           <View style={{ gap: 12 }}>
-            {topics.map(item => {
+            {topics.filter(item => item.id !== editing?.id).map(item => {
               const count = item.practiceCount ?? 0;
               return (
                 <View key={item.id} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16 }}>
@@ -164,8 +177,8 @@ export default function LearnScreen() {
                   <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
                   <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>{count} {count === 1 ? 'practice' : 'practices'}</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                    <View style={{ flex: 1 }}><Button label="Record practice" onPress={() => void logPractice(item)} /></View>
-                    <View style={{ flex: 1 }}><Button label="Edit" onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>
+                    <View style={{ flex: 1.5 }}><Button label="Log practice" accessibilityLabel={`Log practice for ${item.title}`} onPress={() => void logPractice(item)} textStyle={{ textAlign: 'center' }} /></View>
+                    <View style={{ flex: 1 }}><Button label="Edit" accessibilityLabel={`Edit ${item.title}`} onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>
                   </View>
                 </View>
               );
@@ -173,6 +186,15 @@ export default function LearnScreen() {
           </View>
         )}
       </ScrollView>
+      {toast ? (
+        <Toast
+          toastKey={toast.id}
+          message={toast.message}
+          action="Undo"
+          onAction={() => void undoPractice()}
+          onDismiss={() => setToast(null)}
+        />
+      ) : null}
     </Screen>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable as NativePressable, ScrollView, Share, View } from 'react-native';
+import { Modal, Platform, ScrollView, Share, View } from 'react-native';
 import { router } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -33,8 +33,11 @@ import {
 import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, syncHabitReminders } from '../../src/native/notifications';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
+import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { Pressable } from '../../src/ui/Pressable';
 import { Toggle } from '../../src/ui/Toggle';
+import { LAST_CRASH_KEY } from '../../src/ui/ErrorBoundary';
+import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import {
   clearDatabaseSnapshots,
@@ -68,10 +71,15 @@ export default function SettingsScreen() {
   const [pendingImport, setPendingImport] = useState<{ snapshot: DatabaseSnapshot; summary: BackupSummary } | null>(null);
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('07:00');
+  const [quietError, setQuietError] = useState<string | null>(null);
+  const [lastCrash, setLastCrash] = useState<Record<string, unknown> | null>(null);
   const [eraseArmed, setEraseArmed] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
   const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
+  const { liteMotion, setLiteMotion } = useMotionPreference();
+  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const buildNumber = Constants.expoConfig?.android?.versionCode ?? Constants.expoConfig?.ios?.buildNumber ?? 'dev';
   const [widgetData, setWidgetData] = useState({
     habitName: 'Morning walk',
     completedToday: 0,
@@ -82,14 +90,15 @@ export default function SettingsScreen() {
 
   useEffect(() => {
     settingsRepository.getById('hapticsEnabled').then(record => setHaptics(record?.value !== false));
-    Promise.all([settingsRepository.getById('remindersEnabled'), getScheduledHabitReminders(), settingsRepository.getById('quietHours'), listDatabaseSnapshots()])
-      .then(([record, scheduled, quiet, snapshots]) => {
+    Promise.all([settingsRepository.getById('remindersEnabled'), getScheduledHabitReminders(), settingsRepository.getById('quietHours'), listDatabaseSnapshots(), settingsRepository.getById(LAST_CRASH_KEY)])
+      .then(([record, scheduled, quiet, snapshots, crash]) => {
         setReminders(record ? record.value === true : scheduled.length > 0);
         const hours = quiet?.value && typeof quiet.value === 'object' ? quiet.value as { start?: string; end?: string } : {};
         setQuietStart(hours.start ?? '22:00');
         setQuietEnd(hours.end ?? '07:00');
         setBackupCount(snapshots.length);
         setSnapshotFiles(snapshots);
+        setLastCrash(crash?.value && typeof crash.value === 'object' ? crash.value as Record<string, unknown> : null);
       })
       .catch(() => setReminderError('Could not load reminder settings.'));
     Promise.all([habitsRepository.getAll(), occurrencesRepository.getAll()])
@@ -145,17 +154,18 @@ export default function SettingsScreen() {
 
   async function saveQuietHours(start = quietStart, end = quietEnd) {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
-      setReminderError('Use 24-hour times such as 22:00.');
+      setQuietError('Use 24-hour times such as 22:00.');
       return;
     }
     try {
+      setQuietError(null);
       setReminderError(null);
       setQuietStart(start);
       setQuietEnd(end);
       await settingsRepository.create({ id: 'quietHours', key: 'quietHours', value: { start, end } });
       await syncHabitReminders();
     } catch {
-      setReminderError('Could not save quiet hours. Please try again.');
+      setQuietError('Could not save quiet hours. Please try again.');
     }
   }
 
@@ -310,6 +320,46 @@ export default function SettingsScreen() {
     }
   }
 
+  async function shareLastCrash() {
+    if (!lastCrash) return;
+    try {
+      const message = [
+        `Actions last error report`,
+        `At: ${String(lastCrash.at ?? '')}`,
+        `Version: ${String(lastCrash.version ?? `${appVersion} (${buildNumber})`)}`,
+        `Platform: ${String(lastCrash.platform ?? `${Platform.OS} ${String(Platform.Version)}`)}`,
+        `Error: ${String(lastCrash.message ?? 'Unknown error')}`,
+        String(lastCrash.stack ?? ''),
+      ].filter(Boolean).join('\n');
+      await Share.share({ message });
+    } catch {
+      setBackupMessage('Could not open the share sheet right now.');
+    }
+  }
+
+  async function clearLastCrash() {
+    await settingsRepository.delete(LAST_CRASH_KEY).catch(() => undefined);
+    setLastCrash(null);
+  }
+
+  async function sendBugReport() {
+    try {
+      const message = [
+        `Actions feedback / bug report`,
+        `Version: ${appVersion} (build ${buildNumber})`,
+        `Platform: ${Platform.OS} ${String(Platform.Version)}`,
+        `Demo mode: ${inDemoDb ? 'yes' : 'no'}`,
+        ``,
+        `What happened:`,
+        ``,
+        `Steps to reproduce:`,
+      ].join('\n');
+      await Share.share({ message });
+    } catch {
+      setBackupMessage('Could not open the share sheet right now.');
+    }
+  }
+
   async function exportAnonymousSummary() {
     try {
       const summary = await summarizeFunnelLog();
@@ -346,34 +396,78 @@ export default function SettingsScreen() {
         </View>
         <Toggle accessibilityLabel="Habit reminders" disabled={remindersBusy} value={reminders} onValueChange={toggleReminders} />
       </View>
-      {reminderError ? <Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>{reminderError}</Text> : null}
+      {reminderError ? <Text accessibilityRole="alert" style={{ color: COLORS.danger, marginBottom: 8 }}>{reminderError}</Text> : null}
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 16 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Quiet hours</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 18, marginTop: 4, marginBottom: 10 }}>Reminders inside this window stay silent.</Text>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>Start</Text>
-            <TextInput value={quietStart} onChangeText={setQuietStart} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours start time" placeholder="22:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
+            <TextInput value={quietStart} onChangeText={value => { setQuietStart(value); if (quietError) setQuietError(null); }} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours start time" placeholder="22:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: quietError ? COLORS.danger : COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>End</Text>
-            <TextInput value={quietEnd} onChangeText={setQuietEnd} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours end time" placeholder="07:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
+            <TextInput value={quietEnd} onChangeText={value => { setQuietEnd(value); if (quietError) setQuietError(null); }} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours end time" placeholder="07:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: quietError ? COLORS.danger : COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
           </View>
         </View>
-        <View style={{ marginTop: 10 }}><Button label="Save quiet hours" onPress={() => void saveQuietHours()} secondary /></View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
+          {([
+            ['22:00', '07:00'],
+            ['23:00', '07:00'],
+            ['21:30', '06:30'],
+            ['00:00', '08:00'],
+          ] as const).map(([start, end]) => {
+            const active = quietStart === start && quietEnd === end;
+            return (
+              <Pressable
+                key={`${start}-${end}`}
+                accessibilityLabel={`Set quiet hours ${start} to ${end}`}
+                accessibilityState={{ selected: active }}
+                haptic="selection"
+                onPress={() => void saveQuietHours(start, end)}
+                style={{
+                  minHeight: 36,
+                  paddingHorizontal: 10,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: active ? COLORS.cream : COLORS.border,
+                  backgroundColor: active ? COLORS.selectedSurface : COLORS.surface2,
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: active ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11, fontVariant: ['tabular-nums'] }}>
+                  {start}–{end}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={{ minHeight: 20, marginTop: 6, justifyContent: 'center' }}>
+          {quietError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: COLORS.danger, fontSize: 12 }}>{quietError}</Text> : null}
+        </View>
+        <View style={{ marginTop: 6 }}><Button label="Save quiet hours" onPress={() => void saveQuietHours()} secondary /></View>
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Feel</Text>
-      <View style={{ minHeight: 64, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, marginBottom: 16 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Haptics</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>Motion follows your device Reduce Motion setting.</Text>
+      <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, paddingHorizontal: 14, marginBottom: 16 }}>
+        <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Haptics</Text>
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>Subtle ticks on taps and wins</Text>
+          </View>
+          <Toggle accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} />
         </View>
-        <Toggle accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} />
+        <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Lite motion</Text>
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>Reduces springs & transitions inside Actions</Text>
+          </View>
+          <Toggle accessibilityLabel="Lite motion" value={liteMotion} onValueChange={setLiteMotion} />
+        </View>
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Data</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>On-device backup</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this device`}</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{inDemoDb ? 'Disabled in demo mode. Switch back to your real database to back up.' : backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this\u00A0device`}</Text>
         <Button label={backupBusy ? 'Working…' : 'Back up now'} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
         <View style={{ marginTop: 8 }}><Button label="Restore latest backup" onPress={() => void restoreBackup()} secondary disabled={backupBusy || backupCount === 0 || inDemoDb} /></View>
         <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy} /></View>
@@ -381,18 +475,29 @@ export default function SettingsScreen() {
       </View>
       <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting} />
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Home-screen widget (preview)</Text>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Widget preview</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
-          Live layout preview using your real Today data. Native home-screen pinning ships in the Android build.
+          {inDemoDb ? 'Preview rendered from the active demo database.' : 'Preview rendered from your local Today records.'}
         </Text>
         <HomeWidgetPreview {...widgetData} />
       </View>
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Beta summary</Text>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Beta summary & feedback</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
           Share counts only — active days, top screens, and undo rate. Zero habit names, notes, or personal data leave your phone.
         </Text>
         <Button label="Share anonymous summary" secondary onPress={() => void exportAnonymousSummary()} />
+        <View style={{ marginTop: 8 }}>
+          <Button label="Report a bug / feedback" secondary onPress={() => void sendBugReport()} />
+        </View>
+        {lastCrash ? (
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="Share last error" secondary onPress={() => void shareLastCrash()} />
+            </View>
+            <Button label="Clear" secondary onPress={() => void clearLastCrash()} />
+          </View>
+        ) : null}
       </View>
       {__DEV__ ? (
         <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
@@ -413,23 +518,16 @@ export default function SettingsScreen() {
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Erase everything</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes local records and all automatic snapshots. Export anything you want to keep first.</Text>
         {eraseArmed ? (
-          <NativePressable
-            accessibilityRole="button"
-            accessibilityLabel="Hold for two seconds to erase all app data and backups"
-            disabled={backupBusy}
-            delayLongPress={2000}
-            onLongPress={() => void eraseEverything()}
-            onPressOut={() => { if (!backupBusy) setEraseArmed(false); }}
-            style={{ minHeight: 52, borderRadius: 26, backgroundColor: COLORS.accent, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 }}
-          >
-            <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', textAlign: 'center' }}>{backupBusy ? 'Erasing…' : 'Hold for 2 seconds to erase'}</Text>
-          </NativePressable>
-        ) : <Button label="Erase all data" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy} />}
+          <View style={{ gap: 8 }}>
+            <HoldToConfirm label="Hold to erase all data" destructive onConfirm={() => void eraseEverything()} />
+            <Button label="Cancel" secondary disabled={backupBusy} onPress={() => setEraseArmed(false)} />
+          </View>
+        ) : <Button label="Erase all data" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy} style={{ borderColor: COLORS.accentBorder }} textStyle={{ color: COLORS.danger }} />}
       </View>
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Food data & licenses</Text>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Privacy & food data licenses</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6, lineHeight: 20 }}>
-          Online nutrition lookup in Body → Fuel uses Open Food Facts (ODbL open-data license) prioritized for India, showing verified per-100 g values when available. Built-in Hinglish suggestions are name-only and never invent nutrition numbers.
+          Your habits, workouts, and notes stay in SQLite on this device with no account or analytics server. Only optional online food search in Body → Fuel contacts Open Food Facts (ODbL open-data license) to fetch verified per-100\u00A0g nutrition values. Built-in Hinglish suggestions are name-only and never invent numbers.
         </Text>
       </View>
       {__DEV__ ? (
@@ -438,7 +536,9 @@ export default function SettingsScreen() {
         </View>
       ) : null}
       <View style={{ marginTop: 16, alignItems: 'center' }}>
-        <Text style={{ color: COLORS.muted }}>Actions {Constants.expoConfig?.version ?? '1.0.0'}</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+          Actions {appVersion} (build {buildNumber})
+        </Text>
       </View>
       <Modal visible={importOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!backupBusy) { setImportOpen(false); setPendingImport(null); } }}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.overlay }}>

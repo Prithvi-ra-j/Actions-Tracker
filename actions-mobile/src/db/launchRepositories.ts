@@ -1,5 +1,6 @@
 import { SQLiteRepository } from './sqlite';
 import { DocumentRecord } from './repositories';
+import type { HabitProof } from '../core/habitProof';
 
 export type HabitRecord = DocumentRecord & {
   name: string;
@@ -24,6 +25,7 @@ export type OccurrenceRecord = DocumentRecord & {
   completionVersion?: 'full' | 'tiny';
   completionVersionText?: string | null;
   reason?: string | null;
+  proof?: HabitProof | null;
   attribution?: { primary: string; secondary?: string; primaryShare?: number };
 };
 

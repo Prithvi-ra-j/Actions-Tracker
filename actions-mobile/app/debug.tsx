@@ -79,7 +79,7 @@ export default function DebugScreen() {
       {Object.entries(results).map(([name, result]) => (
         <View key={name} style={{ minHeight: 48, borderBottomWidth: 1, borderBottomColor: COLORS.surface2, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ color: COLORS.text }}>{name}</Text>
-          <Text style={{ color: result === 'PASS' ? COLORS.accent : COLORS.danger }}>{result}</Text>
+          <Text style={{ color: result === 'PASS' ? '#4ade80' : COLORS.danger }}>{result}</Text>
         </View>
       ))}
     </Screen>

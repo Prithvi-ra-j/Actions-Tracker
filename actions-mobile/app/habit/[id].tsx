@@ -151,7 +151,7 @@ export default function HabitDetailScreen() {
 
   return (
     <Screen>
-      <Pressable accessibilityLabel="Go back" onPress={() => router.back()} style={{ minHeight: 44, justifyContent: 'center', marginBottom: 8 }}>
+      <Pressable accessibilityLabel="Go back" onPress={() => router.back()} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingRight: 16, marginBottom: 8 }}>
         <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>‹ Back</Text>
       </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -189,7 +189,7 @@ export default function HabitDetailScreen() {
             const weekday = parseLocalDate(date)?.getDay() ?? 0;
             return (
               <View key={date} style={{ flex: 1, alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%' }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', width: '100%', height: 24, justifyContent: 'center' }}>
                   <View style={{ flex: 1, height: 1, backgroundColor: idx === 0 ? 'transparent' : COLORS.border }} />
                   <View
                     style={{

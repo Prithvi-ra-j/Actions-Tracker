@@ -51,6 +51,7 @@ export default function HabitCreateScreen() {
   const [reminderTime, setReminderTime] = useState('08:00');
   const [reminderTimeError, setReminderTimeError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
+  const [saving, setSaving] = useState(false);
 
   function dismiss() {
     if (router.canGoBack()) router.back();
@@ -90,7 +91,7 @@ export default function HabitCreateScreen() {
       } else {
         setScheduleMode('daily');
       }
-      setReminderEnabled(habit.reminderEnabled !== false);
+      setReminderEnabled(Boolean(habit.reminderEnabled && habit.reminderTime));
       setReminderTime(habit.reminderTime ?? '08:00');
     }).finally(() => setLoading(false));
   }, [id]);
@@ -102,6 +103,7 @@ export default function HabitCreateScreen() {
   }
 
   async function save() {
+    if (saving) return;
     const clean = name.trim();
     if (!clean) return;
     if (scheduleMode === 'weekly' && selectedDays.length === 0) return;
@@ -110,29 +112,34 @@ export default function HabitCreateScreen() {
       return;
     }
     if (id && !existing) return;
+    setSaving(true);
     setReminderTimeError(null);
-    const frequency: HabitFrequency = scheduleMode === 'daily'
-      ? { type: 'daily' }
-      : { type: 'weekly', days: [...selectedDays].sort() };
-    const scheduleChanged = existing ? !sameFrequency(existing.frequency, frequency) : false;
-    const record: HabitRecord = {
-      ...(existing ?? {}),
-      id: existing?.id ?? `habit_${Date.now()}`,
-      name: clean,
-      createdAt: existing?.createdAt ?? new Date().toISOString(),
-      cue: cue.trim(),
-      tinyVersion: tinyVersion.trim(),
-      domain: domain as never,
-      status: existing?.status ?? 'active',
-      frequency,
-      ...(scheduleChanged ? { scheduleChangedAt: localDateStr() } : {}),
-      reminderEnabled,
-      reminderTime: reminderEnabled ? reminderTime : existing?.reminderTime ?? reminderTime,
-    };
-    if (existing) await habitsRepository.update(record);
-    else await habitsRepository.create(record);
-    void syncHabitReminders().catch(() => undefined);
-    router.back();
+    try {
+      const frequency: HabitFrequency = scheduleMode === 'daily'
+        ? { type: 'daily' }
+        : { type: 'weekly', days: [...selectedDays].sort() };
+      const scheduleChanged = existing ? !sameFrequency(existing.frequency, frequency) : false;
+      const record: HabitRecord = {
+        ...(existing ?? {}),
+        id: existing?.id ?? `habit_${Date.now()}`,
+        name: clean,
+        createdAt: existing?.createdAt ?? new Date().toISOString(),
+        cue: cue.trim(),
+        tinyVersion: tinyVersion.trim(),
+        domain: domain as never,
+        status: existing?.status ?? 'active',
+        frequency,
+        ...(scheduleChanged ? { scheduleChangedAt: localDateStr() } : {}),
+        reminderEnabled,
+        reminderTime: reminderEnabled ? reminderTime : undefined,
+      };
+      if (existing) await habitsRepository.update(record);
+      else await habitsRepository.create(record);
+      void syncHabitReminders().catch(() => undefined);
+      dismiss();
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -151,7 +158,7 @@ export default function HabitCreateScreen() {
         </Pressable>
       </View>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 20 }}>{existing ? 'Make it fit.' : 'Start small.'}</Text>
-      <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Habit name</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Habit name</Text>
       <TextInput
         value={name}
         onChangeText={setName}
@@ -160,25 +167,25 @@ export default function HabitCreateScreen() {
         accessibilityLabel="Habit name"
         style={{
           minHeight: 48,
-          borderRadius: 12,
+          borderRadius: 16,
           borderWidth: 1,
-          borderColor: COLORS.surface2,
-          backgroundColor: COLORS.surface,
+          borderColor: COLORS.border,
+          backgroundColor: COLORS.bg,
           color: COLORS.text,
           paddingHorizontal: 14,
           marginBottom: 20,
         }}
       />
-      <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Cue</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Cue (optional)</Text>
       <TextInput
         value={cue}
         onChangeText={setCue}
-        placeholder="After I..."
+        placeholder="After I…"
         placeholderTextColor={COLORS.muted}
         accessibilityLabel="Habit cue"
         style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
-      <Text style={{ color: COLORS.muted, marginBottom: 8 }}>Tiny version</Text>
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Tiny version (optional)</Text>
       <TextInput
         value={tinyVersion}
         onChangeText={setTinyVersion}
@@ -262,25 +269,27 @@ export default function HabitCreateScreen() {
           ) : null}
         </View>
       ) : null}
-      <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Reminder for this habit</Text>
-          <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>Choose a local time</Text>
+      <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16, marginBottom: 12 }}>
+        <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Reminder for this habit</Text>
+            <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>Choose a local 24-hour time</Text>
+          </View>
+          <Switch accessibilityLabel="Enable reminder for this habit" value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={reminderEnabled ? COLORS.cream : COLORS.disabledText} />
         </View>
-        <Switch accessibilityLabel="Enable reminder for this habit" value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={reminderEnabled ? COLORS.cream : COLORS.disabledText} />
+        {reminderEnabled ? (
+          <TextInput
+            value={reminderTime}
+            onChangeText={value => setReminderTime(value.slice(0, 5))}
+            placeholder="08:00"
+            placeholderTextColor={COLORS.muted}
+            keyboardType="numbers-and-punctuation"
+            maxLength={5}
+            accessibilityLabel="Habit reminder time in 24-hour format"
+            style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginTop: 10 }}
+          />
+        ) : null}
       </View>
-      {reminderEnabled ? (
-        <TextInput
-          value={reminderTime}
-          onChangeText={value => setReminderTime(value.slice(0, 5))}
-          placeholder="08:00"
-          placeholderTextColor={COLORS.muted}
-          keyboardType="numbers-and-punctuation"
-          maxLength={5}
-          accessibilityLabel="Habit reminder time in 24-hour format"
-          style={{ minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: COLORS.surface2, backgroundColor: COLORS.surface, color: COLORS.text, paddingHorizontal: 14, marginBottom: 12 }}
-        />
-      ) : null}
       {reminderEnabled && globalRemindersOn === false ? (
         <Pressable
           accessibilityLabel="Open Settings to turn on habit reminders"
@@ -295,7 +304,7 @@ export default function HabitCreateScreen() {
       {reminderTimeError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{reminderTimeError}</Text> : null}
       {loading ? <Text style={{ color: COLORS.muted, marginTop: 12 }}>Loading habit…</Text> : null}
       <View style={{ marginTop: 28 }}>
-        <Button label={existing ? 'Save changes' : 'Add habit'} onPress={save} disabled={!name.trim() || loading || (scheduleMode === 'weekly' && selectedDays.length === 0)} />
+        <Button label={saving ? 'Saving…' : existing ? 'Save changes' : 'Add habit'} onPress={save} disabled={saving || !name.trim() || loading || (scheduleMode === 'weekly' && selectedDays.length === 0)} />
       </View>
     </Screen>
   );

@@ -35,17 +35,18 @@ export function summarizeRecap(
     if (typeof log.date === 'string' && RECAP_LOG_TYPES.has(String(log.type)) &&
         log.date >= startDate && log.date <= endDate) activeDays.add(log.date.slice(0, 10));
   }
-  const restDays = new Set(occurrences.filter(item =>
+  const allRestDates = new Set(occurrences.filter(item =>
     item.status === 'excused' && item.reason === 'rest_day' &&
-    item.scheduledFor >= startDate && item.scheduledFor <= endDate &&
-    !activeDays.has(item.scheduledFor.slice(0, 10)),
+    item.scheduledFor >= startDate && item.scheduledFor <= endDate,
   ).map(item => item.scheduledFor.slice(0, 10)));
+  const restDays = new Set([...allRestDates].filter(date => !activeDays.has(date)));
   return {
     startDate,
     endDate,
     completed: completed.length,
     activeDays: activeDays.size,
     restDays: restDays.size,
+    totalRestDays: allRestDates.size,
   };
 }
 

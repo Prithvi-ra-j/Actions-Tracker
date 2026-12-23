@@ -7,6 +7,7 @@ import { Pressable } from './Pressable';
 
 export function Button({
   label,
+  accessibilityLabel,
   onPress,
   secondary = false,
   dark = false,
@@ -15,6 +16,7 @@ export function Button({
   textStyle,
 }: {
   label: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   secondary?: boolean;
   dark?: boolean;
@@ -43,7 +45,7 @@ export function Button({
 
   return (
     <Pressable
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel ?? label}
       disabled={disabled}
       onPress={onPress}
       style={[{

@@ -1,0 +1,158 @@
+name: Build Google Play Android Bundle (AAB)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_override:
+        description: Optional explicit semver (e.g. 1.6.1). Leave blank to use app.json version.
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: expo-android-play-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-aab:
+    name: Build signed Play Store AAB
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        working-directory: actions-mobile
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: actions-mobile/package-lock.json
+
+      - name: Stamp version and monotonic versionCode
+        id: bundle-version
+        env:
+          VERSION_OVERRIDE: ${{ inputs.version_override }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          const override = (process.env.VERSION_OVERRIDE || '').trim();
+          const version = override || config.expo.version;
+          const runNumber = Number(process.env.GITHUB_RUN_NUMBER);
+          if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(version) || !Number.isInteger(runNumber) || runNumber < 1) {
+            throw new Error(`Invalid version "${version}" or run number "${runNumber}".`);
+          }
+          config.expo.version = version;
+          config.expo.android = config.expo.android || {};
+          config.expo.android.versionCode = 20000 + runNumber;
+          fs.writeFileSync('app.json', `${JSON.stringify(config, null, 2)}\n`);
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nversion_code=${config.expo.android.versionCode}\n`);
+          console.log(`Play AAB version: ${version} (versionCode ${config.expo.android.versionCode})`);
+          NODE
+
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+          echo "/usr/local/lib/android/sdk/platform-tools" >> "$GITHUB_PATH"
+          SDKMANAGER="$(find /usr/local/lib/android/sdk/cmdline-tools -type f -name sdkmanager | sort -V | tail -n 1)"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
+
+      - name: Install Android SDK packages
+        run: |
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install JavaScript dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Run quality gate (typecheck + tests)
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --non-interactive
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Build release AAB
+        working-directory: actions-mobile/android
+        run: |
+          chmod +x gradlew
+          for attempt in 1 2 3; do
+            log_file="$RUNNER_TEMP/gradle-bundle-attempt-$attempt.log"
+            set +e
+            ./gradlew bundleRelease --no-daemon --console=plain 2>&1 | tee "$log_file"
+            status=${PIPESTATUS[0]}
+            set -e
+
+            if [ "$status" -eq 0 ]; then
+              exit 0
+            fi
+            if ! grep -Eqi 'HTTP[^[:cntrl:]]*429|status code 429|Too Many Requests' "$log_file"; then
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Gradle still received HTTP 429 after $attempt attempts."
+              exit "$status"
+            fi
+
+            delay=$((attempt * 15))
+            echo "Maven Central throttled the build (HTTP 429); retrying in ${delay}s."
+            sleep "$delay"
+          done
+
+      - name: Sign AAB with the persistent release key
+        working-directory: actions-mobile
+        env:
+          ACTIONS_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ACTIONS_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ACTIONS_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ACTIONS_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          AAB_PATH="android/app/build/outputs/bundle/release/app-release.aab"
+          KEYSTORE="$RUNNER_TEMP/actions-tracker-release.p12"
+
+          if [[ -z "$ACTIONS_RELEASE_KEYSTORE_BASE64" || -z "$ACTIONS_RELEASE_STORE_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_ALIAS" ]]; then
+            echo "::error::Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, and ANDROID_KEY_ALIAS before building."
+            exit 1
+          fi
+          if [ ! -f "$AAB_PATH" ]; then
+            echo "::error::No release AAB was produced at $AAB_PATH"
+            exit 1
+          fi
+
+          printf '%s' "$ACTIONS_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          trap 'rm -f "$KEYSTORE"' EXIT
+
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+            -keystore "$KEYSTORE" \
+            -storepass:env ACTIONS_RELEASE_STORE_PASSWORD \
+            -keypass:env ACTIONS_RELEASE_KEY_PASSWORD \
+            "$AAB_PATH" "$ACTIONS_RELEASE_KEY_ALIAS"
+          jarsigner -verify -verbose "$AAB_PATH" | tail -n 5
+
+      - name: Upload signed Play Store AAB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: actions-play-${{ steps.bundle-version.outputs.version }}-code-${{ steps.bundle-version.outputs.version_code }}
+          path: actions-mobile/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30

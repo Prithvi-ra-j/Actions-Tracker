@@ -55,8 +55,25 @@ export type WorkoutEntry = DocumentRecord & {
   supportingFactIds: string[];
   createdAt: string;
 };
+export type PlannedExercise = {
+  name: string;
+  kind: ExerciseKind;
+  sets?: number;
+  reps?: number;
+  weight?: number;
+  durationMinutes?: number;
+  distanceKm?: number;
+  holdSeconds?: number;
+};
+export type WorkoutPlanDay = {
+  weekday: number;
+  focus: string;
+  isRest?: boolean;
+  exercises: string[];
+  items?: PlannedExercise[];
+};
 export type WorkoutPlan = {
-  days: { weekday: number; focus: string; exercises: string[] }[];
+  days: WorkoutPlanDay[];
 };
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -289,7 +306,7 @@ function parseAmount(value: string | number | undefined, label: string, required
 }
 
 function emptyPlan(): WorkoutPlan {
-  return { days: WEEKDAYS.map((_, weekday) => ({ weekday, focus: '', exercises: [] })) };
+  return { days: WEEKDAYS.map((_, weekday) => ({ weekday, focus: '', isRest: false, exercises: [], items: [] })) };
 }
 
 function validateTargets(value: unknown): NutritionValues {
@@ -377,15 +394,60 @@ function validateSavedMeals(value: unknown): SavedMeal[] {
   });
 }
 
-function validatePlan(value: unknown): WorkoutPlan {
+export function normalizePlannedExercise(raw: unknown): PlannedExercise | null {
+  if (typeof raw === 'string') {
+    const name = raw.trim().slice(0, 100);
+    if (!name) return null;
+    const kind = inferExerciseKind(name);
+    return kind === 'cardio'
+      ? { name, kind }
+      : { name, kind, sets: 3, reps: kind === 'bodyweight' ? 10 : 10 };
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const name = typeof obj.name === 'string' ? obj.name.trim().slice(0, 100) : '';
+  if (!name) return null;
+  const kind: ExerciseKind = obj.kind === 'strength' || obj.kind === 'bodyweight' || obj.kind === 'cardio'
+    ? obj.kind
+    : inferExerciseKind(name);
+  const posNum = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+  const posInt = (v: unknown, max: number) => {
+    const n = posNum(v);
+    return n !== undefined ? Math.min(max, Math.max(1, Math.round(n))) : undefined;
+  };
+  if (kind === 'cardio') {
+    const distanceKm = posNum(obj.distanceKm);
+    const durationMinutes = posNum(obj.durationMinutes);
+    return {
+      name,
+      kind,
+      ...(distanceKm !== undefined ? { distanceKm: Math.round(distanceKm * 100) / 100 } : {}),
+      ...(durationMinutes !== undefined ? { durationMinutes: Math.round(durationMinutes * 10) / 10 } : {}),
+    };
+  }
+  const sets = posInt(obj.sets, 20);
+  const reps = posInt(obj.reps, 500);
+  const weight = kind === 'strength' ? posNum(obj.weight) : undefined;
+  const holdSeconds = kind === 'bodyweight' ? posInt(obj.holdSeconds, 3600) : undefined;
+  return {
+    name,
+    kind,
+    ...(sets !== undefined ? { sets } : { sets: 3 }),
+    ...(reps !== undefined ? { reps } : {}),
+    ...(weight !== undefined ? { weight } : {}),
+    ...(holdSeconds !== undefined ? { holdSeconds } : {}),
+  };
+}
+
+export function validatePlan(value: unknown): WorkoutPlan {
   if (!value || typeof value !== 'object' || !Array.isArray((value as WorkoutPlan).days) || (value as WorkoutPlan).days.length !== 7) {
     throw new Error('Saved weekly routine is invalid.');
   }
-  const days = (value as WorkoutPlan).days.map((day: unknown, weekday) => {
+  const days: WorkoutPlanDay[] = (value as WorkoutPlan).days.map((day: unknown, weekday) => {
     if (!day || typeof day !== 'object' || Array.isArray(day)) {
       throw new Error('Saved weekly routine is invalid.');
     }
-    const candidate = day as { weekday?: unknown; focus?: unknown; exercises?: unknown };
+    const candidate = day as { weekday?: unknown; focus?: unknown; isRest?: unknown; exercises?: unknown; items?: unknown };
     if (
       candidate.weekday !== weekday
       || typeof candidate.focus !== 'string'
@@ -393,17 +455,29 @@ function validatePlan(value: unknown): WorkoutPlan {
     ) {
       throw new Error('Saved weekly routine is invalid.');
     }
+    const focus = candidate.focus.trim();
+    if (focus.length > 100) throw new Error('Saved weekly routine is invalid.');
     const rawExercises: unknown[] = candidate.exercises;
     if (rawExercises.some(name => typeof name !== 'string')) throw new Error('Saved weekly routine is invalid.');
-    const exercises = rawExercises.filter((name): name is string => typeof name === 'string').map(name => name.trim()).filter(Boolean);
-    const focus = candidate.focus.trim();
-    if (focus.length > 100 || exercises.length > 30 || exercises.some(name => name.length > 100)) {
+    const legacyExercises = rawExercises.filter((name): name is string => typeof name === 'string').map(name => name.trim()).filter(Boolean);
+    if (legacyExercises.length > 30 || legacyExercises.some(name => name.length > 100)) {
       throw new Error('Saved weekly routine is invalid.');
     }
+
+    const rawItems = Array.isArray(candidate.items) ? candidate.items : null;
+    const items = (rawItems ?? legacyExercises)
+      .map(normalizePlannedExercise)
+      .filter((item): item is PlannedExercise => item !== null)
+      .slice(0, 30);
+    const exercises = items.map(item => item.name);
+    const isRest = candidate.isRest === true;
+
     return {
       weekday,
       focus,
+      isRest,
       exercises,
+      items,
     };
   });
   return { days };

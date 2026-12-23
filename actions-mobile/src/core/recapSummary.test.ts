@@ -17,6 +17,7 @@ describe('recap summaries', () => {
       completed: 2,
       activeDays: 2,
       restDays: 1,
+      totalRestDays: 1,
     });
   });
 
@@ -31,6 +32,7 @@ describe('recap summaries', () => {
     ], '2026-12-01', '2026-12-07');
     expect(summary.activeDays).toBe(3);
     expect(summary.restDays).toBe(0);
+    expect(summary.totalRestDays).toBe(2);
     expect(summary.activeDays + summary.restDays).toBeLessThanOrEqual(7);
   });
 

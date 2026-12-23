@@ -1,5 +1,5 @@
 import { ComponentProps, useEffect, useState } from 'react';
-import { BackHandler, Keyboard, Platform, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, Modal, Platform, useWindowDimensions, View } from 'react-native';
 import { Href, Tabs, router, usePathname } from 'expo-router';
 import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeOut, FadeOutLeft, FadeOutRight, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +15,7 @@ import { logAppOpenedToday, logFunnelEvent } from '../../src/db/funnelLog';
 import { PrototypeIcon, PrototypeIconName } from '../../src/ui/PrototypeIcon';
 import { QuickLogSheet } from '../../src/ui/QuickLogSheet';
 
-export const unstable_settings = { initialRouteName: 'today' };
+export const unstable_settings = { anchor: 'today' };
 
 type NavItem = { key: string; title: string; icon: PrototypeIconName };
 
@@ -169,13 +169,14 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
 
   return (
     <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }}>
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: dockHeight + insets.bottom + 36, display: keyboardOpen ? 'none' : 'flex' }}>
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: dockHeight + insets.bottom + 56, display: keyboardOpen ? 'none' : 'flex' }}>
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient id="dockFade" x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0" stopColor={COLORS.bg} stopOpacity="0" />
-              <Stop offset="0.6" stopColor={COLORS.bg} stopOpacity="0.65" />
-              <Stop offset="1" stopColor={COLORS.bg} stopOpacity="0.92" />
+              <Stop offset="0.38" stopColor={COLORS.bg} stopOpacity="0.82" />
+              <Stop offset="0.68" stopColor={COLORS.bg} stopOpacity="0.98" />
+              <Stop offset="1" stopColor={COLORS.bg} stopOpacity="1" />
             </LinearGradient>
           </Defs>
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#dockFade)" />
@@ -222,7 +223,8 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                 elevation: 12,
               }}
             >
-              <PrototypeIcon name="dashboard" size={21} color={COLORS.cream} />
+              <PrototypeIcon name="dashboard" size={19} color={COLORS.cream} />
+              <Text style={{ color: COLORS.cream, fontFamily: 'Geist_400Regular', fontSize: compact ? 9.5 : 10, marginTop: 1 }}>Today</Text>
             </Pressable>
           </Animated.View>
         ) : null}
@@ -296,16 +298,16 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                   >
                     {!inBody && item.key === 'more' && !reduceMotion ? (
                       <Animated.View style={moreRotateStyle}>
-                        <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.muted} />
+                        <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.disabledText} />
                       </Animated.View>
                     ) : (
-                      <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.muted} />
+                      <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.disabledText} />
                     )}
                     <Text
                       numberOfLines={1}
                       adjustsFontSizeToFit
                       minimumFontScale={0.82}
-                      style={{ color: selected ? COLORS.cream : COLORS.muted, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: compact ? 10 : 10.5, letterSpacing: 0.1 }}
+                      style={{ color: selected ? COLORS.cream : COLORS.disabledText, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: compact ? 10 : 10.5, letterSpacing: 0.1 }}
                     >
                       {label}
                     </Text>
@@ -402,18 +404,20 @@ export default function TabLayout() {
           <Tabs.Screen name="settings" />
         </Tabs>
       </Animated.View>
-      {menuOpen ? <MoreMenu bottom={barHeight} onClose={() => setMenuOpen(false)} /> : null}
+      <MoreMenu visible={menuOpen} bottom={barHeight} onClose={() => setMenuOpen(false)} />
     </View>
   );
 }
 
-function MoreMenu({ bottom, onClose }: { bottom: number; onClose: () => void }) {
+function MoreMenu({ visible, bottom, onClose }: { visible: boolean; bottom: number; onClose: () => void }) {
   const pathname = usePathname();
   const osReduced = useReducedMotion();
   const { liteMotion } = useMotionPreference();
   const reduceMotion = osReduced || liteMotion;
+  if (!visible) return null;
   return (
-    <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 80, elevation: 24, justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: Math.max(bottom, 76) + 10 }}>
+    <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: Math.max(bottom, 76) + 10 }}>
       <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(DURATION.state)} exiting={reduceMotion ? undefined : FadeOut.duration(DURATION.navSwap)} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: COLORS.overlay }}>
         <Pressable accessibilityLabel="Close menu" haptic={false} onPress={onClose} style={{ flex: 1 }}><View /></Pressable>
       </Animated.View>
@@ -463,6 +467,7 @@ function MoreMenu({ bottom, onClose }: { bottom: number; onClose: () => void }) 
           );
         })}
       </Animated.View>
-    </View>
+      </View>
+    </Modal>
   );
 }

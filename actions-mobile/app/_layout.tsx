@@ -11,6 +11,7 @@ import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
 import { COLORS } from '../src/theme/colors';
 import { MotionPreferenceProvider } from '../src/theme/MotionPreference';
+import { ErrorBoundary } from '../src/ui/ErrorBoundary';
 import { completeReminderHabit, syncHabitReminders } from '../src/native/notifications';
 import { localDateStr } from '../src/core/dateHelpers';
 import { getDatabase } from '../src/db/sqlite';
@@ -71,26 +72,28 @@ export default function RootLayout() {
   }, []);
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <SafeAreaProvider style={{ backgroundColor: COLORS.bg }}>
-        <MotionPreferenceProvider><BottomSheetModalProvider>
-          <StatusBar style="light" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: 'slide_from_right',
-              animationDuration: 240,
-              contentStyle: { backgroundColor: COLORS.bg },
-            }}
-          >
-            <Stack.Screen name="(tabs)" />
-            <Stack.Screen name="onboarding" />
-            <Stack.Screen name="habit/[id]" options={{ contentStyle: { backgroundColor: COLORS.bg } }} />
-            <Stack.Screen name="debug" />
-            <Stack.Screen name="habit-create" options={{ presentation: 'modal', contentStyle: { backgroundColor: COLORS.bg } }} />
-          </Stack>
-        </BottomSheetModalProvider></MotionPreferenceProvider>
-      </SafeAreaProvider>
-    </GestureHandlerRootView>
+    <ErrorBoundary>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.bg }}>
+        <SafeAreaProvider style={{ backgroundColor: COLORS.bg }}>
+          <MotionPreferenceProvider><BottomSheetModalProvider>
+            <StatusBar style="light" />
+            <Stack
+              screenOptions={{
+                headerShown: false,
+                animation: 'slide_from_right',
+                animationDuration: 240,
+                contentStyle: { backgroundColor: COLORS.bg },
+              }}
+            >
+              <Stack.Screen name="(tabs)" />
+              <Stack.Screen name="onboarding" />
+              <Stack.Screen name="habit/[id]" options={{ contentStyle: { backgroundColor: COLORS.bg } }} />
+              <Stack.Screen name="debug" />
+              <Stack.Screen name="habit-create" options={{ presentation: 'modal', contentStyle: { backgroundColor: COLORS.bg } }} />
+            </Stack>
+          </BottomSheetModalProvider></MotionPreferenceProvider>
+        </SafeAreaProvider>
+      </GestureHandlerRootView>
+    </ErrorBoundary>
   );
 }

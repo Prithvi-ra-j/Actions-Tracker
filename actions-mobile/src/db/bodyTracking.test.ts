@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getExerciseLibrary, getFoodSuggestions, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry } from './bodyTracking';
+import { getExerciseLibrary, getFoodSuggestions, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry, validatePlan } from './bodyTracking';
 
 const getDatabaseMock = vi.hoisted(() => vi.fn());
 const gymSessionsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
@@ -254,5 +254,30 @@ describe('body workout tracking', () => {
     expect(water).toMatchObject({ type: 'water', amount: 250, unit: 'ml' });
     expect(runAsync).toHaveBeenCalledOnce();
     await expect(saveBodyWellnessEntry({ date: '2026-12-12', type: 'sleep', amount: 25 })).rejects.toThrow('24 hours or less');
+  });
+
+  it('validates both legacy string plans and rich structured cardio/rest weekly plans', () => {
+    const legacy = {
+      days: Array.from({ length: 7 }, (_, weekday) => ({
+        weekday,
+        focus: weekday === 6 ? 'Longer cardio' : '',
+        exercises: weekday === 6 ? ['Running'] : [],
+      })),
+    };
+    const parsedLegacy = validatePlan(legacy);
+    expect(parsedLegacy.days[6]?.items?.[0]).toMatchObject({ name: 'Running', kind: 'cardio' });
+    expect(parsedLegacy.days[6]?.exercises).toEqual(['Running']);
+
+    const rich = {
+      days: Array.from({ length: 7 }, (_, weekday) => weekday === 0
+        ? { weekday, focus: 'Rest day', isRest: true, exercises: [], items: [] }
+        : weekday === 6
+          ? { weekday, focus: 'Push + Run', isRest: false, exercises: [], items: [{ name: 'Running', kind: 'cardio', distanceKm: 5, durationMinutes: 32 }, { name: 'Push-up', kind: 'bodyweight', sets: 3, reps: 15 }] }
+          : { weekday, focus: '', isRest: false, exercises: [], items: [] }),
+    };
+    const parsedRich = validatePlan(rich);
+    expect(parsedRich.days[0]?.isRest).toBe(true);
+    expect(parsedRich.days[6]?.items?.[0]).toMatchObject({ name: 'Running', kind: 'cardio', distanceKm: 5, durationMinutes: 32 });
+    expect(parsedRich.days[6]?.exercises).toEqual(['Running', 'Push-up']);
   });
 });

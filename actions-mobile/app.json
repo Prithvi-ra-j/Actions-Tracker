@@ -2,6 +2,7 @@
   "expo": {
     "name": "Actions",
     "slug": "actions-tracker",
+    "scheme": "actionstracker",
     "owner": "prithviraj_12",
     "version": "1.6.0",
     "orientation": "portrait",
@@ -9,7 +10,10 @@
     "backgroundColor": "#0d0d0c",
     "icon": "./assets/icon.png",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.actionstracker.app",

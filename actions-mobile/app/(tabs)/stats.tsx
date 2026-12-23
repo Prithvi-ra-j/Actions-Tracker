@@ -112,7 +112,7 @@ export default function StatsScreen() {
       ) : null}
       {calendar.length === 28 ? (
         <View style={{ backgroundColor: COLORS.surface, borderColor: COLORS.border, borderWidth: 1, borderRadius: RADII.card, padding: 14, marginBottom: 20 }}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
             <Text style={kicker}>Last 28 days</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
@@ -153,7 +153,7 @@ export default function StatsScreen() {
                 <View key={`row-${rowIndex}`} style={{ flexDirection: 'row', gap: 6 }}>
                   {row.map(day => {
                     const isSelected = selectedDate === day.date;
-                    const fill = day.rest ? COLORS.surface2 : day.count > 0 ? COLORS.accent : COLORS.border;
+                    const fill = day.count > 0 ? COLORS.accent : day.rest ? COLORS.surface2 : COLORS.border;
                     return (
                       <Pressable
                         key={day.date}
@@ -167,8 +167,9 @@ export default function StatsScreen() {
                           borderRadius: 6,
                           backgroundColor: fill,
                           borderWidth: isSelected ? 1.5 : day.date === today ? 1 : day.rest ? 1 : 0,
+                          borderStyle: day.rest && !isSelected ? 'dashed' : 'solid',
                           borderColor: isSelected ? COLORS.cream : day.date === today ? COLORS.text : day.rest ? COLORS.creamMuted : 'transparent',
-                          opacity: day.rest ? 1 : heatOpacity(day.count),
+                          opacity: day.count > 0 ? heatOpacity(day.count) : 1,
                         }}
                       >
                         <View />
@@ -224,12 +225,13 @@ export default function StatsScreen() {
             {activeAreaMeta.label} is coming soon. We are focused on Vitality, Intellect, and Clarity first.
           </Text>
         ) : activeAttribute ? (() => {
+          const otherNotesAndEntries = Math.max(0, activeAttribute.recorded - activeAttribute.completed - activeAttribute.milestones);
           const cleanMix = evidenceMix({
             completed: activeAttribute.completed,
-            notes: 0,
+            notes: otherNotesAndEntries,
             milestones: activeAttribute.milestones,
           });
-          const visibleSegments = cleanMix.segments.filter(segment => segment.key !== 'notes');
+          const visibleSegments = cleanMix.segments.filter(segment => segment.value > 0);
           const recentWeek = evidenceMovedThisWeek(activeAttribute.recentItems, today);
           return (
             <View style={{ marginTop: 8 }}>

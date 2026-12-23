@@ -64,7 +64,23 @@ export default function HabitsScreen() {
 
   return (
     <Screen>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Habits.</Text>
+      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 10 }}>Habits.</Text>
+      {activeHabits.length > 0 ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 14 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: COLORS.accent }} />
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11 }}>Full</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: COLORS.cream }} />
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11 }}>Tiny</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ width: 7, height: 7, borderRadius: 3.5, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, backgroundColor: COLORS.surface2 }} />
+            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11 }}>Rest</Text>
+          </View>
+        </View>
+      ) : null}
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface, marginBottom: 8 }} /> : error ? <View style={{ marginBottom: 8 }}><Button label="Retry" onPress={() => void load()} /></View> : activeHabits.length === 0 ? (
         <View style={{ marginBottom: 12 }}>
           <EmptyState title="No active habits yet." action="New habit" onAction={() => router.push('/habit-create')} />
@@ -155,7 +171,7 @@ export default function HabitsScreen() {
                 <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>{habit.name}</Text>
                 <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 3, textTransform: 'capitalize' }}>{habit.status}</Text>
               </Pressable>
-              <Button label={habit.status === 'paused' ? 'Resume' : 'Restore'} secondary onPress={() => void restoreHabit(habit)} style={{ minHeight: 40, paddingHorizontal: 14 }} />
+              <Button label={habit.status === 'paused' ? 'Resume' : 'Restore'} accessibilityLabel={`${habit.status === 'paused' ? 'Resume' : 'Restore'} ${habit.name}`} secondary onPress={() => void restoreHabit(habit)} style={{ minHeight: 40, paddingHorizontal: 14 }} />
             </View>
           )) : null}
         </View>

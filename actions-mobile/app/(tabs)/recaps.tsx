@@ -54,7 +54,7 @@ export default function RecapsScreen() {
   async function share(kind: 'week' | 'month') {
     const summary = kind === 'week' ? weekSummary : monthSummary;
     const period = kind === 'week' ? recapWeekLabel(summary.startDate, summary.endDate) : monthTitle(summary.startDate);
-    const message = `${kind === 'week' ? 'My weekly recap' : 'My monthly recap'} · ${period}\nActive days: ${summary.activeDays}. Habit completions: ${summary.completed}. Rest ${summary.restDays === 1 ? 'day' : 'days'}: ${summary.restDays}.`;
+    const message = `${kind === 'week' ? 'My weekly recap' : 'My monthly recap'} · ${period}\nActive days: ${summary.activeDays}. Habit completions: ${summary.completed}. Rest ${summary.totalRestDays === 1 ? 'day' : 'days'}: ${summary.totalRestDays}.`;
     try {
       await Share.share({ message });
       void logFunnelEvent('recap_shared', kind);
@@ -112,12 +112,9 @@ export default function RecapsScreen() {
               headline={weekSummary.activeDays === 0 ? 'Room to begin.' : `Showed up on\n${weekSummary.activeDays} ${weekSummary.activeDays === 1 ? 'day' : 'days'}.`}
               completed={weekSummary.completed}
               activeDays={weekSummary.activeDays}
-              restDays={weekSummary.restDays}
+              restDays={weekSummary.totalRestDays}
             />
           </MotionItem>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, textAlign: 'center', marginTop: 8 }}>
-            Preview · PNG export ships with native build
-          </Text>
           <Button label="Share weekly recap" onPress={() => void share('week')} style={{ marginTop: 12 }} />
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 28, marginBottom: 10 }}>
@@ -130,7 +127,7 @@ export default function RecapsScreen() {
           <View style={{ padding: 18, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
             <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 27 }}>{monthTitle(monthSummary.startDate)}</Text>
             <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 8 }}>
-              You recorded actions on {monthSummary.activeDays} {monthSummary.activeDays === 1 ? 'day' : 'days'}, with {monthSummary.completed} habit {monthSummary.completed === 1 ? 'completion' : 'completions'} and {monthSummary.restDays} {monthSummary.restDays === 1 ? 'rest day' : 'rest days'}.
+              You recorded actions on {monthSummary.activeDays} {monthSummary.activeDays === 1 ? 'day' : 'days'}, with {monthSummary.completed} habit {monthSummary.completed === 1 ? 'completion' : 'completions'} and {monthSummary.totalRestDays} {monthSummary.totalRestDays === 1 ? 'rest day' : 'rest days'}.
             </Text>
             <Button label="Share monthly recap" onPress={() => void share('month')} secondary style={{ marginTop: 14 }} />
           </View>

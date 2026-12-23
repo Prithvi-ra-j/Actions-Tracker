@@ -66,11 +66,14 @@ export function ExerciseInfoModal({
             maxHeight: '84%',
           }}
         >
+          <View style={{ alignItems: 'center', marginBottom: 12 }}>
+            <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: COLORS.border }} />
+          </View>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: SPACE.md }}>
             <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase' }}>
-                  {kindLabel} · {guide.target}
+                  {`${kindLabel}\u00A0· ${guide.target.replaceAll(' · ', '\u00A0· ')}`}
                 </Text>
                 <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginTop: 6 }}>{guide.name}</Text>
               </View>

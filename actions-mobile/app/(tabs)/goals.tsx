@@ -264,7 +264,7 @@ export default function GoalsScreen() {
                   {targets.map(target => (
                     <Pressable
                       key={target.id}
-                      accessibilityLabel={target.text}
+                      accessibilityLabel={target.completed ? `Mark ${target.text} incomplete` : `Complete ${target.text}`}
                       accessibilityState={{ checked: target.completed }}
                       onPress={() => void toggleMilestone(item, target.id)}
                       style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', marginTop: 6 }}
@@ -291,9 +291,9 @@ export default function GoalsScreen() {
                     <TextInput
                       value={draft}
                       onChangeText={text => setMilestoneDrafts(current => ({ ...current, [item.id]: text }))}
-                      placeholder="Milestone title…"
+                      placeholder="Step title…"
                       placeholderTextColor={COLORS.muted}
-                      accessibilityLabel={`Milestone for ${item.title}`}
+                      accessibilityLabel={`Step for ${item.title}`}
                       style={{ flex: 1, minHeight: 46, borderRadius: 12, backgroundColor: COLORS.surface2, color: COLORS.text, paddingHorizontal: 12 }}
                     />
                     <Button label="Add step" onPress={() => void addMilestone(item)} disabled={!draft.trim()} secondary style={{ minHeight: 46, paddingHorizontal: 14 }} />
