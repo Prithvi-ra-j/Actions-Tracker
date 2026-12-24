@@ -20,7 +20,7 @@ describe('reference growth overview', () => {
 
   it('matches calibration, shared credit, rest days and dated milestones', () => {
     const input = {
-      habits: [{ id: 'walk', name: 'Walk', domain: 'body', secondaryDomain: 'social', primaryShare: 60, status: 'active' }],
+      habits: [{ id: 'walk', name: 'Walk', domain: 'body', secondaryDomain: 'knowledge', primaryShare: 60, status: 'active' }],
       occurrences: ['2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30', '2026-12-01'].map((date, index) => ({ id: `occ-${index}`, habitId: 'walk', scheduledFor: date, status: 'completed' })),
       logs: [], facts: [], goals: [{ id: 'goal', targets: [{ id: 'target', text: 'Step', completed: true, completionId: 'complete-1', completedOn: '2026-12-02', completedAxis: 'strategy' }] }],
       restDay: null, restDays: ['2026-12-01'], calibration: {}, today: '2026-12-09', startedOn: null,

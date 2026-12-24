@@ -1,4 +1,8 @@
 /**
+ * FUTURE USE — intentionally kept, currently hidden/disabled.
+ * Undecided whether to add the Creation (creativity) growth area or not.
+ * Do not delete as dead code until that product decision is final.
+ *
  * Creativity Engine (§6.4 Creativity, §17 Creativity Architecture).
  *
  * The Creativity domain measures development of creative capability and production.

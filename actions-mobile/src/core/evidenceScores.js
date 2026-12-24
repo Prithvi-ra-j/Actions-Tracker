@@ -2,12 +2,13 @@ import * as discipline from './disciplineEngine';
 import * as knowledge from './knowledgeEngine';
 import * as body from './bodyEngine';
 import * as strategy from './strategyEngine';
-import * as creativity from './creativityEngine';
-import * as social from './socialEngine';
+// FUTURE USE (hidden — undecided whether to add Creation / Connection yet; not dead code):
+// import * as creativity from './creativityEngine';
+// import * as social from './socialEngine';
 import { getEffectiveFacts } from './effectiveFacts';
 import { localDateStr } from './dateHelpers';
 
-const engines = { body, knowledge, strategy, creativity, social };
+const engines = { body, knowledge, strategy /* , creativity, social */ };
 
 export function computeEvidenceScores({ habits, occurrences, facts, learnings, books, restDays, attributes, period }) {
   const habitById = new Map(habits.map(habit => [habit.id, habit]));
@@ -19,7 +20,8 @@ export function computeEvidenceScores({ habits, occurrences, facts, learnings, b
   const end = localDateStr(new Date(period.end));
   const effectiveFacts = getEffectiveFacts(facts);
   const scores = {};
-  for (const axis of ['body', 'knowledge', 'strategy', 'creativity', 'social', 'discipline']) {
+  // FUTURE USE (hidden — undecided whether to add yet; not dead code): 'creativity', 'social'
+  for (const axis of ['body', 'knowledge', 'strategy', 'discipline']) {
     const attribute = attributes[axis];
     if (!attribute || attribute.paused || attribute.status !== 'Calibrated') {
       scores[axis] = null;

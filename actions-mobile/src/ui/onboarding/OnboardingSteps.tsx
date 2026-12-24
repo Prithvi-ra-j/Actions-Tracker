@@ -20,8 +20,9 @@ const AREA_DESCRIPTIONS: Record<GrowthAreaKey, string> = {
   body: 'Exercise, walks, sleep, and daily energy',
   knowledge: 'Reading, practice, and focused learning',
   strategy: 'Planning, clarity, and deliberate habits',
-  creativity: 'Making and creative practice',
-  social: 'People and shared efforts',
+  // FUTURE USE (hidden — undecided whether to add Creation / Connection yet; not dead code):
+  // creativity: 'Making and creative practice',
+  // social: 'People and shared efforts',
 };
 
 const QUICK_TIMES = ['07:30', '13:00', '18:30', '21:30'] as const;

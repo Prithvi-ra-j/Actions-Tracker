@@ -8,8 +8,9 @@ export const COPY = {
   vitality: 'Vitality',
   intellect: 'Intellect',
   clarity: 'Clarity',
-  creation: 'Creation',
-  connection: 'Connection',
+  // FUTURE USE (hidden — undecided whether to add Creation / Connection yet; not dead code):
+  // creation: 'Creation',
+  // connection: 'Connection',
   saveHabit: 'Save habit',
   newHabit: 'New habit',
   saveGoal: 'Save goal',

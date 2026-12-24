@@ -4,7 +4,8 @@ import type { HabitProof } from '../core/habitProof';
 
 export type HabitRecord = DocumentRecord & {
   name: string;
-  domain: 'body' | 'discipline' | 'knowledge' | 'social' | 'creativity' | 'strategy';
+  // FUTURE USE (hidden — undecided whether to add yet; not dead code): | 'social' | 'creativity'
+  domain: 'body' | 'discipline' | 'knowledge' | 'strategy';
   status: 'active' | 'paused' | 'archived';
   frequency: { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
   cue?: string;

@@ -2,7 +2,8 @@ import { isDateEligible } from './calibration';
 import { addDays, daysBetween, localDateStr, parseLocalDate, subtractDays } from './dateHelpers';
 import { getEffectiveFacts } from './effectiveFacts';
 
-const AXES = ['body', 'knowledge', 'strategy', 'creativity', 'social', 'discipline'];
+// FUTURE USE (hidden — undecided whether to add yet; not dead code): 'creativity', 'social'
+const AXES = ['body', 'knowledge', 'strategy', 'discipline'];
 
 function median(values) {
   if (!values.length) return null;
@@ -79,7 +80,8 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
   ]);
   const attributedFactTypes = new Set(['habit.completed', 'knowledge.learning.added', 'knowledge.learning.applied',
     'knowledge.book.progress', 'knowledge.book.completed', 'strategy.decision.logged', 'strategy.decision.resolved',
-    'creativity.work.logged', 'creativity.work.feedback', 'social.experiment.logged', 'social.experiment.result',
+    // FUTURE USE (hidden — undecided whether to add yet; not dead code):
+    // 'creativity.work.logged', 'creativity.work.feedback', 'social.experiment.logged', 'social.experiment.result',
     'body.training.session', 'milestone_completion']);
   const milestoneIds = new Set(goals.flatMap(goal => (goal.targets || [])
     .filter(target => target.completed && target.completionId).map(target => target.completionId)));
@@ -98,11 +100,10 @@ export function computeGrowthOverview({ habits, occurrences, logs, goals = [], f
               ? 'Learning note'
               : fact.type?.startsWith('strategy.')
                 ? 'Decision note'
-                : fact.type?.startsWith('creativity.')
-                  ? 'Creative note'
-                  : fact.type?.startsWith('social.')
-                    ? 'Check-in note'
-                    : 'Note' });
+                // FUTURE USE (hidden — undecided whether to add yet; not dead code):
+                // : fact.type?.startsWith('creativity.') ? 'Creative note'
+                // : fact.type?.startsWith('social.') ? 'Check-in note'
+                : 'Note' });
   }
   for (const goal of goals) {
     for (const target of goal.targets || []) {

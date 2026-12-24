@@ -1,6 +1,7 @@
 export type StarterHabit = {
   name: string;
-  domain: 'body' | 'knowledge' | 'strategy' | 'creativity' | 'social';
+  // FUTURE USE (hidden — undecided whether to add yet; not dead code): | 'creativity' | 'social'
+  domain: 'body' | 'knowledge' | 'strategy';
   timeSlot: string;
   tinyVersion: string;
 };

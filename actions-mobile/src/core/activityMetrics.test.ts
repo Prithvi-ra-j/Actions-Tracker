@@ -6,7 +6,7 @@ const habits: HabitRecord[] = [
   { id: 'h1', name: 'Lift', domain: 'body', status: 'active', frequency: { type: 'daily' }, reminderTime: '18:15' },
   { id: 'h2', name: 'Walk', domain: 'body', status: 'active', frequency: { type: 'daily' }, reminderTime: '07:30' },
   { id: 'h3', name: 'Read', domain: 'knowledge', status: 'active', frequency: { type: 'daily' } },
-  { id: 'h4', name: 'Sketch', domain: 'creativity', status: 'active', frequency: { type: 'weekly', days: [0] } },
+  { id: 'h4', name: 'Weekly review', domain: 'strategy', status: 'active', frequency: { type: 'weekly', days: [0] } },
 ];
 
 const occurrences: OccurrenceRecord[] = [

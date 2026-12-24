@@ -71,7 +71,7 @@ export async function commitOnboarding(input: CommitOnboardingInput): Promise<{ 
   const nowIso = new Date().toISOString();
   const today = localDateStr();
   const habitId = `habit_${Date.now()}`;
-  const validDomain = GROWTH_AREAS.some(area => area.key === input.domain && !area.comingSoon)
+  const validDomain = GROWTH_AREAS.some(area => area.key === input.domain)
     ? input.domain
     : 'body';
   const cleanName = input.habitName.trim() || 'Morning walk';
@@ -81,8 +81,7 @@ export async function commitOnboarding(input: CommitOnboardingInput): Promise<{ 
     await axisConfigRepository.create({
       id: `axis_${area.key}`,
       key: area.key,
-      enabled: !area.comingSoon && input.selectedAreas.includes(area.key),
-      ...(area.comingSoon ? { comingSoon: true } : {}),
+      enabled: input.selectedAreas.includes(area.key),
     });
   }
 

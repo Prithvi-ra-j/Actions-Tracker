@@ -133,10 +133,12 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
   await settingsRepository.delete(`restReason:${today}`).catch(() => undefined);
 
   // 1. Axis config & profile metadata
-  for (const key of ['body', 'knowledge', 'strategy', 'creativity']) {
+  for (const key of ['body', 'knowledge', 'strategy']) {
     await axisConfigRepository.create({ id: `axis_${key}`, key, enabled: true });
   }
-  await axisConfigRepository.create({ id: 'axis_social', key: 'social', enabled: false, comingSoon: true });
+  // FUTURE USE (hidden — undecided whether to add Creation / Connection yet; not dead code):
+  // await axisConfigRepository.create({ id: 'axis_creativity', key: 'creativity', enabled: false });
+  // await axisConfigRepository.create({ id: 'axis_social', key: 'social', enabled: false });
   await appMetaRepository.create({ id: 'onboarded', key: 'onboarded', value: true });
   await settingsRepository.create({ id: 'identityLine', key: 'identityLine', value: 'shows up calmly, even on busy weeks' });
   await settingsRepository.create({ id: 'bodyNutritionTargets', key: 'bodyNutritionTargets', value: { calories: 2000, protein: 95, carbs: 240, fat: 65, fiber: 28, sodium: 2000 } });
@@ -177,16 +179,17 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
         { id: 'sgc_2', text: 'Review 4 decisions after 30 days', completed: false },
       ],
     },
-    {
-      id: 'sample_goal_creation',
-      title: 'Ship 4 small creative projects',
-      domain: 'creativity',
-      status: 'paused',
-      targets: [
-        { id: 'sgcr_1', text: 'Sketch first UI concept', completed: true, completedOn: subtractDays(today, 18), completedAxis: 'creativity', completionId: 'sample_ms_5' },
-        { id: 'sgcr_2', text: 'Publish weekend mini-essay', completed: false },
-      ],
-    },
+    // FUTURE USE (hidden — undecided whether to add Creation yet; not dead code):
+    // {
+    //   id: 'sample_goal_creation',
+    //   title: 'Ship 4 small creative projects',
+    //   domain: 'creativity',
+    //   status: 'paused',
+    //   targets: [
+    //     { id: 'sgcr_1', text: 'Sketch first UI concept', completed: true, completedOn: subtractDays(today, 18), completedAxis: 'creativity', completionId: 'sample_ms_5' },
+    //     { id: 'sgcr_2', text: 'Publish weekend mini-essay', completed: false },
+    //   ],
+    // },
   ];
   for (const goal of goals) await goalsRepository.create(goal);
 
@@ -215,7 +218,8 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     { id: 'sample_habit_lift', name: 'Strength session', domain: 'body', status: 'active', frequency: { type: 'weekly', days: [1, 3, 5] }, cue: 'After finishing work at 6 PM', tinyVersion: '2 sets of push-ups & squats', reminderEnabled: true, reminderTime: '18:15', createdAt: isoAt(subtractDays(today, 30), 7) },
     { id: 'sample_habit_read', name: 'Read 15 pages', domain: 'knowledge', status: 'active', frequency: { type: 'daily' }, cue: 'After brushing teeth at night', tinyVersion: 'Read 2 pages', reminderEnabled: true, reminderTime: '21:30', createdAt: isoAt(subtractDays(today, 30), 7) },
     { id: 'sample_habit_plan', name: 'Pick today’s main priority', domain: 'strategy', status: 'active', frequency: { type: 'daily' }, cue: 'With morning coffee', tinyVersion: 'Write 1 sentence', reminderEnabled: true, reminderTime: '08:30', createdAt: isoAt(subtractDays(today, 30), 7) },
-    { id: 'sample_habit_create', name: 'Build or sketch 20 min', domain: 'creativity', status: 'active', frequency: { type: 'weekly', days: [0, 2, 4, 6] }, cue: 'Before opening social apps', tinyVersion: 'Open file & draft 3 lines', reminderEnabled: false, reminderTime: '19:30', createdAt: isoAt(subtractDays(today, 30), 7) },
+    // FUTURE USE (hidden — undecided whether to add Creation yet; not dead code):
+    // { id: 'sample_habit_create', name: 'Build or sketch 20 min', domain: 'creativity', status: 'active', frequency: { type: 'weekly', days: [0, 2, 4, 6] }, cue: 'Before opening social apps', tinyVersion: 'Open file & draft 3 lines', reminderEnabled: false, reminderTime: '19:30', createdAt: isoAt(subtractDays(today, 30), 7) },
     { id: 'sample_habit_stretch', name: 'Evening mobility', domain: 'body', status: 'paused', frequency: { type: 'daily' }, cue: 'Before dinner', tinyVersion: '1 minute hip stretch', reminderEnabled: false, reminderTime: '20:00', createdAt: isoAt(subtractDays(today, 30), 7) },
   ];
   for (const habit of habits) await habitsRepository.create(habit);
@@ -411,7 +415,7 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     await logsRepository.create({ id: `sample_water_${date}`, date, axis: 'body', type: 'water', amount: waterMl, unit: 'ml', createdAt: isoAt(date, 21, 0) });
     await logsRepository.create({ id: `sample_sleep_${date}`, date, axis: 'body', type: 'sleep', amount: sleepHrs, unit: 'hours', createdAt: isoAt(date, 7, 0) });
 
-    // Rich activity across Intellect, Clarity, Creation so all 4 axes & You/Progress shine!
+    // Rich activity across Vitality, Intellect, and Clarity
     if (daysAgo % 3 === 0) {
       const learn = learnings[daysAgo % learnings.length]!;
       const id = `sample_learn_log_${date}`;
@@ -421,9 +425,10 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     if (daysAgo % 4 === 1) {
       await logsRepository.create({ id: `sample_clarity_log_${date}`, date, axis: 'strategy', type: 'journal_entry', title: 'Weekly focus note', value: 'Dropped two noisy tasks and kept deep work before noon.', createdAt: isoAt(date, 9, 0) });
     }
-    if (daysAgo % 6 === 2) {
-      await logsRepository.create({ id: `sample_create_log_${date}`, date, axis: 'creativity', type: 'finished_piece', title: `Weekend sketch #${Math.floor((30 - daysAgo) / 6) + 1}`, value: 'Shipped a rough draft instead of polishing forever.', createdAt: isoAt(date, 16, 0) });
-    }
+    // FUTURE USE (hidden — undecided whether to add Creation yet; not dead code):
+    // if (daysAgo % 6 === 2) {
+    //   await logsRepository.create({ id: `sample_create_log_${date}`, date, axis: 'creativity', type: 'finished_piece', title: `Weekend sketch #${Math.floor((30 - daysAgo) / 6) + 1}`, value: 'Shipped a rough draft instead of polishing forever.', createdAt: isoAt(date, 16, 0) });
+    // }
   }
 
   notifyActivityChanged();

@@ -1,4 +1,8 @@
 /**
+ * FUTURE USE — intentionally kept, currently hidden/disabled.
+ * Undecided whether to add the Connection (social) growth area or not.
+ * Do not delete as dead code until that product decision is final.
+ *
  * Social Engine (§6.5 Social, §18 Social / Interpersonal Architecture).
  *
  * The Social domain measures communication and interpersonal capability.

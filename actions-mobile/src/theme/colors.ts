@@ -26,6 +26,7 @@ export const AXIS_COLORS = {
   body: COLORS.accent,
   knowledge: '#6ba4d9',
   strategy: '#7db58d',
-  creativity: '#e0a458',
-  social: '#a992d8',
+  // FUTURE USE (hidden — undecided whether to add Creation / Connection yet; not dead code):
+  // creativity: '#e0a458',
+  // social: '#a992d8',
 } as const;
