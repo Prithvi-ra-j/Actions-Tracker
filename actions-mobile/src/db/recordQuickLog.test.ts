@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordQuickLog } from './recordQuickLog';
 
 const database = vi.hoisted(() => ({ transaction: { runAsync: vi.fn() }, withExclusiveTransactionAsync: vi.fn() }));
-vi.mock('./sqlite', () => ({ getDatabase: vi.fn().mockResolvedValue(database) }));
+vi.mock('./sqlite', () => ({ getDatabase: vi.fn().mockResolvedValue(database), markSnapshotDirty: vi.fn() }));
+vi.mock('./launchRepositories', () => ({ occurrencesRepository: {} }));
 
 describe('recordQuickLog', () => {
   beforeEach(() => {
@@ -26,5 +27,11 @@ describe('recordQuickLog', () => {
   it('rejects empty or invalid entries before writing', async () => {
     await expect(recordQuickLog({ kind: 'note', text: ' ', value: null, unit: null, axis: 'body' })).rejects.toThrow('Invalid entry');
     expect(database.withExclusiveTransactionAsync).not.toHaveBeenCalled();
+  });
+
+  it('keeps a replayed intent from creating more workout evidence', async () => {
+    database.transaction.runAsync.mockResolvedValueOnce({ changes: 0 });
+    await recordQuickLog({ kind: 'walk', text: 'Walk', value: 20, unit: 'min', axis: 'body' }, 'quick_test');
+    expect(database.transaction.runAsync).toHaveBeenCalledTimes(1);
   });
 });

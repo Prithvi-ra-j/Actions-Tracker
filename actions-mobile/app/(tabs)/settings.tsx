@@ -13,22 +13,9 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import {
-  appMetaRepository,
   habitsRepository,
   occurrencesRepository,
-  goalsRepository,
-  learningsRepository,
   settingsRepository,
-  axisConfigRepository,
-  logsRepository,
-  milestonesRepository,
-  evidenceRepository,
-  factsRepository,
-  statSnapshotsRepository,
-  lifeObjectsRepository,
-  relationsRepository,
-  booksRepository,
-  gymSessionsRepository,
 } from '../../src/db/launchRepositories';
 import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, syncHabitReminders } from '../../src/native/notifications';
 import { Screen } from '../../src/ui/Screen';
@@ -40,12 +27,12 @@ import { LAST_CRASH_KEY } from '../../src/ui/ErrorBoundary';
 import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import {
+  captureDatabaseSnapshot,
   clearDatabaseSnapshots,
   createDatabaseBackup,
   importBackupPayload,
   listDatabaseSnapshots,
   readDatabaseSnapshot,
-  restoreLatestDatabaseBackup,
 } from '../../src/db/snapshots';
 import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
 import { LAUNCH_STORES } from '../../src/db/schema';
@@ -192,19 +179,6 @@ export default function SettingsScreen() {
     }
   }
 
-  async function restoreBackup() {
-    setBackupBusy(true);
-    setBackupMessage(null);
-    try {
-      const restored = await restoreLatestDatabaseBackup(await getDatabase());
-      setBackupMessage(restored ? 'Backup restored. Existing records were kept; only missing records were added.' : 'No new records were found in the latest backup.');
-    } catch {
-      setBackupMessage('Could not restore a backup.');
-    } finally {
-      setBackupBusy(false);
-    }
-  }
-
   async function loadSampleData() {
     if (!__DEV__ || seeding || backupBusy) return;
     setSeeding(true);
@@ -278,13 +252,17 @@ export default function SettingsScreen() {
     setBackupMessage(null);
     try {
       const db = await getDatabase();
-      await db.withTransactionAsync(async () => {
-        for (const store of LAUNCH_STORES) await db.runAsync(`DELETE FROM ${store}`);
+      await db.withExclusiveTransactionAsync(async transaction => {
+        for (const store of LAUNCH_STORES) await transaction.runAsync(`DELETE FROM ${store}`);
       });
-      await cancelHabitReminders();
-      await clearDatabaseSnapshots();
       const exportUri = `${FileSystem.documentDirectory}actions-tracker-export.json`;
-      await FileSystem.deleteAsync(exportUri, { idempotent: true }).catch(() => undefined);
+      await Promise.all([
+        cancelHabitReminders(),
+        clearDatabaseSnapshots(),
+        wipeFlightLog(),
+        FileSystem.deleteAsync(exportUri, { idempotent: true }),
+      ]);
+      notifyActivityChanged();
       setBackupCount(0);
       setSnapshotFiles([]);
       setEraseArmed(false);
@@ -299,29 +277,12 @@ export default function SettingsScreen() {
   async function exportData() {
     setExporting(true);
     try {
-      const payload = {
-        exportedAt: new Date().toISOString(),
-        schemaVersion: 1,
-        habits: await habitsRepository.getAll(),
-        occurrences: await occurrencesRepository.getAll(),
-        goals: await goalsRepository.getAll(),
-        learnings: await learningsRepository.getAll(),
-        axisConfig: await axisConfigRepository.getAll(),
-        logs: await logsRepository.getAll(),
-        milestones: await milestonesRepository.getAll(),
-        evidence: await evidenceRepository.getAll(),
-        facts: await factsRepository.getAll(),
-        statSnapshots: await statSnapshotsRepository.getAll(),
-        lifeObjects: await lifeObjectsRepository.getAll(),
-        relations: await relationsRepository.getAll(),
-        books: await booksRepository.getAll(),
-        gymSessions: await gymSessionsRepository.getAll(),
-        settings: await settingsRepository.getAll(),
-        appMeta: await appMetaRepository.getAll(),
-      };
+      const payload = await captureDatabaseSnapshot(await getDatabase());
       const uri = `${FileSystem.documentDirectory}actions-tracker-export.json`;
       await FileSystem.writeAsStringAsync(uri, JSON.stringify(payload, null, 2));
       await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Export Actions data' });
+    } catch {
+      setBackupMessage('Could not export your data. Check device storage and try again.');
     } finally {
       setExporting(false);
     }
@@ -491,7 +452,6 @@ export default function SettingsScreen() {
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>On-device backup</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{inDemoDb ? 'Disabled in demo mode. Switch back to your real database to back up.' : backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this\u00A0device`}</Text>
         <Button label={backupBusy ? 'Working…' : 'Back up now'} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
-        <View style={{ marginTop: 8 }}><Button label="Restore latest backup" onPress={() => void restoreBackup()} secondary disabled={backupBusy || backupCount === 0 || inDemoDb} /></View>
         <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy} /></View>
         {backupMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{backupMessage}</Text> : null}
       </View>

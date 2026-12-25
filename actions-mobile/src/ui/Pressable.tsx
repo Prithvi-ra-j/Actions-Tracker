@@ -25,7 +25,7 @@ export function Pressable({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
-  accessibilityRole?: 'button' | 'tab' | 'switch';
+  accessibilityRole?: 'button' | 'tab' | 'switch' | 'checkbox';
   disabled?: boolean;
   haptic?: boolean | 'light' | 'selection';
   pressSize?: keyof typeof PRESS_SCALES;

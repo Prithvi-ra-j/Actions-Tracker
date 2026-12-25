@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { localDateStr } from '../core/dateHelpers';
-import { completeOccurrence, findMatchingHabitsForQuickLog } from '../core/occurrenceEngine';
+import { findMatchingHabitsForQuickLog } from '../core/occurrenceEngine';
 import { parseQuickLog, parseQuickLogMany, QuickLogKind } from '../core/parseQuickLog';
 import { notifyActivityChanged } from '../core/dataEvents';
 import { logFunnelEvent } from '../db/funnelLog';
 import { habitsRepository, occurrencesRepository, HabitRecord, OccurrenceRecord } from '../db/launchRepositories';
-import { recordQuickLog } from '../db/recordQuickLog';
+import { newPlanningId } from '../db/goalPlanning';
+import { QuickLogEntry, recordQuickLogs } from '../db/recordQuickLog';
 import { successHaptic } from '../native/haptics';
 import type { BodySection } from './bodySection';
 import { GrowthAreaPicker } from './GrowthAreaPicker';
@@ -185,6 +186,24 @@ export function QuickLogSheet({
     onClose();
   }
 
+  const savingRef = useRef(false);
+  const saveIntent = useRef<{ key: string; id: string } | null>(null);
+  useEffect(() => {
+    if (!visible) saveIntent.current = null;
+  }, [visible]);
+
+  async function persistLogs(entries: QuickLogEntry[], matches: HabitRecord[] = []) {
+    const links = matches.flatMap(habit => {
+      if (skipHabitLinkIds.includes(habit.id)) return [];
+      const occurrence = occurrences.find(item => item.habitId === habit.id && item.scheduledFor.slice(0, 10) === today &&
+        (item.status === 'expected' || item.status === 'unknown'));
+      return occurrence ? [{ habit, occurrenceId: occurrence.id }] : [];
+    });
+    const key = JSON.stringify([entries, links.map(link => link.occurrenceId)]);
+    if (saveIntent.current?.key !== key) saveIntent.current = { key, id: newPlanningId('quick') };
+    await recordQuickLogs(entries, saveIntent.current.id, links);
+  }
+
   function handleBack() {
     if (saving) return;
     if (kind && !initialKind) {
@@ -206,11 +225,12 @@ export function QuickLogSheet({
   }
 
   async function saveOneTap(preset: (typeof QUICK_ONE_TAPS)[number]) {
-    if (saving) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError('');
     try {
-      await recordQuickLog({ kind: preset.kind, text: preset.text, value: preset.value, unit: preset.unit, axis: preset.axis });
+      await persistLogs([{ kind: preset.kind, text: preset.text, value: preset.value, unit: preset.unit, axis: preset.axis }]);
       await logFunnelEvent('quick_log_saved', preset.kind);
       await successHaptic();
       notifyActivityChanged();
@@ -218,31 +238,25 @@ export function QuickLogSheet({
     } catch {
       setError('Could not save. Please try again.');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
   async function save() {
-    if (!kind || !text.trim() || saving) return;
+    if (!kind || !text.trim() || savingRef.current) return;
     const numeric = value.trim() ? Number(value) : null;
     if (numeric !== null && (!Number.isFinite(numeric) || numeric < 0)) {
       setError('Enter a non-negative number.');
       return;
     }
     const unit = kind === 'water' ? 'ml' : kind === 'sleep' ? 'h' : kind === 'workout' ? 'min' : kind === 'reading' ? 'pages' : kind === 'run' || kind === 'walk' ? 'km' : null;
+    savingRef.current = true;
     setSaving(true);
     setError('');
     try {
-      await recordQuickLog({ kind, text, value: numeric, unit, axis });
+      await persistLogs([{ kind, text, value: numeric, unit, axis }], matchedHabitsForReview);
       await logFunnelEvent('quick_log_saved', kind);
-      for (const habit of matchedHabitsForReview) {
-        if (skipHabitLinkIds.includes(habit.id)) continue;
-        const occ = occurrences.find(item => item.habitId === habit.id && item.scheduledFor.slice(0, 10) === today && (item.status === 'expected' || item.status === 'unknown'));
-        if (occ) {
-          const completed = completeOccurrence(occ, { primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare }, 'full', habit.tinyVersion, new Date().toISOString()) as OccurrenceRecord;
-          await occurrencesRepository.update(completed);
-        }
-      }
       await successHaptic();
       notifyActivityChanged();
       setSaving(false);
@@ -253,31 +267,28 @@ export function QuickLogSheet({
       setText('');
       setValue('');
       setSkipHabitLinkIds([]);
+      saveIntent.current = null;
       onClose();
     } catch {
       setError('Could not save. Please try again.');
       setSaving(false);
+    } finally {
+      savingRef.current = false;
     }
   }
 
   async function saveAll() {
-    if (!hasMulti || saving) return;
+    if (!hasMulti || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     setError('');
     try {
-      for (const item of multiParsed) {
+      const entries = multiParsed.map(item => {
         const unit = item.unit ?? (item.kind === 'water' ? 'ml' : item.kind === 'sleep' ? 'h' : item.kind === 'workout' ? 'min' : item.kind === 'reading' ? 'pages' : item.kind === 'run' || item.kind === 'walk' ? 'km' : null);
-        await recordQuickLog({ kind: item.kind, text: item.raw, value: item.value, unit, axis });
-      }
+        return { kind: item.kind, text: item.raw, value: item.value, unit, axis };
+      });
+      await persistLogs(entries, matchedHabitForMulti);
       await logFunnelEvent('quick_log_saved', `multi_${multiParsed.length}`);
-      for (const habit of matchedHabitForMulti) {
-        if (skipHabitLinkIds.includes(habit.id)) continue;
-        const occ = occurrences.find(item => item.habitId === habit.id && item.scheduledFor.slice(0, 10) === today && (item.status === 'expected' || item.status === 'unknown'));
-        if (occ) {
-          const completed = completeOccurrence(occ, { primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare }, 'full', habit.tinyVersion, new Date().toISOString()) as OccurrenceRecord;
-          await occurrencesRepository.update(completed);
-        }
-      }
       await successHaptic();
       notifyActivityChanged();
       setSaving(false);
@@ -288,10 +299,13 @@ export function QuickLogSheet({
       setText('');
       setValue('');
       setSkipHabitLinkIds([]);
+      saveIntent.current = null;
       onClose();
     } catch {
       setError('Could not save all entries. Please try again.');
       setSaving(false);
+    } finally {
+      savingRef.current = false;
     }
   }
 

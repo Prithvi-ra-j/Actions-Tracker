@@ -1032,6 +1032,15 @@ function BodyContent({ tab }: { tab: BodySection }) {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
     <Screen transitionKey={tab} scrollRef={scrollRef}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+        {(['Train', 'Fuel', 'Records'] as const).map(section => (
+          <Pressable key={section} accessibilityRole="tab" accessibilityLabel={section}
+            accessibilityState={{ selected: tab === section }}
+            onPress={() => setBodySection(section)}
+            style={{ flexGrow: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, backgroundColor: tab === section ? COLORS.selectedSurface : COLORS.surface, borderRadius: RADII.row }}
+          ><Text style={{ color: COLORS.text }}>{section}</Text></Pressable>
+        ))}
+      </View>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
         {tab === 'Train' ? 'Train.' : tab === 'Fuel' ? 'Fuel.' : 'Records.'}
       </Text>

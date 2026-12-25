@@ -5,6 +5,7 @@ import {
   findMatchingHabitsForQuickLog,
   getGraceState,
   isHabitDue,
+  isActionDue,
   isWithinGraceWindow,
   settlePastOccurrences,
   summarizeHabitWindow,
@@ -22,6 +23,13 @@ describe('occurrenceEngine', () => {
   it('keeps gaps neutral for one and two days', () => {
     expect(getGraceState('2026-12-04', '2026-12-05').state).toBe('grace_day_one');
     expect(getGraceState('2026-12-03', '2026-12-05').state).toBe('grace_day_two');
+  });
+
+  it('schedules a one-off action only on the chosen local date', () => {
+    const action = { oneOffDate: '2028-02-29' };
+    expect(isActionDue(action, '2028-02-29')).toBe(true);
+    expect(isActionDue(action, '2028-03-01')).toBe(false);
+    expect(isActionDue(action, '2027-02-29')).toBe(false);
   });
 
   it('creates an idempotent occurrence record', () => {
@@ -104,8 +112,8 @@ describe('occurrenceEngine', () => {
     });
 
     expect(updates).toEqual([
-      expect.objectContaining({ id: 'occ_daily_2026-12-12', status: 'missed' }),
-      expect.objectContaining({ id: 'occ_daily_2026-12-14', status: 'missed' }),
+      expect.objectContaining({ id: 'occ_daily_2026-12-12', status: 'unknown' }),
+      expect.objectContaining({ id: 'occ_daily_2026-12-14', status: 'unknown' }),
     ]);
     // Dec 13 is a rest day; Dec 18–20 are in the 2-day grace window; Dec 15 (Tue), 16 (Wed), 17 (Thu) are settled:
     expect(creates.filter(c => c.habitId === 'daily').map(c => c.scheduledFor).sort()).toEqual([
@@ -114,8 +122,9 @@ describe('occurrenceEngine', () => {
       '2026-12-16',
       '2026-12-17',
     ]);
-    // Gym schedule changed on 2026-12-15 (Tue), so only Wed Dec 16 is backfilled as missed (not Dec 11/14!)
+    // Only Wed Dec 16 is backfilled after the new schedule takes effect.
     expect(creates.filter(c => c.habitId === 'gym').map(c => c.scheduledFor)).toEqual(['2026-12-16']);
+    expect(creates.every(item => item.status === 'unknown')).toBe(true);
   });
 
   it('summarizes 7 planned and 4 completed as 4/7 excluding rest days', () => {

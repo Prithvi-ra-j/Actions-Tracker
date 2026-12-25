@@ -1,4 +1,4 @@
-export const LAUNCH_STORES = [
+export const LEGACY_STORES = [
   'settings',
   'appMeta',
   'axis_config',
@@ -17,8 +17,16 @@ export const LAUNCH_STORES = [
   'gymSessions',
 ] as const;
 
+export const SCHEMA_VERSION = 2;
+
+export const LAUNCH_STORES = [
+  ...LEGACY_STORES,
+  'dimensions',
+  'goalObservations',
+  'routines',
+] as const;
+
 export const SCHEMA_V1 = `
-PRAGMA user_version = 1;
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS appMeta (key TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS axis_config (key TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL);
@@ -77,4 +85,13 @@ CREATE TABLE IF NOT EXISTS gymSessions (
   id TEXT PRIMARY KEY NOT NULL, date TEXT, axis TEXT, data TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_gym_date ON gymSessions(date);
+`;
+
+export const SCHEMA_V2 = `
+CREATE TABLE dimensions (id TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL);
+CREATE TABLE goalObservations (
+  id TEXT PRIMARY KEY NOT NULL, goalId TEXT, localDate TEXT, data TEXT NOT NULL
+);
+CREATE INDEX idx_goal_observations_goal_day ON goalObservations(goalId, localDate);
+CREATE TABLE routines (id TEXT PRIMARY KEY NOT NULL, data TEXT NOT NULL);
 `;

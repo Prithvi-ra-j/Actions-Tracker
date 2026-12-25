@@ -1,7 +1,7 @@
 import { ComponentProps, useEffect, useState } from 'react';
-import { BackHandler, Keyboard, Modal, Platform, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Href, Tabs, router, usePathname } from 'expo-router';
-import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeOut, FadeOutLeft, FadeOutRight, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../../src/theme/colors';
@@ -9,7 +9,7 @@ import { DURATION, MOTION_EASING, SPRING } from '../../src/theme/motion';
 import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { RADII } from '../../src/theme/radii';
 import { AppText as Text } from '../../src/ui/AppText';
-import { BodySection, setBodySection, useBodySection } from '../../src/ui/bodySection';
+import { setBodySection, useBodySection } from '../../src/ui/bodySection';
 import { Pressable } from '../../src/ui/Pressable';
 import { logAppOpenedToday, logFunnelEvent } from '../../src/db/funnelLog';
 import { trackScreenFocus } from '../../src/core/flightRecorder';
@@ -23,17 +23,14 @@ type NavItem = { key: string; title: string; icon: PrototypeIconName };
 const rootItems: NavItem[] = [
   { key: 'today', title: 'Today', icon: 'dashboard' },
   { key: 'stats', title: 'Progress', icon: 'progress' },
-  { key: 'goals', title: 'Chapters', icon: 'chapters' },
-  { key: 'body', title: 'Body', icon: 'body' },
+  { key: 'goals', title: 'Goals', icon: 'chapters' },
+  { key: 'body', title: 'Vitality', icon: 'body' },
   { key: 'more', title: 'More', icon: 'more' },
-];
-const bodyItems: (NavItem & { key: BodySection })[] = [
-  { key: 'Train', title: 'Train', icon: 'body' },
-  { key: 'Fuel', title: 'Fuel', icon: 'meal' },
-  { key: 'Records', title: 'Records', icon: 'bars' },
 ];
 const moreItems: { name: string; title: string; icon: PrototypeIconName; href: Href }[] = [
   { name: 'habits', title: 'Habits', icon: 'habit', href: '/(tabs)/habits' },
+  { name: 'routines', title: 'Routines', icon: 'habit', href: '/routines' },
+  { name: 'dimensions', title: 'Dimensions', icon: 'chapters', href: '/dimensions' },
   { name: 'recaps', title: 'Recaps', icon: 'recaps', href: '/(tabs)/recaps' },
   { name: 'you', title: 'You', icon: 'user', href: '/(tabs)/you' },
   { name: 'settings', title: 'Settings', icon: 'gear', href: '/(tabs)/settings' },
@@ -60,13 +57,11 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [itemsWidth, setItemsWidth] = useState(0);
   const active = state.routes[state.index]?.name;
-  const inBody = active === 'body' && !menuOpen;
-  const items = inBody ? bodyItems : rootItems;
+  const items = rootItems;
   const dockScaleX = useSharedValue(1);
   const pillPosition = useSharedValue(0);
   const pillWidth = useSharedValue(0);
   const pillOpacity = useSharedValue(0);
-  const todayOrbSize = compact ? 52 : 56;
   const quickSize = compact ? 52 : 56;
   const dockHeight = compact ? 58 : 62;
   const dockInset = 5;
@@ -77,7 +72,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
       withTiming(0.96, { duration: DURATION.press, easing: MOTION_EASING }),
       withSpring(1, SPRING.snap),
     ));
-  }, [dockScaleX, inBody, reduceMotion]);
+  }, [dockScaleX, active, reduceMotion]);
 
   const dockPulseStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: dockScaleX.get() }] }));
 
@@ -113,19 +108,10 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
     };
   }, [setMenuOpen]);
 
-  const activeIndex = inBody
-    ? bodyItems.findIndex(item => item.key === bodySection)
-    : menuOpen || (active && moreRoutes.includes(active))
-      ? 4
-      : active === 'body'
-        ? 3
-        : active === 'goals' || active === 'learn'
-          ? 2
-          : active === 'stats'
-            ? 1
-            : active === 'today'
-              ? 0
-              : -1;
+  const selectedRoute = menuOpen || (active && moreRoutes.includes(active))
+    ? 'more'
+    : active === 'learn' ? 'goals' : active;
+  const activeIndex = items.findIndex(item => item.key === selectedRoute);
   const itemWidth = itemsWidth / items.length;
 
   useEffect(() => {
@@ -158,10 +144,6 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   }
 
   function press(item: NavItem) {
-    if (inBody) {
-      setBodySection(item.key as BodySection);
-      return;
-    }
     if (item.key === 'more') {
       setMenuOpen(!menuOpen);
     } else {
@@ -200,39 +182,6 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
           backgroundColor: 'transparent',
         }}
       >
-        {inBody ? (
-          <Animated.View
-            entering={reduceMotion ? undefined : FadeInLeft.duration(DURATION.navSwap).easing(MOTION_EASING)}
-            exiting={reduceMotion ? undefined : FadeOutLeft.duration(DURATION.navSwap).easing(MOTION_EASING)}
-          >
-            <Pressable
-              accessibilityLabel="Today"
-              accessibilityRole="tab"
-              trackId="dock.body.exit_today"
-              haptic="selection"
-              pressSize="icon"
-              onPress={() => { setMenuOpen(false); navigate('today'); }}
-              style={{
-                width: todayOrbSize,
-                height: dockHeight,
-                borderRadius: dockHeight / 2,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: COLORS.surface2,
-                borderWidth: 1,
-                borderColor: COLORS.border,
-                shadowColor: COLORS.shadow,
-                shadowOffset: { width: 0, height: 12 },
-                shadowOpacity: 0.45,
-                shadowRadius: 16,
-                elevation: 12,
-              }}
-            >
-              <PrototypeIcon name="dashboard" size={19} color={COLORS.cream} />
-              <Text style={{ color: COLORS.cream, fontFamily: 'Geist_400Regular', fontSize: compact ? 9.5 : 10, marginTop: 1 }}>Today</Text>
-            </Pressable>
-          </Animated.View>
-        ) : null}
         <Animated.View
           style={[
             dockPulseStyle,
@@ -269,26 +218,19 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
             ]}
           />
           <Animated.View
-            key={inBody ? 'body-dock' : 'root-dock'}
-            entering={reduceMotion ? undefined : (inBody ? FadeInRight : FadeInLeft).duration(DURATION.navSwap).easing(MOTION_EASING)}
-            exiting={reduceMotion ? undefined : (inBody ? FadeOutLeft : FadeOutRight).duration(DURATION.navSwap).easing(MOTION_EASING)}
             onLayout={event => setItemsWidth(event.nativeEvent.layout.width)}
             style={{ position: 'absolute', top: dockInset, bottom: dockInset, left: dockInset, right: dockInset, flexDirection: 'row' }}
           >
             {items.map((item, index) => {
               const selected = index === activeIndex;
-              const label = !inBody && compact && item.key === 'stats'
-                ? 'Stats'
-                : !inBody && compact && item.key === 'goals'
-                  ? 'Goals'
-                  : item.title;
+              const label = compact && item.key === 'stats' ? 'Stats' : item.title;
               return (
                 <View key={item.key} style={{ flex: 1, minWidth: 0 }}>
                   <Pressable
                     accessibilityLabel={item.title}
-                    accessibilityRole={!inBody && item.key === 'more' ? 'button' : 'tab'}
-                    accessibilityState={{ selected, ...(!inBody && item.key === 'more' ? { expanded: menuOpen } : {}) }}
-                    trackId={inBody ? `dock.body.${item.key.toLowerCase()}` : `dock.tab.${item.key}`}
+                    accessibilityRole={item.key === 'more' ? 'button' : 'tab'}
+                    accessibilityState={{ selected, ...(item.key === 'more' ? { expanded: menuOpen } : {}) }}
+                    trackId={'dock.tab.' + item.key}
                     haptic="selection"
                     pressSize="control"
                     onPress={() => press(item)}
@@ -302,7 +244,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                       overflow: 'hidden',
                     }}
                   >
-                    {!inBody && item.key === 'more' && !reduceMotion ? (
+                    {item.key === 'more' && !reduceMotion ? (
                       <Animated.View style={moreRotateStyle}>
                         <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.disabledText} />
                       </Animated.View>
@@ -418,13 +360,16 @@ export default function TabLayout() {
 
 function MoreMenu({ visible, bottom, onClose }: { visible: boolean; bottom: number; onClose: () => void }) {
   const pathname = usePathname();
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const osReduced = useReducedMotion();
   const { liteMotion } = useMotionPreference();
   const reduceMotion = osReduced || liteMotion;
   if (!visible) return null;
+  const bottomPadding = Math.max(bottom, 76) + 10;
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: Math.max(bottom, 76) + 10 }}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', paddingHorizontal: 14, paddingBottom: bottomPadding }}>
       <Animated.View entering={reduceMotion ? undefined : FadeIn.duration(DURATION.state)} exiting={reduceMotion ? undefined : FadeOut.duration(DURATION.navSwap)} style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: COLORS.overlay }}>
         <Pressable accessibilityLabel="Close menu" haptic={false} onPress={onClose} style={{ flex: 1 }}><View /></Pressable>
       </Animated.View>
@@ -434,6 +379,7 @@ function MoreMenu({ visible, bottom, onClose }: { visible: boolean; bottom: numb
         accessibilityViewIsModal
         style={{
           width: '100%',
+          maxHeight: Math.max(96, height - bottomPadding - insets.top - 12),
           backgroundColor: COLORS.surface2,
           borderRadius: RADII.menu,
           borderWidth: 1,
@@ -447,6 +393,7 @@ function MoreMenu({ visible, bottom, onClose }: { visible: boolean; bottom: numb
           elevation: 16,
         }}
       >
+        <ScrollView showsVerticalScrollIndicator={false}>
         {moreItems.map((item, index) => {
           const isCurrent = pathname === `/${item.name}` || pathname === item.href;
           return (
@@ -473,6 +420,7 @@ function MoreMenu({ visible, bottom, onClose }: { visible: boolean; bottom: numb
             </View>
           );
         })}
+        </ScrollView>
       </Animated.View>
       </View>
     </Modal>

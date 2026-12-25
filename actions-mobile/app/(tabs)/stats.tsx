@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 import { COLORS } from '../../src/theme/colors';
@@ -9,6 +9,7 @@ import { RADII } from '../../src/theme/radii';
 import { SPACE } from '../../src/theme/spacing';
 import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
+import { loadPlanReview, loadReviewDimensions } from '../../src/db/planReview';
 import { localDateStr, parseLocalDate } from '../../src/core/dateHelpers';
 import { evidenceMix, evidenceMovedThisWeek, momentumDescription, momentumLabel } from '../../src/core/progressPresentation';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
@@ -22,6 +23,7 @@ import { NumberRoll } from '../../src/ui/NumberRoll';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
+import { planningStyles } from '../../src/ui/PlanningForm';
 
 const kicker = { ...TYPOGRAPHY.label, color: COLORS.muted };
 const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -56,13 +58,23 @@ function heatOpacity(count: number) {
 export default function StatsScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
   const [error, setError] = useState(false);
+  const [plan, setPlan] = useState<Awaited<ReturnType<typeof loadPlanReview>> | null>(null);
+  const [dimensions, setDimensions] = useState<Awaited<ReturnType<typeof loadReviewDimensions>>>([]);
+  const [showHistory, setShowHistory] = useState(false);
   const [selectedArea, setSelectedArea] = useState<GrowthAreaKey>('body');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [gridSize, setGridSize] = useState({ width: 0, height: 0 });
 
   const load = useCallback(async () => {
     setError(false);
-    try { setOverview(await loadGrowthOverview()); } catch { setError(true); }
+    try {
+      const [activity, consistency, labels] = await Promise.all([
+        loadGrowthOverview(), loadPlanReview(), loadReviewDimensions(),
+      ]);
+      setOverview(activity);
+      setPlan(consistency);
+      setDimensions(labels);
+    } catch { setError(true); }
   }, []);
 
   useFocusEffect(useCallback(() => {
@@ -122,6 +134,16 @@ export default function StatsScreen() {
   return (
     <Screen>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: SPACE.md }}>Progress.</Text>
+      {plan ? <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
+        <Text accessibilityRole="header" style={planningStyles.heading}>Plan follow-through</Text>
+        <Text style={planningStyles.label}>Last 7 days</Text>
+        <Text style={planningStyles.text}>{plan.planned ? `${plan.completed} of ${plan.planned} complete` : 'No planned actions recorded.'}</Text>
+        {plan.unrecorded ? <Text style={planningStyles.muted}>{plan.unrecorded} unrecorded</Text> : null}
+        {plan.missed ? <Text style={planningStyles.muted}>{plan.missed} skipped</Text> : null}
+        {plan.partial ? <Text style={planningStyles.muted}>{plan.partial} partial</Text> : null}
+        {plan.excused ? <Text style={planningStyles.muted}>{plan.excused} excused or moved</Text> : null}
+        <Button label="Review goal outcomes" secondary onPress={() => router.push('/(tabs)/goals')} />
+      </View> : null}
 
       {error ? (
         <View style={{ marginBottom: SPACE.lg }}>
@@ -300,7 +322,21 @@ export default function StatsScreen() {
         </View>
       ) : null}
 
-      {overview ? (
+      {dimensions.some(dimension => dimension.goals.length) ? (
+        <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
+          <Text accessibilityRole="header" style={planningStyles.heading}>Your dimensions</Text>
+          {dimensions.filter(dimension => dimension.goals.length).map(dimension => (
+            <View key={dimension.id} style={planningStyles.stack}>
+              <Text style={planningStyles.label}>{dimension.label}</Text>
+              {dimension.goals.map(goal => (
+                <Button key={goal.id} label={goal.title} secondary onPress={() => router.push({ pathname: '/goal/[id]', params: { id: goal.id } })} />
+              ))}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {overview ? <Button label={showHistory ? 'Hide legacy area history' : 'Show legacy area history'} secondary onPress={() => setShowHistory(value => !value)} /> : null}
+      {overview && showHistory ? (
         <View
           style={{
             backgroundColor: COLORS.surface,
@@ -523,7 +559,7 @@ export default function StatsScreen() {
         </View>
       ) : null}
 
-      {overview && allAreasZero && totalCalendarCount > 0 ? (
+      {overview && showHistory && allAreasZero && totalCalendarCount > 0 ? (
         <View style={{ borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.border, padding: SPACE.md, marginTop: SPACE.md }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>
             {`${activityLabel(totalCalendarCount)} outside these areas. Tag new entries with an active area to see them here.`}

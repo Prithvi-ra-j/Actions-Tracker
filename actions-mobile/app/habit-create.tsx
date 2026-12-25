@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, Switch, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { localDateStr } from '../src/core/dateHelpers';
+import { addDays, localDateStr, parseLocalDate } from '../src/core/dateHelpers';
 import { HabitFrequency } from '../src/core/occurrenceEngine';
 import { habitsRepository, settingsRepository, HabitRecord } from '../src/db/launchRepositories';
+import { newPlanningId } from '../src/db/goalPlanning';
 import { syncHabitReminders } from '../src/native/notifications';
 import { Screen } from '../src/ui/Screen';
 import { Button } from '../src/ui/Button';
@@ -43,8 +44,9 @@ export default function HabitCreateScreen() {
   const [name, setName] = useState('');
   const [cue, setCue] = useState('');
   const [tinyVersion, setTinyVersion] = useState('');
-  const [domain, setDomain] = useState('body');
-  const [scheduleMode, setScheduleMode] = useState<'daily' | 'weekly'>('daily');
+  const [domain, setDomain] = useState<HabitRecord['domain']>('');
+  const [scheduleMode, setScheduleMode] = useState<'daily' | 'weekly' | 'once'>('daily');
+  const [oneOffDate, setOneOffDate] = useState(localDateStr);
   const [selectedDays, setSelectedDays] = useState<number[]>([1, 3, 5]);
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [globalRemindersOn, setGlobalRemindersOn] = useState<boolean | null>(null);
@@ -52,6 +54,7 @@ export default function HabitCreateScreen() {
   const [reminderTimeError, setReminderTimeError] = useState<string | null>(null);
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   function dismiss() {
     if (router.canGoBack()) router.back();
@@ -107,36 +110,48 @@ export default function HabitCreateScreen() {
     const clean = name.trim();
     if (!clean) return;
     if (scheduleMode === 'weekly' && selectedDays.length === 0) return;
-    if (reminderEnabled && !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) {
+    if (scheduleMode === 'once' && (!parseLocalDate(oneOffDate) || oneOffDate < localDateStr())) {
+      setSaveError('Enter today or a future date in YYYY-MM-DD format.');
+      return;
+    }
+    if (scheduleMode !== 'once' && reminderEnabled && !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) {
       setReminderTimeError('Enter a valid 24-hour time, such as 08:00.');
       return;
     }
     if (id && !existing) return;
     setSaving(true);
+    setSaveError('');
     setReminderTimeError(null);
     try {
-      const frequency: HabitFrequency = scheduleMode === 'daily'
-        ? { type: 'daily' }
-        : { type: 'weekly', days: [...selectedDays].sort() };
-      const scheduleChanged = existing ? !sameFrequency(existing.frequency, frequency) : false;
+      const frequency: HabitFrequency = scheduleMode === 'weekly'
+        ? { type: 'weekly', days: [...selectedDays].sort() }
+        : { type: 'daily' };
+      const scheduleChanged = existing && !existing.oneOffDate && !sameFrequency(existing.frequency, frequency);
+      const effectiveOn = addDays(localDateStr(), 1);
+      const knownStart = existing?.scheduleChangedAt ||
+        (existing?.createdAt && Number.isFinite(Date.parse(existing.createdAt)) ? localDateStr(new Date(existing.createdAt)) : localDateStr());
+      const revisions = existing?.scheduleRevisions ?? [{ effectiveOn: knownStart, frequency: existing?.frequency ?? { type: 'daily' as const } }];
       const record: HabitRecord = {
         ...(existing ?? {}),
-        id: existing?.id ?? `habit_${Date.now()}`,
+        id: existing?.id ?? newPlanningId('habit'),
         name: clean,
         createdAt: existing?.createdAt ?? new Date().toISOString(),
         cue: cue.trim(),
         tinyVersion: tinyVersion.trim(),
-        domain: domain as never,
+        domain,
         status: existing?.status ?? 'active',
         frequency,
-        ...(scheduleChanged ? { scheduleChangedAt: localDateStr() } : {}),
-        reminderEnabled,
-        reminderTime: reminderEnabled ? reminderTime : undefined,
+        ...(scheduleMode === 'once' ? { oneOffDate } : {}),
+        ...(scheduleChanged ? { scheduleRevisions: [...revisions.filter(item => item.effectiveOn < effectiveOn), { effectiveOn, frequency }] } : {}),
+        reminderEnabled: scheduleMode !== 'once' && !existing?.oneOffDate && reminderEnabled,
+        reminderTime: scheduleMode !== 'once' && !existing?.oneOffDate && reminderEnabled ? reminderTime : undefined,
       };
       if (existing) await habitsRepository.update(record);
       else await habitsRepository.create(record);
       void syncHabitReminders().catch(() => undefined);
       dismiss();
+    } catch {
+      setSaveError('Could not save this action. Try again.');
     } finally {
       setSaving(false);
     }
@@ -158,6 +173,7 @@ export default function HabitCreateScreen() {
         </Pressable>
       </View>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 20 }}>{existing ? 'Make it fit.' : 'Start small.'}</Text>
+      {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Habit name</Text>
       <TextInput
         value={name}
@@ -194,13 +210,17 @@ export default function HabitCreateScreen() {
         accessibilityLabel="Tiny version"
         style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
-      <GrowthAreaPicker label="Growth area" selected={domain} onSelect={setDomain} style={{ marginBottom: 4 }} />
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 }}>Schedule</Text>
+      <GrowthAreaPicker label="Activity category (optional)" selected={domain} onSelect={value => {
+        if (value === 'body' || value === 'strategy' || value === 'knowledge') setDomain(domain === value ? '' : value);
+      }} style={{ marginBottom: 4 }} />
+      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 }}>{existing?.oneOffDate ? 'One-off action' : existing ? 'Schedule changes start tomorrow' : 'Schedule'}</Text>
+      {!existing?.oneOffDate ? <>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: scheduleMode === 'weekly' ? 12 : 4 }}>
         {([
           { key: 'daily', label: 'Every day' },
           { key: 'weekly', label: 'Chosen days' },
-        ] as const).map(option => {
+          { key: 'once', label: 'Once' },
+        ] as const).filter(option => !existing || option.key !== 'once').map(option => {
           const selected = scheduleMode === option.key;
           return (
             <Pressable
@@ -227,6 +247,11 @@ export default function HabitCreateScreen() {
           );
         })}
       </View>
+      {scheduleMode === 'once' ? (
+        <TextInput accessibilityLabel="Action date in YYYY-MM-DD format" value={oneOffDate} onChangeText={setOneOffDate} maxLength={10}
+          style={{ minHeight: 48, borderRadius: RADII.control, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 12 }}
+        />
+      ) : null}
       {scheduleMode === 'weekly' ? (
         <View style={{ marginBottom: 4 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6 }}>
@@ -262,13 +287,10 @@ export default function HabitCreateScreen() {
             <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontSize: 12, marginTop: 6 }}>
               Choose at least one day.
             </Text>
-          ) : existing ? (
-            <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 6 }}>
-              Schedule changes apply from today onward. Past records stay untouched.
-            </Text>
           ) : null}
         </View>
       ) : null}
+      {scheduleMode !== 'once' ? <>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16, marginBottom: 12 }}>
         <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flex: 1 }}>
@@ -302,6 +324,8 @@ export default function HabitCreateScreen() {
         </Pressable>
       ) : null}
       {reminderTimeError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 8 }}>{reminderTimeError}</Text> : null}
+      </> : null}
+      </> : null}
       {loading ? <Text style={{ color: COLORS.muted, marginTop: 12 }}>Loading habit…</Text> : null}
       <View style={{ marginTop: 28 }}>
         <Button label={saving ? 'Saving…' : existing ? 'Save changes' : 'Add habit'} onPress={save} disabled={saving || !name.trim() || loading || (scheduleMode === 'weekly' && selectedDays.length === 0)} />

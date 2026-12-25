@@ -42,10 +42,10 @@ export default function RootLayout() {
       if (action === 'SNOOZE') {
         void Notifications.scheduleNotificationAsync({
           content: {
-            title: response.notification.request.content.title ?? 'Actions',
-            body: response.notification.request.content.body ?? 'Take one step.',
+            title: 'Actions',
+            body: 'You have an action planned.',
             categoryIdentifier: 'habit_reminder',
-            data: response.notification.request.content.data,
+            data: { habitId },
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
@@ -53,7 +53,10 @@ export default function RootLayout() {
           },
         });
       }
-      if (active) router.push('/(tabs)/today');
+      if (active && action !== 'SNOOZE') {
+        if (typeof habitId === 'string') router.push({ pathname: '/habit/[id]', params: { id: habitId } });
+        else router.push('/(tabs)/today');
+      }
       await Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
     const subscription = Notifications.addNotificationResponseReceivedListener(response => { void handleResponse(response); });

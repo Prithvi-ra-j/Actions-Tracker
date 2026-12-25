@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { derivedColumnsForRow, isDatabaseSnapshot, keyColumnForStore, parseBackupPayload, summarizeBackupPayload } from './snapshotFormat';
+import { LAUNCH_STORES } from './schema';
 
 describe('database snapshot format', () => {
   it('accepts a versioned snapshot with known stores', () => {
@@ -65,5 +66,22 @@ describe('database snapshot format', () => {
   it('rejects malformed import JSON clearly', () => {
     expect(() => parseBackupPayload('{bad json')).toThrow('Could not read JSON');
     expect(() => parseBackupPayload('{"hello":"world"}')).toThrow('does not look like an Actions backup');
+  });
+
+  it('round-trips v2 planning stores and rejects incomplete v2 backups', () => {
+    const stores = {
+      ...Object.fromEntries(LAUNCH_STORES.map(store => [store, []])),
+      dimensions: [{ key: 'd1', data: '{"id":"d1","label":"Outdoors"}' }],
+    };
+    const snapshot = { schemaVersion: 2, createdAt: '2026-12-23T00:00:00.000Z', stores };
+    expect(parseBackupPayload(JSON.stringify(snapshot))).toEqual(snapshot);
+    expect(isDatabaseSnapshot({ ...snapshot, stores: { dimensions: stores.dimensions } })).toBe(false);
+  });
+
+  it('rejects mismatched primary keys and multiple rows with the same key', () => {
+    const row = { key: 'a', data: '{"id":"a"}' };
+    const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00.000Z' };
+    expect(isDatabaseSnapshot({ ...backup, stores: { goals: [row, row] } })).toBe(false);
+    expect(isDatabaseSnapshot({ ...backup, stores: { goals: [{ ...row, key: 'b' }] } })).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { addDays, daysBetween, localDateStr, parseLocalDate, subtractDays } from './dateHelpers';
 
 export type HabitFrequency = { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
+export type ScheduleRevision = { effectiveOn: string; frequency: HabitFrequency };
 export type OccurrenceStatus = 'expected' | 'completed' | 'excused' | 'unknown' | 'missed';
 
 export function completeOccurrence<T extends { attribution?: { primary: string; secondary?: string; primaryShare?: number } }>(
@@ -35,6 +36,18 @@ export function isHabitDue(frequency: HabitFrequency | undefined, dayOfWeek: num
     return rule.days.includes(dayOfWeek);
   }
   return true;
+}
+
+export function isActionDue(action: {
+  frequency?: HabitFrequency; oneOffDate?: string; scheduleRevisions?: ScheduleRevision[];
+}, date: string): boolean {
+  const day = parseLocalDate(date);
+  if (!day) return false;
+  if (action.oneOffDate) return action.oneOffDate === date;
+  const revisions = action.scheduleRevisions;
+  const revision = revisions?.findLast(item => item.effectiveOn <= date);
+  if (revisions?.length && !revision) return false;
+  return isHabitDue(revision?.frequency ?? action.frequency, day.getDay());
 }
 
 export function getGraceState(scheduledFor: string, currentDateStr: string): {
@@ -73,6 +86,8 @@ export type SettleHabitInput = {
   frequency?: HabitFrequency;
   createdAt?: string;
   scheduleChangedAt?: string;
+  oneOffDate?: string;
+  scheduleRevisions?: ScheduleRevision[];
 };
 
 export type SettleOccurrenceInput = {
@@ -86,9 +101,8 @@ export type SettleOccurrenceInput = {
 };
 
 /**
- * Settles unticked occurrences strictly past the 2-day grace window (`>= 3` days late)
- * as `'missed'`, including dates the app was never opened.
- * - Rest days are never marked missed (unticked rest-day entries become `'excused'`).
+ * Settles unticked occurrences past the grace window as unrecorded.
+ * Rest-day entries become excused.
  * - Completed / excused / missed records are never overwritten.
  * - Schedule changes never retroactively create missed rows before `scheduleChangedAt`.
  */
@@ -113,8 +127,8 @@ export function settlePastOccurrences<T extends SettleOccurrenceInput>(input: {
       updates.push({ ...occ, status: 'excused', reason: 'rest_day' });
       continue;
     }
-    if (getGraceState(date, today).state === 'grace_expired') {
-      updates.push({ ...occ, status: 'missed' });
+    if (occ.status === 'expected' && getGraceState(date, today).state === 'grace_expired') {
+      updates.push({ ...occ, status: 'unknown' });
     }
   }
 
@@ -127,7 +141,7 @@ export function settlePastOccurrences<T extends SettleOccurrenceInput>(input: {
       ? localDateStr(new Date(habit.createdAt))
       : null;
     if (!createdDate) continue;
-    const scheduleStart = habit.scheduleChangedAt && parseLocalDate(habit.scheduleChangedAt)
+    const scheduleStart = !habit.scheduleRevisions?.length && habit.scheduleChangedAt && parseLocalDate(habit.scheduleChangedAt)
       ? habit.scheduleChangedAt
       : createdDate;
     const start = [createdDate, scheduleStart, earliestAllowed].sort().at(-1)!;
@@ -137,12 +151,11 @@ export function settlePastOccurrences<T extends SettleOccurrenceInput>(input: {
       const key = `${habit.id}|${date}`;
       if (byHabitAndDate.has(key)) continue;
       if (restDates.has(date)) continue;
-      const dayOfWeek = parseLocalDate(date)!.getDay();
-      if (!isHabitDue(habit.frequency, dayOfWeek)) continue;
+      if (!isActionDue(habit, date)) continue;
       creates.push(createOccurrenceRecord({
         habitId: habit.id,
         scheduledFor: date,
-        status: 'missed',
+        status: 'unknown',
       }));
     }
   }

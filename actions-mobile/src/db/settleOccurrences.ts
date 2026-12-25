@@ -1,6 +1,7 @@
 import { localDateStr, parseLocalDate, subtractDays } from '../core/dateHelpers';
-import { createOccurrenceRecord, isHabitDue, settlePastOccurrences } from '../core/occurrenceEngine';
+import { createOccurrenceRecord, isActionDue, settlePastOccurrences } from '../core/occurrenceEngine';
 import { habitsRepository, occurrencesRepository, settingsRepository, HabitRecord, OccurrenceRecord } from './launchRepositories';
+import { getDatabase, markSnapshotDirty } from './sqlite';
 
 function collectRestDates(settings: { key: string; value: unknown }[], occurrences: readonly OccurrenceRecord[]): Set<string> {
   const restDates = new Set<string>();
@@ -23,17 +24,18 @@ function collectRestDates(settings: { key: string; value: unknown }[], occurrenc
 
 /**
  * Ensures due occurrences exist for today and the 2-day grace window, and settles
- * unticked occurrences strictly past grace (`>= 3` days late) as `'missed'`.
+ * unticked occurrences past grace as unrecorded.
  */
 export async function syncAndSettleHabitOccurrences(today = localDateStr()): Promise<{
   habits: HabitRecord[];
   occurrences: OccurrenceRecord[];
   restDates: Set<string>;
 }> {
+  const db = await getDatabase();
   const [habits, existingOccurrences, settings] = await Promise.all([
-    habitsRepository.getAll(),
-    occurrencesRepository.getAll(),
-    settingsRepository.getAll(),
+    habitsRepository.readAll(db),
+    occurrencesRepository.readAll(db),
+    settingsRepository.readAll(db),
   ]);
   const restDates = collectRestDates(settings, existingOccurrences);
 
@@ -47,15 +49,14 @@ export async function syncAndSettleHabitOccurrences(today = localDateStr()): Pro
     const createdDate = habit.createdAt && Number.isFinite(Date.parse(habit.createdAt))
       ? localDateStr(new Date(habit.createdAt))
       : today;
-    const scheduleStart = habit.scheduleChangedAt && parseLocalDate(habit.scheduleChangedAt)
+    const scheduleStart = !habit.scheduleRevisions?.length && habit.scheduleChangedAt && parseLocalDate(habit.scheduleChangedAt)
       ? habit.scheduleChangedAt
       : createdDate;
     for (const daysAgo of [0, 1, 2]) {
       const date = subtractDays(today, daysAgo);
       if (daysAgo > 0 && (date < createdDate || date < scheduleStart)) continue;
       if (existingKeys.has(`${habit.id}|${date}`)) continue;
-      const dayOfWeek = parseLocalDate(date)!.getDay();
-      if (!isHabitDue(habit.frequency, dayOfWeek)) continue;
+      if (!isActionDue(habit, date)) continue;
       const isRest = restDates.has(date);
       newGraceOccurrences.push(createOccurrenceRecord({
         habitId: habit.id,
@@ -67,7 +68,7 @@ export async function syncAndSettleHabitOccurrences(today = localDateStr()): Pro
     }
   }
 
-  // Settle past occurrences strictly older than the 2-day grace window as `'missed'`
+  // Keep unrecorded opportunities distinct from explicit misses.
   const { updates, creates } = settlePastOccurrences({
     habits,
     occurrences: existingOccurrences,
@@ -75,13 +76,22 @@ export async function syncAndSettleHabitOccurrences(today = localDateStr()): Pro
     today,
   });
 
-  for (const occ of newGraceOccurrences) await occurrencesRepository.create(occ);
-  for (const occ of updates) await occurrencesRepository.update(occ);
-  for (const occ of creates) await occurrencesRepository.create(occ as OccurrenceRecord);
-
-  const allOccurrences = newGraceOccurrences.length || updates.length || creates.length
-    ? await occurrencesRepository.getAll()
-    : existingOccurrences;
-
-  return { habits, occurrences: allOccurrences, restDates };
+  if (!newGraceOccurrences.length && !updates.length && !creates.length) {
+    return { habits, occurrences: existingOccurrences, restDates };
+  }
+  const originals = new Map(existingOccurrences.map(item => [item.id, item]));
+  await db.withExclusiveTransactionAsync(async transaction => {
+    for (const item of [...newGraceOccurrences, ...creates]) {
+      const current = await occurrencesRepository.read(transaction, item.id);
+      if (!current) await occurrencesRepository.write(transaction, item);
+    }
+    for (const item of updates) {
+      const current = await occurrencesRepository.read(transaction, item.id);
+      if (JSON.stringify(current) === JSON.stringify(originals.get(item.id))) {
+        await occurrencesRepository.write(transaction, item);
+      }
+    }
+  });
+  markSnapshotDirty(db);
+  return { habits, occurrences: await occurrencesRepository.readAll(db), restDates };
 }

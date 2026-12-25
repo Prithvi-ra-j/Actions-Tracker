@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { DocumentRecord, Repository } from './repositories';
-import { SCHEMA_V1 } from './schema';
+import { migrateDatabase } from './migrations';
 
 export const MAIN_DB_NAME = 'actions-tracker.db';
 export const DEMO_DB_NAME = 'actions-demo.db';
@@ -20,21 +20,31 @@ export async function setActiveDatabase(name: typeof MAIN_DB_NAME | typeof DEMO_
   return getDatabase();
 }
 
-function markSnapshotDirty() {
-  if (isUsingDemoDatabase()) return;
+export function markSnapshotDirty(db: SQLite.SQLiteDatabase) {
+  if (db.databasePath.split(/[\\/]/).at(-1) !== MAIN_DB_NAME) return;
   void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty()).catch(() => undefined);
 }
 
 export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
   if (!databasePromise) {
     const dbName = activeDbName;
-    databasePromise = SQLite.openDatabaseAsync(dbName).then(async db => {
-      await db.execAsync(SCHEMA_V1);
-      if (dbName === MAIN_DB_NAME) {
-        const { restoreSnapshotIfEmpty } = await import('./snapshots');
-        await restoreSnapshotIfEmpty(db);
+    const opening = SQLite.openDatabaseAsync(dbName).then(async db => {
+      try {
+        if (dbName === MAIN_DB_NAME) {
+          const { preserveLegacyDatabase } = await import('./snapshots');
+          await migrateDatabase(db, () => preserveLegacyDatabase(db));
+        } else {
+          await migrateDatabase(db);
+        }
+        return db;
+      } catch (error) {
+        await db.closeAsync().catch(() => undefined);
+        throw error;
       }
-      return db;
+    });
+    databasePromise = opening;
+    void opening.catch(() => {
+      if (databasePromise === opening) databasePromise = null;
     });
   }
   return databasePromise;
@@ -56,12 +66,20 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
 
   async getAll(): Promise<T[]> {
     const db = await this.db();
+    return this.readAll(db);
+  }
+
+  async readAll(db: SQLite.SQLiteDatabase): Promise<T[]> {
     const rows = await db.getAllAsync<{ data: string }>(`SELECT data FROM ${this.table}`);
     return rows.map(row => JSON.parse(row.data) as T);
   }
 
   async getById(id: string): Promise<T | null> {
     const db = await this.db();
+    return this.read(db, id);
+  }
+
+  async read(db: SQLite.SQLiteDatabase, id: string): Promise<T | null> {
     const row = await db.getFirstAsync<{ data: string }>(
       `SELECT data FROM ${this.table} WHERE ${String(this.keyColumn)} = ?`,
       id,
@@ -75,6 +93,12 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
 
   async update(record: T): Promise<T> {
     const db = await this.db();
+    await this.write(db, record);
+    markSnapshotDirty(db);
+    return { ...record };
+  }
+
+  async write(db: SQLite.SQLiteDatabase, record: T): Promise<void> {
     const json = JSON.stringify(record);
     const keyValue = String(record[this.keyColumn as keyof T] ?? record.id);
     if (this.derivedColumns.length === 0) {
@@ -83,8 +107,7 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
         keyValue,
         json,
       );
-      markSnapshotDirty();
-      return { ...record };
+      return;
     }
     const columnNames = this.derivedColumns.map(item => item.column);
     const values = this.derivedColumns.map(item => item.value(record));
@@ -95,13 +118,15 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
       ...values,
       json,
     );
-    markSnapshotDirty();
-    return { ...record };
   }
 
   async delete(id: string): Promise<void> {
     const db = await this.db();
+    await this.remove(db, id);
+    markSnapshotDirty(db);
+  }
+
+  async remove(db: SQLite.SQLiteDatabase, id: string): Promise<void> {
     await db.runAsync(`DELETE FROM ${this.table} WHERE ${String(this.keyColumn)} = ?`, id);
-    markSnapshotDirty();
   }
 }

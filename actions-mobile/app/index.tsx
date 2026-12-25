@@ -1,28 +1,33 @@
 import { Redirect } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
 import { appMetaRepository } from '../src/db/launchRepositories';
-import { getDatabase } from '../src/db/sqlite';
-import { COLORS } from '../src/theme/colors';
+import { Button } from '../src/ui/Button';
+import { AppText as Text } from '../src/ui/AppText';
+import { planningStyles } from '../src/ui/PlanningForm';
+import { Screen } from '../src/ui/Screen';
+import { Skeleton } from '../src/ui/Skeleton';
 
 export default function Index() {
-  const [ready, setReady] = useState(false);
-  const [onboarded, setOnboarded] = useState(false);
+  const [state, setState] = useState<'loading' | 'ready' | 'new' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    void (async () => {
-      try {
-        await getDatabase();
-        const record = await appMetaRepository.getById('onboarded');
-        setOnboarded(record?.value === true);
-      } catch {
-        setOnboarded(false);
-      } finally {
-        setReady(true);
-      }
-    })();
-  }, []);
+    let active = true;
+    void appMetaRepository.getById('onboarded').then(record => {
+      if (active) setState(record?.value === true ? 'ready' : 'new');
+    }).catch(() => {
+      if (active) setState('error');
+    });
+    return () => { active = false; };
+  }, [attempt]);
 
-  if (!ready) return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
-  return <Redirect href={onboarded ? '/(tabs)/today' : '/onboarding'} />;
+  if (state === 'ready' || state === 'new') {
+    return <Redirect href={state === 'ready' ? '/(tabs)/today' : '/onboarding'} />;
+  }
+  return <Screen>
+    {state === 'error' ? <>
+      <Text accessibilityRole="alert" style={planningStyles.text}>Could not open your local data.</Text>
+      <Button label="Retry" onPress={() => { setState('loading'); setAttempt(current => current + 1); }} />
+    </> : <Skeleton height={160} />}
+  </Screen>;
 }

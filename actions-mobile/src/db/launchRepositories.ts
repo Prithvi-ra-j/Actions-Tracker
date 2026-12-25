@@ -1,11 +1,12 @@
 import { SQLiteRepository } from './sqlite';
 import { DocumentRecord } from './repositories';
 import type { HabitProof } from '../core/habitProof';
+import type { ScheduleRevision } from '../core/occurrenceEngine';
 
 export type HabitRecord = DocumentRecord & {
   name: string;
   // FUTURE USE (hidden — undecided whether to add yet; not dead code): | 'social' | 'creativity'
-  domain: 'body' | 'discipline' | 'knowledge' | 'strategy';
+  domain: 'body' | 'discipline' | 'knowledge' | 'strategy' | '';
   status: 'active' | 'paused' | 'archived';
   frequency: { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
   cue?: string;
@@ -16,6 +17,8 @@ export type HabitRecord = DocumentRecord & {
   scheduleChangedAt?: string;
   secondaryDomain?: string;
   primaryShare?: number;
+  oneOffDate?: string;
+  scheduleRevisions?: ScheduleRevision[];
 };
 
 export type OccurrenceRecord = DocumentRecord & {
@@ -35,8 +38,13 @@ export type GoalTarget = { id: string; text: string; completed: boolean; complet
 export type GoalRecord = DocumentRecord & {
   title: string;
   domain: string;
-  status: 'active' | 'paused' | 'completed';
+  status: 'active' | 'paused' | 'completed' | 'archived';
   targets?: GoalTarget[];
+  why?: string;
+  desiredOutcome?: string;
+  outcomeMetric?: { unit: string; baseline?: number; target?: number };
+  statusBeforeArchive?: 'active' | 'paused' | 'completed';
+  dimensionIds?: string[];
 };
 
 export type LearningRecord = DocumentRecord & {

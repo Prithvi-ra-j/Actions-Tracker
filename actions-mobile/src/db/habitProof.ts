@@ -1,5 +1,7 @@
 import { localDateStr } from '../core/dateHelpers';
 import { HabitProof } from '../core/habitProof';
+import { completeOccurrence } from '../core/occurrenceEngine';
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { DocumentRecord } from './repositories';
 import {
   booksRepository,
@@ -7,7 +9,17 @@ import {
   logsRepository,
   occurrencesRepository,
   HabitRecord,
+  OccurrenceRecord,
 } from './launchRepositories';
+import { getDatabase, markSnapshotDirty } from './sqlite';
+
+type ProofEffects = {
+  book?: { before: DocumentRecord | null; after: BookRecord };
+  log?: DocumentRecord;
+  fact?: DocumentRecord;
+};
+
+type ProofOccurrence = OccurrenceRecord & { proofEffects?: ProofEffects };
 
 export type BookRecord = DocumentRecord & {
   title: string;
@@ -84,17 +96,20 @@ export async function loadHabitProofContext(habitId: string): Promise<HabitProof
  * - Sleep proof logs a `body.recovery.sleep` fact in `factsRepository`
  * - Optional note or reading entry writes a concise record in `logsRepository`
  */
-export async function persistHabitProofSideEffects(
+async function prepareHabitProof(
+  db: SQLiteDatabase,
   habit: HabitRecord,
+  occurrenceId: string,
   proof: HabitProof,
   date = localDateStr(),
-): Promise<HabitProof> {
+): Promise<{ proof: HabitProof; proofEffects: ProofEffects }> {
   const nowIso = proof.loggedAt || new Date().toISOString();
+  const effects: ProofEffects = {};
   let enriched: HabitProof = { ...proof };
 
   if (proof.kind === 'book_reading' && proof.bookTitle?.trim()) {
     const cleanTitle = proof.bookTitle.trim().slice(0, 120);
-    const allRaw = await booksRepository.getAll();
+    const allRaw = await booksRepository.readAll(db);
     const existing = allRaw
       .map(asBookRecord)
       .find(b => b && (
@@ -110,7 +125,7 @@ export async function persistHabitProofSideEffects(
     const nextPage = typeof proof.currentPage === 'number' && proof.currentPage >= 0
       ? Math.round(proof.currentPage)
       : prevPage + addedPages;
-    const bookId = existing?.id ?? `book_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const bookId = existing?.id ?? `proof_book:${occurrenceId}`;
     const updatedBook: BookRecord = {
       ...(existing ?? {}),
       id: bookId,
@@ -120,11 +135,7 @@ export async function persistHabitProofSideEffects(
       lastReadDate: date,
       updatedAt: nowIso,
     };
-    if (existing) {
-      await booksRepository.update(updatedBook);
-    } else {
-      await booksRepository.create(updatedBook);
-    }
+    effects.book = { before: allRaw.find(item => item.id === bookId) ?? null, after: updatedBook };
     enriched = {
       ...enriched,
       bookId,
@@ -132,8 +143,8 @@ export async function persistHabitProofSideEffects(
       previousPage: prevPage,
       currentPage: nextPage,
     };
-    await logsRepository.create({
-      id: `proof_log_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    effects.log = {
+      id: `proof_log:${occurrenceId}`,
       date,
       axis: habit.domain,
       type: 'learning_practice',
@@ -141,10 +152,10 @@ export async function persistHabitProofSideEffects(
       value: addedPages > 0 ? addedPages : proof.value ?? 1,
       unit: proof.unit ?? null,
       meta: { habitId: habit.id, bookId, bookTitle: cleanTitle, previousPage: prevPage, currentPage: nextPage, note: proof.note ?? '' },
-    });
+    };
   } else if (proof.kind === 'sleep' && typeof proof.value === 'number' && proof.value > 0) {
-    const factId = `sleep_proof_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-    await factsRepository.create({
+    const factId = `sleep_proof:${occurrenceId}`;
+    effects.fact = {
       id: factId,
       schemaVersion: 1,
       type: 'body.recovery.sleep',
@@ -159,8 +170,74 @@ export async function persistHabitProofSideEffects(
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       correctionOf: null,
       supersedes: null,
-    });
+    };
   }
 
-  return enriched;
+  return { proof: enriched, proofEffects: effects };
+}
+
+async function applyProofEffects(db: SQLiteDatabase, effects: ProofEffects | undefined, forward: boolean) {
+  if (!effects) return;
+  const { book, log, fact } = effects;
+  if (book) {
+    const current = await booksRepository.read(db, book.after.id);
+    const expected = forward ? book.before : book.after;
+    // Keep a later independent edit or reading entry intact.
+    if (JSON.stringify(current) === JSON.stringify(expected)) {
+      const next = forward ? book.after : book.before;
+      if (next) await booksRepository.write(db, next);
+      else await booksRepository.remove(db, book.after.id);
+    }
+  }
+  if (log) {
+    if (forward) await logsRepository.write(db, log);
+    else await logsRepository.remove(db, log.id);
+  }
+  if (fact) {
+    if (forward) await factsRepository.write(db, fact);
+    else await factsRepository.remove(db, fact.id);
+  }
+}
+
+export type CheckInChange = { before: ProofOccurrence; after: ProofOccurrence };
+
+async function changeCheckIn(
+  id: string,
+  build: (db: SQLiteDatabase, current: ProofOccurrence) => Promise<ProofOccurrence | null>,
+): Promise<CheckInChange | null> {
+  const db = await getDatabase();
+  let change: CheckInChange | null = null;
+  await db.withExclusiveTransactionAsync(async transaction => {
+    const current = await occurrencesRepository.read(transaction, id) as ProofOccurrence | null;
+    if (!current) return;
+    const next = await build(transaction, current);
+    if (!next) return;
+    if (current.status === 'completed') await applyProofEffects(transaction, current.proofEffects, false);
+    if (next.status === 'completed') await applyProofEffects(transaction, next.proofEffects, true);
+    await occurrencesRepository.write(transaction, next);
+    change = { before: current, after: next };
+  });
+  if (change) markSnapshotDirty(db);
+  return change;
+}
+
+export function completeHabitCheckIn(habit: HabitRecord, id: string, version: 'full' | 'tiny', proof?: HabitProof) {
+  return changeCheckIn(id, async (db, current) => {
+    if (current.habitId !== habit.id || (current.status !== 'expected' && current.status !== 'unknown')) return null;
+    const completed = completeOccurrence(current, {
+      primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare,
+    }, version, habit.tinyVersion, new Date().toISOString());
+    return proof ? { ...completed, ...await prepareHabitProof(db, habit, id, proof, current.scheduledFor.slice(0, 10)) } : completed;
+  });
+}
+
+export function reopenHabitCheckIn(id: string) {
+  return changeCheckIn(id, async (_db, current) => current.status === 'completed'
+    ? { ...current, status: 'expected', completedAt: null, completionVersion: undefined, completionVersionText: null, proof: null, proofEffects: undefined }
+    : null);
+}
+
+export function undoHabitCheckIn(change: CheckInChange) {
+  return changeCheckIn(change.after.id, async (_db, current) =>
+    JSON.stringify(current) === JSON.stringify(change.after) ? change.before : null);
 }

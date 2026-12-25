@@ -12,22 +12,25 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { DURATION, SPRING } from '../../src/theme/motion';
 import { RADII } from '../../src/theme/radii';
 import { SPACE } from '../../src/theme/spacing';
-import { daysBetween, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
+import { addDays, daysBetween, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { computeTodayMetrics } from '../../src/core/activityMetrics';
-import { completeOccurrence, uncompleteOccurrence } from '../../src/core/occurrenceEngine';
 import { detectHabitProofSpec, formatHabitProofSummary, HabitProof, HabitProofSpec } from '../../src/core/habitProof';
-import { HabitProofContext, loadHabitProofContext, persistHabitProofSideEffects } from '../../src/db/habitProof';
+import {
+  CheckInChange, HabitProofContext, completeHabitCheckIn, loadHabitProofContext,
+  reopenHabitCheckIn, undoHabitCheckIn,
+} from '../../src/db/habitProof';
 import { logFunnelEvent } from '../../src/db/funnelLog';
 import { recordCompletionSignal, recordUndoSignal } from '../../src/core/flightRecorder';
 import { ONBOARDING_ARRIVAL_KEY } from '../../src/db/onboardingCommit';
 import {
-  occurrencesRepository,
   settingsRepository,
   HabitRecord,
   OccurrenceRecord,
 } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
+import { groupRoutineActions, Routine, routinesRepository } from '../../src/db/routinePlanning';
+import { changePlannedActions, setActionRestDay } from '../../src/db/actionSchedule';
 import { isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { selectionHaptic, successHaptic } from '../../src/native/haptics';
@@ -214,10 +217,13 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
 
 export default function TodayScreen() {
   const [rows, setRows] = useState<TodayRow[]>([]);
+  const [routines, setRoutines] = useState<Routine[]>([]);
   const [recentOpenRows, setRecentOpenRows] = useState<{ habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ id: number; message: string; occurrence: OccurrenceRecord } | null>(null);
+  const [undo, setUndo] = useState<{ id: number; message: string; change: CheckInChange } | null>(null);
+  const [checkInError, setCheckInError] = useState<string | null>(null);
+  const checkInsPending = useRef(new Set<string>());
   const [milestone, setMilestone] = useState<number | null>(null);
   const [lifetimeCompleted, setLifetimeCompleted] = useState(0);
   const [weekDots, setWeekDots] = useState<WeekDot[]>([]);
@@ -246,11 +252,13 @@ export default function TodayScreen() {
       const yesterday = subtractDays(today, 1);
       const twoDaysAgo = subtractDays(today, 2);
       const { habits, occurrences: refreshed, restDates } = await syncAndSettleHabitOccurrences(today);
-      const [lastActive, arrival, reasonRecord] = await Promise.all([
+      const [lastActive, arrival, reasonRecord, savedRoutines] = await Promise.all([
         settingsRepository.getById('lastActiveDate'),
         settingsRepository.getById(ONBOARDING_ARRIVAL_KEY),
         settingsRepository.getById(`restReason:${today}`),
+        routinesRepository.getAll(),
       ]);
+      setRoutines(savedRoutines);
       if (arrival?.value === 'logged' || arrival?.value === 'ready') {
         setArrivalNotice(arrival.value === 'logged' ? COPY.todayCopy.arrivedLogged : COPY.todayCopy.arrivedReady);
         await settingsRepository.delete(ONBOARDING_ARRIVAL_KEY).catch(() => undefined);
@@ -278,7 +286,7 @@ export default function TodayScreen() {
       setRows(activeHabits.map(habit => ({
         ...habit,
         occurrence: refreshed.find(item => item.habitId === habit.id && item.scheduledFor === today) ?? null,
-      })));
+      })).filter(row => !row.oneOffDate || row.occurrence));
       const recent: { habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }[] = [];
       for (const habit of activeHabits) {
         for (const [date, label] of [[yesterday, 'Yesterday'], [twoDaysAgo, '2 days ago']] as const) {
@@ -310,7 +318,7 @@ export default function TodayScreen() {
       return false;
     });
     return () => sub.remove();
-  }, [milestone]));
+  }, [milestone, setMilestone]));
 
   async function finalizeCompletion(
     habit: HabitRecord,
@@ -319,22 +327,24 @@ export default function TodayScreen() {
     proof?: HabitProof,
     dayLabel?: string,
   ) {
-    const previous = { ...occurrence };
-    const savedProof = proof
-      ? await persistHabitProofSideEffects(habit, proof, occurrence.scheduledFor.slice(0, 10)).catch(() => proof)
-      : undefined;
-    const baseCompleted = completeOccurrence(
-      previous,
-      { primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare },
-      version,
-      habit.tinyVersion,
-      new Date().toISOString(),
-    ) as OccurrenceRecord;
-    const completed: OccurrenceRecord = savedProof ? { ...baseCompleted, proof: savedProof } : baseCompleted;
-    await occurrencesRepository.update(completed);
-    await successHaptic();
+    if (checkInsPending.current.has(occurrence.id)) return;
+    checkInsPending.current.add(occurrence.id);
+    setCheckInError(null);
+    let change: CheckInChange | null;
+    try {
+      change = await completeHabitCheckIn(habit, occurrence.id, version, proof);
+    } catch {
+      setCheckInError('Could not save the check-in. Try again.');
+      return;
+    } finally {
+      checkInsPending.current.delete(occurrence.id);
+    }
+    if (proof) setPendingProof(null);
+    if (!change) return;
+    const completed = change.after;
+    void successHaptic();
 
-    const proofSummary = formatHabitProofSummary(savedProof);
+    const proofSummary = formatHabitProofSummary(completed.proof);
     if (dayLabel) {
       setRecentOpenRows(current => current.filter(item => item.occurrence.id !== occurrence.id));
       setUndo({
@@ -342,14 +352,14 @@ export default function TodayScreen() {
         message: proofSummary
           ? `Logged for ${dayLabel.toLowerCase()} · ${proofSummary}`
           : `Logged for ${dayLabel.toLowerCase()}.`,
-        occurrence: previous,
+        change,
       });
       return;
     }
 
     const today = localDateStr();
     const nextLifetime = lifetimeCompleted + 1;
-    setLifetimeCompleted(nextLifetime);
+    setLifetimeCompleted(count => count + 1);
     setWeekDots(current => current.map(dot => dot.date === today ? { ...dot, completed: dot.completed + 1 } : dot));
     setRows(current => current.map(item => item.id === habit.id ? { ...item, occurrence: completed } : item));
     setUndo({
@@ -357,7 +367,7 @@ export default function TodayScreen() {
       message: proofSummary
         ? `${proofSummary}`
         : version === 'tiny' ? 'Tiny version logged.' : 'Habit completed.',
-      occurrence: previous,
+      change,
     });
     void logFunnelEvent(version === 'tiny' ? 'tiny_completed' : 'habit_completed');
     recordCompletionSignal();
@@ -381,21 +391,34 @@ export default function TodayScreen() {
 
   async function uncomplete(row: TodayRow) {
     if (!row.occurrence || row.occurrence.status !== 'completed') return;
-    const previous = { ...row.occurrence };
-    const updated = uncompleteOccurrence(previous) as OccurrenceRecord;
-    await occurrencesRepository.update(updated);
+    let change: CheckInChange | null;
+    setCheckInError(null);
+    try {
+      change = await reopenHabitCheckIn(row.occurrence.id);
+    } catch {
+      setCheckInError('Could not reopen the check-in. Try again.');
+      return;
+    }
+    if (!change) return;
+    const updated = change.after;
     const today = localDateStr();
     setLifetimeCompleted(current => Math.max(0, current - 1));
     setWeekDots(current => current.map(dot => dot.date === today ? { ...dot, completed: Math.max(0, dot.completed - 1) } : dot));
     setRows(current => current.map(item => item.id === row.id ? { ...item, occurrence: updated } : item));
-    setUndo({ id: nextUndoId++, message: 'Marked incomplete.', occurrence: previous });
+    setUndo({ id: nextUndoId++, message: 'Marked incomplete.', change });
     void logFunnelEvent('undo_tapped');
     recordUndoSignal('today_row_uncheck');
   }
 
   async function undoCompletion() {
     if (!undo) return;
-    await occurrencesRepository.update(undo.occurrence);
+    try {
+      const change = await undoHabitCheckIn(undo.change);
+      if (!change) setCheckInError('This check-in already changed.');
+    } catch {
+      setCheckInError('Could not undo the check-in. Try again.');
+      return;
+    }
     void logFunnelEvent('undo_tapped');
     recordUndoSignal('today_toast_undo');
     setUndo(null);
@@ -442,13 +465,11 @@ export default function TodayScreen() {
   }
 
   async function markRestDay() {
-    const today = localDateStr();
-    await settingsRepository.create({ id: 'restDay', key: 'restDay', value: today });
-    await settingsRepository.create({ id: `restDay:${today}`, key: `restDay:${today}`, value: true });
-    for (const row of rows) {
-      if (row.occurrence && ['expected', 'unknown'].includes(row.occurrence.status)) {
-        await occurrencesRepository.update({ ...row.occurrence, status: 'excused', reason: 'rest_day' });
-      }
+    try {
+      await setActionRestDay(localDateStr(), true);
+    } catch {
+      setCheckInError('Could not save the rest day. Try again.');
+      return;
     }
     await selectionHaptic();
     void logFunnelEvent('rest_day_tapped');
@@ -463,14 +484,11 @@ export default function TodayScreen() {
   }
 
   async function endRestDay() {
-    const today = localDateStr();
-    await settingsRepository.delete('restDay').catch(() => undefined);
-    await settingsRepository.delete(`restDay:${today}`).catch(() => undefined);
-    await settingsRepository.delete(`restReason:${today}`).catch(() => undefined);
-    for (const row of rows) {
-      if (row.occurrence && row.occurrence.status === 'excused' && row.occurrence.reason === 'rest_day') {
-        await occurrencesRepository.update({ ...row.occurrence, status: 'expected', reason: null });
-      }
+    try {
+      await setActionRestDay(localDateStr(), false);
+    } catch {
+      setCheckInError('Could not end the rest day. Try again.');
+      return;
     }
     setRestReason(null);
     await selectionHaptic();
@@ -478,10 +496,12 @@ export default function TodayScreen() {
   }
 
   async function parkOpenForTomorrow() {
-    for (const row of rows) {
-      if (row.occurrence && ['expected', 'unknown'].includes(row.occurrence.status)) {
-        await occurrencesRepository.update({ ...row.occurrence, status: 'excused', reason: 'parked' });
-      }
+    const ids = rows.flatMap(row => row.occurrence ? [row.occurrence.id] : []);
+    try {
+      await changePlannedActions(ids, { moveTo: addDays(localDateStr(), 1) });
+    } catch {
+      setCheckInError('Could not move these actions to tomorrow.');
+      return;
     }
     await selectionHaptic();
     setDemoToast(COPY.todayCopy.parkedNotice);
@@ -677,18 +697,27 @@ export default function TodayScreen() {
     </View>
   );
 
-  const listData = !loading && !error && rows.length > 0
+  const visibleRows = !loading && !error && rows.length > 0
     ? allDone
       ? rows
       : rows.filter(row => row.id !== nextHabit?.id)
     : [];
+  const { groups, remaining } = groupRoutineActions(visibleRows, routines);
+  const listData = [
+    ...groups.flatMap(({ routine, actions }) => [
+      { kind: 'heading' as const, id: routine.id, title: routine.title },
+      ...actions.map(row => ({ kind: 'action' as const, id: row.id, row })),
+    ]),
+    ...remaining.map(row => ({ kind: 'action' as const, id: row.id, row })),
+  ];
 
   return (
     <Screen scroll={false}>
       <View style={{ flex: 1 }}>
         <FlashList
           data={listData}
-          keyExtractor={item => item.id}
+          keyExtractor={item => item.kind + ':' + item.id}
+          getItemType={item => item.kind}
           ListHeaderComponent={listHeader}
           ListEmptyComponent={
             loading ? (
@@ -753,9 +782,11 @@ export default function TodayScreen() {
           }
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: SPACE.contentBottom }}
-          renderItem={({ item, index }) => (
+          renderItem={({ item, index }) => item.kind === 'heading' ? (
+            <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginVertical: SPACE.xs }}>{item.title}</Text>
+          ) : (
             <MotionItem index={index}>
-              <HabitRow row={item} onComplete={complete} onUncomplete={uncomplete} showSwipeHint={index === 0} />
+              <HabitRow row={item.row} onComplete={complete} onUncomplete={uncomplete} showSwipeHint={index === 0} />
             </MotionItem>
           )}
         />
@@ -817,6 +848,7 @@ export default function TodayScreen() {
           </Animated.View>
         </View>
       ) : null}
+      {checkInError ? <Toast key={checkInError} message={checkInError} onDismiss={() => setCheckInError(null)} /> : null}
       {pendingProof ? (
         <HabitProofSheet
           key={`${pendingProof.occurrence.id}:${pendingProof.version}`}
@@ -827,7 +859,6 @@ export default function TodayScreen() {
           version={pendingProof.version}
           onConfirm={proof => {
             const pending = pendingProof;
-            setPendingProof(null);
             void finalizeCompletion(pending.habit, pending.occurrence, pending.version, proof, pending.dayLabel);
           }}
           onCancel={() => setPendingProof(null)}

@@ -16,7 +16,10 @@ const repositories = vi.hoisted(() => ({
 vi.mock('expo-notifications', () => ({ ...notifications, AndroidImportance: { DEFAULT: 3 }, SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly' } }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('../db/launchRepositories', () => repositories);
-vi.mock('../core/dateHelpers', () => ({ localDateStr: () => '2026-12-09' }));
+vi.mock('../core/dateHelpers', async importOriginal => ({
+  ...await importOriginal<typeof import('../core/dateHelpers')>(),
+  localDateStr: () => '2026-12-09',
+}));
 
 describe('habit reminders', () => {
   beforeEach(() => {
@@ -74,6 +77,9 @@ describe('habit reminders', () => {
     notifications.scheduleNotificationAsync.mockResolvedValue('scheduled');
     await scheduleHabitReminder('Walk', 8, 0, 'walk', { type: 'weekly', days: [1, 3, 3] });
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+    expect(notifications.scheduleNotificationAsync.mock.calls[0]?.[0].content).toMatchObject({
+      body: 'You have an action planned.', data: { habitId: 'walk' },
+    });
     expect(notifications.scheduleNotificationAsync).toHaveBeenNthCalledWith(1, expect.objectContaining({ trigger: expect.objectContaining({ type: 'weekly', weekday: 2 }) }));
     expect(notifications.scheduleNotificationAsync).toHaveBeenNthCalledWith(2, expect.objectContaining({ trigger: expect.objectContaining({ type: 'weekly', weekday: 4 }) }));
   });

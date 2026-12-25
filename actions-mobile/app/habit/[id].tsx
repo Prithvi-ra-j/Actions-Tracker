@@ -5,9 +5,11 @@ import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
-import { localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
-import { completeOccurrence, createOccurrenceRecord, isHabitDue, isWithinGraceWindow, uncompleteOccurrence } from '../../src/core/occurrenceEngine';
-import { habitsRepository, occurrencesRepository, settingsRepository, HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
+import { addDays, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
+import { isWithinGraceWindow } from '../../src/core/occurrenceEngine';
+import { completeHabitCheckIn, reopenHabitCheckIn } from '../../src/db/habitProof';
+import { changePlannedActions, setActionRestDay } from '../../src/db/actionSchedule';
+import { habitsRepository, occurrencesRepository, HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { syncHabitReminders } from '../../src/native/notifications';
 import { successHaptic } from '../../src/native/haptics';
@@ -20,7 +22,7 @@ const STATUS_LABELS: Record<string, string> = {
   completed: 'done',
   excused: 'rest day',
   expected: 'planned',
-  missed: 'open',
+  missed: 'skipped',
   unknown: 'unrecorded',
   none: 'off',
 };
@@ -35,6 +37,7 @@ function friendlyDate(date: string) {
 }
 
 function scheduleLabel(habit: HabitRecord) {
+  if (habit.oneOffDate) return 'Once · ' + friendlyDate(habit.oneOffDate);
   if (!habit.frequency || habit.frequency.type === 'daily') return 'Every day';
   const days = [...new Set(habit.frequency.days)].sort().map(day => DAY_NAMES[day] ?? '');
   return days.filter(Boolean).join(' · ') || 'Custom schedule';
@@ -47,6 +50,7 @@ export default function HabitDetailScreen() {
   const [restDay, setRestDay] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const today = localDateStr();
 
   const load = useCallback(async () => {
@@ -67,23 +71,27 @@ export default function HabitDetailScreen() {
   async function toggleDay(date: string) {
     if (!habit || !isWithinGraceWindow(date, today)) return;
     const existing = occurrences.find(item => item.scheduledFor.slice(0, 10) === date);
-    if (existing?.status === 'completed') {
-      const updated = uncompleteOccurrence(existing) as OccurrenceRecord;
-      await occurrencesRepository.update(updated);
+    if (!existing) return;
+    setSaveError(null);
+    try {
+      if (existing.status === 'completed') await reopenHabitCheckIn(existing.id);
+      else if (await completeHabitCheckIn(habit, existing.id, 'full')) await successHaptic();
       await load();
-      return;
+    } catch {
+      setSaveError('Could not save this check-in. Try again.');
     }
-    const base = existing ?? (createOccurrenceRecord({ habitId: habit.id, scheduledFor: date, status: 'expected' }) as OccurrenceRecord);
-    const completed = completeOccurrence(
-      base,
-      { primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare },
-      'full',
-      habit.tinyVersion,
-      new Date().toISOString(),
-    ) as OccurrenceRecord;
-    await occurrencesRepository.update(completed);
-    await successHaptic();
-    await load();
+  }
+
+  async function changeToday(change: 'skip' | { moveTo: string }) {
+    const occurrence = occurrences.find(item => item.scheduledFor === today);
+    if (!occurrence) return;
+    setSaveError(null);
+    try {
+      await changePlannedActions([occurrence.id], change);
+      await load();
+    } catch {
+      setSaveError('Could not update the schedule. Try again.');
+    }
   }
 
   async function setStatus(nextStatus: HabitRecord['status']) {
@@ -124,26 +132,13 @@ export default function HabitDetailScreen() {
   const daysAway = lastCompleted ? Math.max(0, Math.round((new Date(`${today}T12:00:00`).getTime() - new Date(`${lastCompleted}T12:00:00`).getTime()) / 86_400_000)) : null;
 
   async function takeRestDay() {
-    const allHabits = await habitsRepository.getAll();
-    const allOccurrences = await occurrencesRepository.getAll();
-    const day = new Date(`${today}T12:00:00`).getDay();
-    await settingsRepository.create({ id: 'restDay', key: 'restDay', value: today });
-    await settingsRepository.create({ id: `restDay:${today}`, key: `restDay:${today}`, value: true });
-    for (const activeHabit of allHabits.filter(item => item.status === 'active' && isHabitDue(item.frequency, day))) {
-      const existing = allOccurrences.find(item => item.habitId === activeHabit.id && item.scheduledFor === today);
-      if (existing && ['expected', 'unknown'].includes(existing.status)) {
-        await occurrencesRepository.update({ ...existing, status: 'excused', reason: 'rest_day' });
-      } else if (!existing) {
-        await occurrencesRepository.create({
-          id: `occ_${activeHabit.id}_${today}`,
-          habitId: activeHabit.id,
-          scheduledFor: today,
-          status: 'excused',
-          reason: 'rest_day',
-        });
-      }
+    setSaveError(null);
+    try {
+      await setActionRestDay(today, true);
+      await load();
+    } catch {
+      setSaveError('Could not save the rest day. Try again.');
     }
-    await load();
   }
 
   if (loading) return <Screen><Text style={{ color: COLORS.muted }}>Loading habit…</Text></Screen>;
@@ -163,6 +158,13 @@ export default function HabitDetailScreen() {
         ) : null}
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10 }}>{scheduleLabel(habit)}</Text>
+      {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
+      {habit.status === 'active' && occurrences.some(item => item.scheduledFor === today && (item.status === 'expected' || item.status === 'unknown')) ? (
+        <View style={{ gap: 8, marginTop: 12 }}>
+          <Button label="Move today's action to tomorrow" secondary onPress={() => void changeToday({ moveTo: addDays(today, 1) })} />
+          <Button label="Skip today's action" secondary onPress={() => void changeToday('skip')} />
+        </View>
+      ) : null}
       {habit.cue ? <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, marginTop: 10 }}>Cue · {habit.cue}</Text> : null}
       {habit.tinyVersion ? <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15, marginTop: 8 }}>Tiny version · {habit.tinyVersion}</Text> : null}
       {daysAway !== null && daysAway >= 2 ? (
