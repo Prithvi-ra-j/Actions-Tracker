@@ -1,29 +1,33 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelHabitReminders, completeReminderHabit, isWithinQuietHours, parseReminderTime, scheduleHabitReminder } from './notifications';
+import { cancelHabitReminders, completeReminderHabit, isWithinQuietHours, parseReminderTime, prepareHabitReminders, snoozeHabitReminder, syncHabitReminders } from './notifications';
 
 const notifications = vi.hoisted(() => ({
   getAllScheduledNotificationsAsync: vi.fn(),
   cancelScheduledNotificationAsync: vi.fn(),
   setNotificationHandler: vi.fn(),
   scheduleNotificationAsync: vi.fn(),
+  setNotificationChannelAsync: vi.fn(),
+  setNotificationCategoryAsync: vi.fn(),
+  getPermissionsAsync: vi.fn(),
+  requestPermissionsAsync: vi.fn(),
 }));
-const repositories = vi.hoisted(() => ({
-  habitsRepository: { getById: vi.fn() },
-  occurrencesRepository: { getById: vi.fn(), update: vi.fn() },
-  settingsRepository: { getById: vi.fn() },
-}));
+const completeReminderCheckIn = vi.hoisted(() => vi.fn());
+const repositories = vi.hoisted(() => ({ habitsRepository: { getAll: vi.fn() }, settingsRepository: { getById: vi.fn() } }));
 
-vi.mock('expo-notifications', () => ({ ...notifications, AndroidImportance: { DEFAULT: 3 }, SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly' } }));
+vi.mock('expo-notifications', () => ({ ...notifications, AndroidImportance: { DEFAULT: 3 }, SchedulableTriggerInputTypes: { DAILY: 'daily', WEEKLY: 'weekly', DATE: 'date' } }));
 vi.mock('react-native', () => ({ Platform: { OS: 'android' } }));
 vi.mock('../db/launchRepositories', () => repositories);
-vi.mock('../core/dateHelpers', async importOriginal => ({
-  ...await importOriginal<typeof import('../core/dateHelpers')>(),
-  localDateStr: () => '2026-12-09',
-}));
+vi.mock('../db/habitProof', () => ({ completeReminderCheckIn }));
+vi.mock('../core/dateHelpers', async importOriginal => {
+  const actual = await importOriginal<typeof import('../core/dateHelpers')>();
+  return { ...actual, localDateStr: (date?: Date) => date ? actual.localDateStr(date) : '2026-12-09' };
+});
 
 describe('habit reminders', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    notifications.getAllScheduledNotificationsAsync.mockResolvedValue([]);
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: true, canAskAgain: true });
   });
 
   it('cancels habit reminders without touching other notifications', async () => {
@@ -41,41 +45,23 @@ describe('habit reminders', () => {
   });
 
   it('completes the scheduled occurrence for the requested habit', async () => {
-    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'daily' }, tinyVersion: 'Put on shoes' });
-    repositories.settingsRepository.getById.mockResolvedValue(null);
-    repositories.occurrencesRepository.getById.mockResolvedValue({ id: 'occ_walk_2026-12-09', habitId: 'walk', scheduledFor: '2026-12-09', status: 'expected' });
-    await completeReminderHabit('walk', '2026-12-09');
-    expect(repositories.occurrencesRepository.update).toHaveBeenCalledWith(expect.objectContaining({ id: 'occ_walk_2026-12-09', status: 'completed', completionVersion: 'full' }));
-    await completeReminderHabit('walk', '2026-12-09', 'tiny');
-    expect(repositories.occurrencesRepository.update).toHaveBeenCalledWith(expect.objectContaining({ id: 'occ_walk_2026-12-09', status: 'completed', completionVersion: 'tiny', completionVersionText: 'Put on shoes' }));
-  });
-
-  it('does not complete a dated rest-day habit', async () => {
-    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'daily' } });
-    repositories.settingsRepository.getById.mockImplementation(async (key: string) => key === 'restDay:2026-12-09' ? { value: true } : null);
-    await completeReminderHabit('walk', '2026-12-09');
-    expect(repositories.occurrencesRepository.update).not.toHaveBeenCalled();
-  });
-
-  it('does not complete a rest-day or unscheduled habit', async () => {
-    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'daily' } });
-    repositories.settingsRepository.getById.mockResolvedValue({ value: '2026-12-09' });
-    await completeReminderHabit('walk', '2026-12-09');
-    repositories.settingsRepository.getById.mockResolvedValue(null);
-    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'weekly', days: [1] } });
-    await completeReminderHabit('walk', '2026-12-09');
-    expect(repositories.occurrencesRepository.update).not.toHaveBeenCalled();
+    const deliveredAt = new Date('2026-12-09T08:00:00').getTime();
+    await completeReminderHabit('walk', deliveredAt);
+    await completeReminderHabit('walk', deliveredAt, 'tiny');
+    expect(completeReminderCheckIn).toHaveBeenNthCalledWith(1, 'walk', '2026-12-09', 'full', deliveredAt);
+    expect(completeReminderCheckIn).toHaveBeenNthCalledWith(2, 'walk', '2026-12-09', 'tiny', deliveredAt);
   });
 
   it('does not apply an old reminder to today', async () => {
-    repositories.habitsRepository.getById.mockResolvedValue({ id: 'walk', status: 'active', frequency: { type: 'daily' } });
-    await completeReminderHabit('walk', '2026-12-08');
-    expect(repositories.occurrencesRepository.update).not.toHaveBeenCalled();
+    await completeReminderHabit('walk', new Date('2026-12-08T08:00:00').getTime());
+    expect(completeReminderCheckIn).not.toHaveBeenCalled();
   });
 
   it('schedules weekly reminders only on configured weekdays', async () => {
     notifications.scheduleNotificationAsync.mockResolvedValue('scheduled');
-    await scheduleHabitReminder('Walk', 8, 0, 'walk', { type: 'weekly', days: [1, 3, 3] });
+    repositories.settingsRepository.getById.mockImplementation(async key => key === 'remindersEnabled' ? { value: true } : null);
+    repositories.habitsRepository.getAll.mockResolvedValue([{ id: 'walk', status: 'active', frequency: { type: 'weekly', days: [1, 3, 3] } }]);
+    await syncHabitReminders();
     expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
     expect(notifications.scheduleNotificationAsync.mock.calls[0]?.[0].content).toMatchObject({
       body: 'You have an action planned.', data: { habitId: 'walk' },
@@ -91,5 +77,46 @@ describe('habit reminders', () => {
     expect(isWithinQuietHours('06:59', { start: '22:00', end: '07:00' })).toBe(true);
     expect(isWithinQuietHours('07:00', { start: '22:00', end: '07:00' })).toBe(false);
     expect(isWithinQuietHours('12:00', { start: '22:00', end: '07:00' })).toBe(false);
+  });
+
+  it('does not request again after permanent denial and removes stale reminders', async () => {
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
+    repositories.settingsRepository.getById.mockResolvedValue({ value: true });
+    notifications.getAllScheduledNotificationsAsync.mockResolvedValue([
+      { identifier: 'stale', content: { categoryIdentifier: 'habit_reminder', data: { habitId: 'read' } } },
+    ]);
+    expect(await prepareHabitReminders()).toBe(false);
+    await syncHabitReminders();
+    expect(notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+    expect(notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('stale');
+    expect(notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+
+  it('reconciles concurrent refreshes and keeps a single eligible snooze', async () => {
+    const scheduled = new Map<string, { identifier: string; content: { data: Record<string, unknown> } }>();
+    notifications.getAllScheduledNotificationsAsync.mockImplementation(async () => [...scheduled.values()]);
+    notifications.scheduleNotificationAsync.mockImplementation(async request => {
+      scheduled.set(request.identifier, request);
+      return request.identifier;
+    });
+    notifications.cancelScheduledNotificationAsync.mockImplementation(async id => { scheduled.delete(id); });
+    repositories.settingsRepository.getById.mockImplementation(async key => ({ value: key === 'remindersEnabled' ? true : { start: '00:00', end: '00:00' } }));
+    repositories.habitsRepository.getAll.mockResolvedValue([{ id: 'read', status: 'active', reminderTime: '08:00' }]);
+    await Promise.all([syncHabitReminders(), syncHabitReminders(), snoozeHabitReminder('read'), snoozeHabitReminder('read'), syncHabitReminders()]);
+    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(2);
+    expect(notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalled();
+    expect(scheduled.size).toBe(2);
+    repositories.habitsRepository.getAll.mockResolvedValue([{ id: 'read', status: 'paused' }]);
+    await syncHabitReminders();
+    expect(scheduled.size).toBe(0);
+  });
+
+  it('backs off automatic reconciliation after a failure and permits a manual retry', async () => {
+    notifications.getAllScheduledNotificationsAsync.mockRejectedValueOnce(new Error('Transient native failure'));
+    await expect(syncHabitReminders()).rejects.toThrow('Transient native failure');
+    await syncHabitReminders({ background: true });
+    expect(notifications.getAllScheduledNotificationsAsync).toHaveBeenCalledOnce();
+    await syncHabitReminders();
+    expect(notifications.getAllScheduledNotificationsAsync).toHaveBeenCalledTimes(2);
   });
 });

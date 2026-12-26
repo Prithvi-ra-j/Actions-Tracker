@@ -41,6 +41,7 @@ export function Toggle({
       disabled={disabled}
       haptic="selection"
       pressSize="icon"
+      hitSlop={{ top: 9, bottom: 9, left: 0, right: 0 }}
       onPress={() => onValueChange(!value)}
       style={{
         width: 50,

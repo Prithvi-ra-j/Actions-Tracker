@@ -19,9 +19,12 @@ const FLUSH_DEBOUNCE_MS = 5000;
 
 let hydrated = false;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let flushing: Promise<void> | null = null;
+let wiping = false;
+let wipeRevision = 0;
 
 function scheduleFlush() {
-  if (flushTimer) return;
+  if (flushTimer || wiping) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flushFlightLog();
@@ -32,9 +35,10 @@ export async function initFlightLog(): Promise<void> {
   if (hydrated) return;
   hydrated = true;
   setFlightRecorderDirtyListener(scheduleFlush);
+  const revision = wipeRevision;
   try {
     const record = await settingsRepository.getById(STORAGE_KEY);
-    if (Array.isArray(record?.value)) {
+    if (revision === wipeRevision && Array.isArray(record?.value)) {
       hydrateFlightEvents(record.value as FlightEvent[]);
     }
   } catch {
@@ -47,27 +51,30 @@ export async function flushFlightLog(): Promise<void> {
     clearTimeout(flushTimer);
     flushTimer = null;
   }
-  if (!isFlightRecorderDirty()) return;
-  try {
-    markFlightRecorderFlushed();
-    await settingsRepository.create({
-      id: STORAGE_KEY,
-      key: STORAGE_KEY,
-      value: getFlightEvents(),
-    });
-  } catch {
-    // Ignore storage failures silently.
-  }
+  if (wiping) return;
+  if (flushing) await flushing;
+  if (wiping || !isFlightRecorderDirty()) return;
+  markFlightRecorderFlushed();
+  const toSave = [...getFlightEvents()];
+  const write = settingsRepository.create({ id: STORAGE_KEY, key: STORAGE_KEY, value: toSave }).then(() => undefined, () => undefined);
+  flushing = write;
+  await write;
+  if (flushing === write) flushing = null;
 }
 
 export async function wipeFlightLog(): Promise<void> {
-  clearFlightEvents();
-  if (flushTimer) {
-    clearTimeout(flushTimer);
+  wiping = true;
+  wipeRevision++;
+  try {
+    if (flushTimer) clearTimeout(flushTimer);
     flushTimer = null;
+    if (flushing) await flushing;
+    clearFlightEvents();
+    markFlightRecorderFlushed();
+    await settingsRepository.delete(STORAGE_KEY);
+  } finally {
+    wiping = false;
   }
-  markFlightRecorderFlushed();
-  await settingsRepository.delete(STORAGE_KEY).catch(() => undefined);
 }
 
 export async function shareDiagnosticBundle(extra?: { demoMode?: boolean }): Promise<void> {

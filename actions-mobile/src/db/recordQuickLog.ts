@@ -1,8 +1,9 @@
 import { localDateStr } from '../core/dateHelpers';
-import { completeOccurrence } from '../core/occurrenceEngine';
+import { dimensionIdsFor } from '../core/dimensions';
+import { completeOccurrence, isActionInactiveOn } from '../core/occurrenceEngine';
 import { QuickLogKind } from '../core/parseQuickLog';
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { HabitRecord, occurrencesRepository } from './launchRepositories';
+import { HabitRecord, habitsRepository, occurrencesRepository } from './launchRepositories';
 import { getDatabase, markSnapshotDirty } from './sqlite';
 
 export type QuickLogEntry = { kind: QuickLogKind; text: string; value: number | null; unit: string | null; axis: string };
@@ -34,9 +35,11 @@ export async function recordQuickLogs(
       const current = await occurrencesRepository.read(transaction, occurrenceId);
       if (!current || current.habitId !== habit.id ||
           (current.status !== 'expected' && current.status !== 'unknown')) continue;
-      await occurrencesRepository.write(transaction, completeOccurrence(current, {
-        primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare,
-      }, 'full', habit.tinyVersion, now.toISOString()));
+      const savedHabit = await habitsRepository.read(transaction, habit.id);
+      if (!savedHabit || isActionInactiveOn(savedHabit, current.scheduledFor.slice(0, 10))) continue;
+      await occurrencesRepository.write(transaction, completeOccurrence({ ...current, dimensionIds: dimensionIdsFor(savedHabit) }, {
+        primary: savedHabit.domain, secondary: savedHabit.secondaryDomain, primaryShare: savedHabit.primaryShare,
+      }, 'full', savedHabit.tinyVersion, now.toISOString()));
     }
   });
   markSnapshotDirty(db);

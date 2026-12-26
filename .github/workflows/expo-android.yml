@@ -2,9 +2,19 @@ name: Build and release Expo Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Also publish a GitHub Release
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+env:
+  ANDROID_COMPILE_SDK: '37'
+  ANDROID_BUILD_TOOLS: '37.0.0'
+  ANDROID_NDK: '27.1.12297006'
 
 concurrency:
   group: expo-android-${{ github.ref }}
@@ -16,6 +26,9 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.release-version.outputs.version }}
+      tag: ${{ steps.release-version.outputs.tag }}
 
     defaults:
       run:
@@ -74,7 +87,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           yes | "$SDKMANAGER" --licenses
-          "$SDKMANAGER" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-$ANDROID_COMPILE_SDK" "build-tools;$ANDROID_BUILD_TOOLS" "ndk;$ANDROID_NDK"
 
       - name: Install JavaScript dependencies
         run: npm ci --legacy-peer-deps
@@ -150,7 +163,7 @@ jobs:
             exit 1
           fi
 
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          APKSIGNER="$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner"
           "$APKSIGNER" sign \
             --ks "$KEYSTORE" \
             --ks-key-alias "$ACTIONS_RELEASE_KEY_ALIAS" \
@@ -162,23 +175,52 @@ jobs:
           mv "$RUNNER_TEMP/app-release-signed.apk" "$APK_RELEASE"
           echo "Signed release APK: $APK_RELEASE"
 
-      - name: Publish GitHub Release
-        working-directory: actions-mobile
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
-          RELEASE_VERSION: ${{ steps.release-version.outputs.version }}
+      - name: Verify Android package and record artifact details
         run: |
-          gh release create "$RELEASE_TAG" \
-            "android/app/build/outputs/apk/release/app-release.apk" \
-            --title "Actions Tracker $RELEASE_VERSION" \
-            --notes "Android release for Actions Tracker $RELEASE_VERSION." \
-            --latest
+          set -euo pipefail
+          APK_DIR=android/app/build/outputs/apk/release
+          BADGING="$("$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/aapt" dump badging "$APK_DIR/app-release.apk")"
+          EXPECTED_VERSION="$(node -p "require('./app.json').expo.version")"
+          EXPECTED_CODE="$(node -p "require('./app.json').expo.android.versionCode")"
+          grep -F "package: name='com.actionstracker.app' versionCode='$EXPECTED_CODE' versionName='$EXPECTED_VERSION'" <<< "$BADGING"
+          {
+            echo "Commit: $GITHUB_SHA"
+            head -n 1 <<< "$BADGING"
+            cd "$APK_DIR"
+            sha256sum app-release.apk
+            "$ANDROID_HOME/build-tools/$ANDROID_BUILD_TOOLS/apksigner" verify --print-certs app-release.apk
+          } > "$APK_DIR/build-receipt.txt"
 
       - name: Upload release APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: actions-tracker-android-${{ steps.release-version.outputs.version }}
-          path: actions-mobile/android/app/build/outputs/apk/release/app-release.apk
+          path: |
+            actions-mobile/android/app/build/outputs/apk/release/app-release.apk
+            actions-mobile/android/app/build/outputs/apk/release/build-receipt.txt
           if-no-files-found: error
           retention-days: 30
+
+  publish-apk:
+    name: Publish signed GitHub Release
+    needs: build-apk
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download signed APK
+        uses: actions/download-artifact@v4
+        with:
+          name: actions-tracker-android-${{ needs.build-apk.outputs.version }}
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.build-apk.outputs.tag }}
+          RELEASE_VERSION: ${{ needs.build-apk.outputs.version }}
+        run: |
+          gh release create "$RELEASE_TAG" app-release.apk \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Actions Tracker $RELEASE_VERSION" \
+            --notes "Android release for Actions Tracker $RELEASE_VERSION." \
+            --latest

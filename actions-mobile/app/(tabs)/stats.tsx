@@ -9,7 +9,7 @@ import { RADII } from '../../src/theme/radii';
 import { SPACE } from '../../src/theme/spacing';
 import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../../src/data/growthAreas';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
-import { loadPlanReview, loadReviewDimensions } from '../../src/db/planReview';
+import { countWorkoutEvidence, loadPlanReview, loadReviewDimensions } from '../../src/db/planReview';
 import { localDateStr, parseLocalDate } from '../../src/core/dateHelpers';
 import { evidenceMix, evidenceMovedThisWeek, momentumDescription, momentumLabel } from '../../src/core/progressPresentation';
 import { subscribeToActivityChanges } from '../../src/core/dataEvents';
@@ -59,6 +59,7 @@ export default function StatsScreen() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
   const [error, setError] = useState(false);
   const [plan, setPlan] = useState<Awaited<ReturnType<typeof loadPlanReview>> | null>(null);
+  const [workoutCount, setWorkoutCount] = useState(0);
   const [dimensions, setDimensions] = useState<Awaited<ReturnType<typeof loadReviewDimensions>>>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [selectedArea, setSelectedArea] = useState<GrowthAreaKey>('body');
@@ -68,12 +69,14 @@ export default function StatsScreen() {
   const load = useCallback(async () => {
     setError(false);
     try {
-      const [activity, consistency, labels] = await Promise.all([
-        loadGrowthOverview(), loadPlanReview(), loadReviewDimensions(),
+      const date = localDateStr();
+      const [activity, consistency, labels, workouts] = await Promise.all([
+        loadGrowthOverview(date), loadPlanReview(undefined, date), loadReviewDimensions(), countWorkoutEvidence(date),
       ]);
       setOverview(activity);
       setPlan(consistency);
       setDimensions(labels);
+      setWorkoutCount(workouts);
     } catch { setError(true); }
   }, []);
 
@@ -137,12 +140,16 @@ export default function StatsScreen() {
       {plan ? <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
         <Text accessibilityRole="header" style={planningStyles.heading}>Plan follow-through</Text>
         <Text style={planningStyles.label}>Last 7 days</Text>
-        <Text style={planningStyles.text}>{plan.planned ? `${plan.completed} of ${plan.planned} complete` : 'No planned actions recorded.'}</Text>
+        <Text style={planningStyles.text}>{plan.planned ? `${plan.completed} of ${plan.planned} complete` : 'No planned actions in this window.'}</Text>
         {plan.unrecorded ? <Text style={planningStyles.muted}>{plan.unrecorded} unrecorded</Text> : null}
         {plan.missed ? <Text style={planningStyles.muted}>{plan.missed} skipped</Text> : null}
         {plan.partial ? <Text style={planningStyles.muted}>{plan.partial} partial</Text> : null}
         {plan.excused ? <Text style={planningStyles.muted}>{plan.excused} excused or moved</Text> : null}
         <Button label="Review goal outcomes" secondary onPress={() => router.push('/(tabs)/goals')} />
+      </View> : null}
+      {workoutCount > 0 ? <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
+        <Text accessibilityRole="header" style={planningStyles.heading}>Vitality records</Text>
+        <Text style={planningStyles.text}>{workoutCount} {workoutCount === 1 ? 'workout' : 'workouts'} recorded in the last 7 days</Text>
       </View> : null}
 
       {error ? (
@@ -322,14 +329,17 @@ export default function StatsScreen() {
         </View>
       ) : null}
 
-      {dimensions.some(dimension => dimension.goals.length) ? (
+      {dimensions.some(dimension => dimension.goals.length || dimension.actions.length) ? (
         <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
           <Text accessibilityRole="header" style={planningStyles.heading}>Your dimensions</Text>
-          {dimensions.filter(dimension => dimension.goals.length).map(dimension => (
+          {dimensions.filter(dimension => dimension.goals.length || dimension.actions.length).map(dimension => (
             <View key={dimension.id} style={planningStyles.stack}>
               <Text style={planningStyles.label}>{dimension.label}</Text>
               {dimension.goals.map(goal => (
-                <Button key={goal.id} label={goal.title} secondary onPress={() => router.push({ pathname: '/goal/[id]', params: { id: goal.id } })} />
+                <Button key={`goal:${goal.id}`} label={goal.title} accessibilityLabel={`Goal: ${goal.title}`} secondary onPress={() => router.push({ pathname: '/goal/[id]', params: { id: goal.id } })} />
+              ))}
+              {dimension.actions.map(action => (
+                <Button key={`action:${action.id}`} label={action.name} accessibilityLabel={`Action: ${action.name}`} secondary onPress={() => router.push({ pathname: '/habit/[id]', params: { id: action.id } })} />
               ))}
             </View>
           ))}

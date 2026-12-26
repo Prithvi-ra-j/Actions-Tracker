@@ -1,13 +1,16 @@
 import { localDateStr } from '../core/dateHelpers';
+import { dimensionIdsFor } from '../core/dimensions';
 import { HabitProof } from '../core/habitProof';
-import { completeOccurrence } from '../core/occurrenceEngine';
+import { completeOccurrence, createOccurrenceRecord, isActionDue, isActionInactiveOn } from '../core/occurrenceEngine';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { DocumentRecord } from './repositories';
 import {
   booksRepository,
   factsRepository,
+  habitsRepository,
   logsRepository,
   occurrencesRepository,
+  settingsRepository,
   HabitRecord,
   OccurrenceRecord,
 } from './launchRepositories';
@@ -224,16 +227,41 @@ async function changeCheckIn(
 export function completeHabitCheckIn(habit: HabitRecord, id: string, version: 'full' | 'tiny', proof?: HabitProof) {
   return changeCheckIn(id, async (db, current) => {
     if (current.habitId !== habit.id || (current.status !== 'expected' && current.status !== 'unknown')) return null;
-    const completed = completeOccurrence(current, {
-      primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare,
-    }, version, habit.tinyVersion, new Date().toISOString());
-    return proof ? { ...completed, ...await prepareHabitProof(db, habit, id, proof, current.scheduledFor.slice(0, 10)) } : completed;
+    const savedHabit = await habitsRepository.read(db, habit.id);
+    if (!savedHabit || isActionInactiveOn(savedHabit, current.scheduledFor.slice(0, 10))) return null;
+    const completed = completeOccurrence({ ...current, dimensionIds: dimensionIdsFor(savedHabit) }, {
+      primary: savedHabit.domain, secondary: savedHabit.secondaryDomain, primaryShare: savedHabit.primaryShare,
+    }, version, savedHabit.tinyVersion, new Date().toISOString());
+    return proof ? { ...completed, ...await prepareHabitProof(db, savedHabit, id, proof, current.scheduledFor.slice(0, 10)) } : completed;
   });
+}
+
+export async function completeReminderCheckIn(habitId: string, date: string, version: 'full' | 'tiny', deliveredAt: number) {
+  const db = await getDatabase();
+  let completed = false;
+  await db.withExclusiveTransactionAsync(async transaction => {
+    const habit = await habitsRepository.read(transaction, habitId);
+    if (habit?.status !== 'active' || !isActionDue(habit, date)) return;
+    const restDay = await settingsRepository.read(transaction, 'restDay');
+    const datedRestDay = await settingsRepository.read(transaction, `restDay:${date}`);
+    if (restDay?.value === date || datedRestDay?.value === true || datedRestDay?.value === 'true') return;
+
+    const pending: OccurrenceRecord = createOccurrenceRecord({ habitId, scheduledFor: date, status: 'expected' });
+    const current = await occurrencesRepository.read(transaction, pending.id) ?? pending;
+    if (current.status !== 'expected' && current.status !== 'unknown') return;
+    if (current.reopenedAt !== undefined && deliveredAt <= current.reopenedAt) return;
+    await occurrencesRepository.write(transaction, completeOccurrence({ ...current, dimensionIds: dimensionIdsFor(habit) }, {
+      primary: habit.domain, secondary: habit.secondaryDomain, primaryShare: habit.primaryShare,
+    }, version, habit.tinyVersion, new Date().toISOString()));
+    completed = true;
+  });
+  if (completed) markSnapshotDirty(db);
+  return completed;
 }
 
 export function reopenHabitCheckIn(id: string) {
   return changeCheckIn(id, async (_db, current) => current.status === 'completed'
-    ? { ...current, status: 'expected', completedAt: null, completionVersion: undefined, completionVersionText: null, proof: null, proofEffects: undefined }
+    ? { ...current, status: 'expected', reopenedAt: Date.now(), completedAt: null, completionVersion: undefined, completionVersionText: null, dimensionIds: undefined, proof: null, proofEffects: undefined }
     : null);
 }
 

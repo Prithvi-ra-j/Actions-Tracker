@@ -31,3 +31,14 @@ export function summarizePlan(records: readonly RecordedOpportunity[], start: st
   }
   return counts;
 }
+
+export function summarizeOutcome(
+  metric: { unit: string; baseline?: number } | undefined,
+  observations: readonly { unit?: string; value?: number; localDate: string; recordedAt: string }[],
+) {
+  const latest = metric ? observations.filter(item => item.unit === metric.unit && Number.isFinite(item.value))
+    .sort((a, b) => b.localDate.localeCompare(a.localDate) || b.recordedAt.localeCompare(a.recordedAt))[0] : undefined;
+  const value = latest?.value;
+  const baseline = metric?.baseline;
+  return { value, change: value !== undefined && baseline !== undefined && Number.isFinite(baseline) ? value - baseline : null };
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { derivedColumnsForRow, isDatabaseSnapshot, keyColumnForStore, parseBackupPayload, summarizeBackupPayload } from './snapshotFormat';
+import { derivedColumnsForRow, isDatabaseSnapshot, keyColumnForStore, MAX_BACKUP_LENGTH, parseBackupPayload, summarizeBackupPayload } from './snapshotFormat';
 import { LAUNCH_STORES } from './schema';
 
 describe('database snapshot format', () => {
@@ -83,5 +83,14 @@ describe('database snapshot format', () => {
     const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00.000Z' };
     expect(isDatabaseSnapshot({ ...backup, stores: { goals: [row, row] } })).toBe(false);
     expect(isDatabaseSnapshot({ ...backup, stores: { goals: [{ ...row, key: 'b' }] } })).toBe(false);
+  });
+
+  it('rejects future, oversized, and malformed relationship backups before import', () => {
+    const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00Z', stores: { habits: [{ key: 'x', data: '{"id":"x"}' }] } };
+    expect(() => parseBackupPayload(JSON.stringify({ ...backup, schemaVersion: 99 }))).toThrow('snapshot is incomplete');
+    expect(() => parseBackupPayload(' '.repeat(MAX_BACKUP_LENGTH + 1))).toThrow('too large');
+    expect(() => parseBackupPayload(JSON.stringify({ ...backup, stores: {
+      ...backup.stores, relations: [{ key: 'bad', data: '{"id":"bad","type":"goal_action","sourceId":"goal","targetId":null}' }],
+    } }))).toThrow('invalid record');
   });
 });

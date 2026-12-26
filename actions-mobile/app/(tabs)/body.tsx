@@ -773,8 +773,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
       recordNetworkOp('open_food_facts', Date.now() - started, true, `${matches.length} hits`);
       setOnlineFoods(matches);
       if (matches.length === 0) setOnlineLookupError('No matching food found online. Enter values manually below.');
-    } catch (caught) {
-      recordNetworkOp('open_food_facts', Date.now() - started, false, caught instanceof Error ? caught.message : 'fetch_error');
+    } catch {
+      recordNetworkOp('open_food_facts', Date.now() - started, false, 'fetch_error');
       setOnlineFoods([]);
       setOnlineLookupError('Could not reach Open Food Facts right now. Check connection or enter values manually.');
     } finally {

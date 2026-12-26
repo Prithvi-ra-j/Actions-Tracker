@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, View } from 'react-native';
+import { AppState, BackHandler, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import Animated, { FadeInDown, LinearTransition, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -30,11 +30,12 @@ import {
 } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { groupRoutineActions, Routine, routinesRepository } from '../../src/db/routinePlanning';
-import { changePlannedActions, setActionRestDay } from '../../src/db/actionSchedule';
+import { changePlannedActions, setActionRestDay, undoPlannedActions, type PlannedActionChange } from '../../src/db/actionSchedule';
 import { isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { selectionHaptic, successHaptic } from '../../src/native/haptics';
 import { AnimatedCheck } from '../../src/ui/AnimatedCheck';
+import { Button } from '../../src/ui/Button';
 import { Screen } from '../../src/ui/Screen';
 import { Pressable } from '../../src/ui/Pressable';
 import { EmptyState } from '../../src/ui/EmptyState';
@@ -47,6 +48,8 @@ import { Skeleton } from '../../src/ui/Skeleton';
 import { HabitProofSheet } from '../../src/ui/HabitProofSheet';
 
 type TodayRow = HabitRecord & { occurrence: OccurrenceRecord | null };
+type TodayItem = { kind: 'heading'; id: string; routine: Routine; actions: TodayRow[] }
+  | { kind: 'action'; id: string; row: TodayRow; optional?: boolean };
 type WeekDot = { date: string; label: string; completed: number; rest: boolean; isToday: boolean };
 
 const LIFETIME_MILESTONES = [1, 5, 10, 25, 50, 100, 365] as const;
@@ -221,9 +224,14 @@ export default function TodayScreen() {
   const [recentOpenRows, setRecentOpenRows] = useState<{ habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [undo, setUndo] = useState<{ id: number; message: string; change: CheckInChange } | null>(null);
+  const [undo, setUndo] = useState<{
+    id: number; message: string; change: CheckInChange | PlannedActionChange[];
+  } | null>(null);
+  const [startedRoutine, setStartedRoutine] = useState<{ id: string; day: string } | null>(null);
   const [checkInError, setCheckInError] = useState<string | null>(null);
   const checkInsPending = useRef(new Set<string>());
+  const listRef = useRef<FlashListRef<TodayItem>>(null);
+  const loadRequest = useRef(0);
   const [milestone, setMilestone] = useState<number | null>(null);
   const [lifetimeCompleted, setLifetimeCompleted] = useState(0);
   const [weekDots, setWeekDots] = useState<WeekDot[]>([]);
@@ -245,6 +253,7 @@ export default function TodayScreen() {
   const seenMilestonesRef = useRef<Set<number>>(new Set());
 
   const load = useCallback(async () => {
+    const request = ++loadRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -258,16 +267,18 @@ export default function TodayScreen() {
         settingsRepository.getById(`restReason:${today}`),
         routinesRepository.getAll(),
       ]);
+      if (request !== loadRequest.current) return;
+      await settingsRepository.create({ id: 'lastActiveDate', key: 'lastActiveDate', value: today });
+      if (request !== loadRequest.current) return;
       setRoutines(savedRoutines);
       if (arrival?.value === 'logged' || arrival?.value === 'ready') {
         setArrivalNotice(arrival.value === 'logged' ? COPY.todayCopy.arrivedLogged : COPY.todayCopy.arrivedReady);
-        await settingsRepository.delete(ONBOARDING_ARRIVAL_KEY).catch(() => undefined);
+        void settingsRepository.delete(ONBOARDING_ARRIVAL_KEY).catch(() => undefined);
       }
       setRestReason(typeof reasonRecord?.value === 'string' ? reasonRecord.value : null);
       setInDemoDb(isUsingDemoDatabase());
       setRestDay(restDates.has(today));
       setWelcomeBack(typeof lastActive?.value === 'string' && parseLocalDate(lastActive.value) !== null && daysBetween(lastActive.value, today) > 1);
-      await settingsRepository.create({ id: 'lastActiveDate', key: 'lastActiveDate', value: today });
       setLifetimeCompleted(refreshed.filter(item => item.status === 'completed').length);
       const ribbon: WeekDot[] = [];
       for (let i = 6; i >= 0; i -= 1) {
@@ -298,16 +309,34 @@ export default function TodayScreen() {
       }
       setRecentOpenRows(recent);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Could not load Today.');
+      if (request === loadRequest.current) setError(caught instanceof Error ? caught.message : 'Could not load Today.');
     } finally {
-      setLoading(false);
+      if (request === loadRequest.current) setLoading(false);
     }
   }, []);
 
   useFocusEffect(useCallback(() => {
     void load();
-    return subscribeToActivityChanges(() => { void load(); });
-  }, [load]));
+    let day = localDateStr();
+    const checkDate = () => {
+      const current = localDateStr();
+      if (current === day) return;
+      day = current;
+      setPendingProof(null);
+      setUndo(null);
+      void load();
+    };
+    const unsubscribe = subscribeToActivityChanges(() => { void load(); });
+    const resume = AppState.addEventListener('change', state => {
+      if (state === 'active') checkDate();
+    });
+    const timer = setInterval(checkDate, 30_000);
+    return () => {
+      clearInterval(timer);
+      resume.remove();
+      unsubscribe();
+    };
+  }, [load, setPendingProof, setUndo]));
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -413,15 +442,17 @@ export default function TodayScreen() {
   async function undoCompletion() {
     if (!undo) return;
     try {
-      const change = await undoHabitCheckIn(undo.change);
-      if (!change) setCheckInError('This check-in already changed.');
+      const result = Array.isArray(undo.change)
+        ? await undoPlannedActions(undo.change)
+        : await undoHabitCheckIn(undo.change);
+      if (!result) setCheckInError('This action already changed.');
     } catch {
-      setCheckInError('Could not undo the check-in. Try again.');
+      setCheckInError('Could not undo the change. Try again.');
       return;
     }
     void logFunnelEvent('undo_tapped');
     recordUndoSignal('today_toast_undo');
-    setUndo(null);
+    setUndo(current => current?.id === undo.id ? null : current);
     await load();
   }
 
@@ -498,24 +529,34 @@ export default function TodayScreen() {
   async function parkOpenForTomorrow() {
     const ids = rows.flatMap(row => row.occurrence ? [row.occurrence.id] : []);
     try {
-      await changePlannedActions(ids, { moveTo: addDays(localDateStr(), 1) });
+      const changes = await changePlannedActions(ids, { moveTo: addDays(localDateStr(), 1) });
+      if (!changes.length) return;
+      setUndo({ id: nextUndoId++, message: COPY.todayCopy.parkedNotice, change: changes });
     } catch {
       setCheckInError('Could not move these actions to tomorrow.');
       return;
     }
     await selectionHaptic();
-    setDemoToast(COPY.todayCopy.parkedNotice);
     await load();
   }
 
   const todayStr = localDateStr();
   const todayOccurrences = rows.flatMap(row => (row.occurrence ? [row.occurrence] : []));
-  const { allDone, completedCount, scheduledCount, nextHabit } = computeTodayMetrics(
+  const { allDone, completedCount, scheduledCount, nextHabit: nextScheduled, openScheduled } = computeTodayMetrics(
     rows,
     todayOccurrences,
     todayStr,
     restDay,
   );
+  const { groups, remaining } = groupRoutineActions(!loading && !error ? rows : [], routines, todayStr);
+  const selectedGroup = startedRoutine?.day === todayStr ? groups.find(group => group.routine.id === startedRoutine.id) : undefined;
+  const openById = new Map(openScheduled.map(row => [row.id, row]));
+  const openRoutineActions = selectedGroup?.actions.flatMap(row => {
+    const open = openById.get(row.id);
+    return open ? [open] : [];
+  });
+  const nextRoutineAction = openRoutineActions?.find(row => !selectedGroup?.routine.optionalActionIds?.includes(row.id)) ?? openRoutineActions?.[0];
+  const nextHabit = restDay ? undefined : nextRoutineAction ?? nextScheduled;
   const hour = new Date().getHours();
   const isEvening = hour >= 18;
   const greeting = hour < 5 ? 'Late night.' : hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
@@ -580,6 +621,13 @@ export default function TodayScreen() {
         <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>{greeting}</Text>
       </Animated.View>
       {!loading && !error && nextHabit ? <HabitRow row={nextHabit} onComplete={complete} onUncomplete={uncomplete} featured /> : null}
+      {selectedGroup && !restDay ? <View style={{ gap: SPACE.xs }}>
+        <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted }}>
+          {nextRoutineAction ? selectedGroup.routine.title : 'No open steps in ' + selectedGroup.routine.title}
+          {nextRoutineAction && selectedGroup.routine.optionalActionIds?.includes(nextRoutineAction.id) ? ' · Optional step' : ''}
+        </Text>
+        <Button label="Finish routine for now" secondary onPress={() => setStartedRoutine(null)} />
+      </View> : null}
       {!loading && arrivalNotice ? (
         <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.accentBorder, padding: 14, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1 }}>{arrivalNotice}</Text>
@@ -697,24 +745,21 @@ export default function TodayScreen() {
     </View>
   );
 
-  const visibleRows = !loading && !error && rows.length > 0
-    ? allDone
-      ? rows
-      : rows.filter(row => row.id !== nextHabit?.id)
-    : [];
-  const { groups, remaining } = groupRoutineActions(visibleRows, routines);
-  const listData = [
+  const listData: TodayItem[] = [
     ...groups.flatMap(({ routine, actions }) => [
-      { kind: 'heading' as const, id: routine.id, title: routine.title },
-      ...actions.map(row => ({ kind: 'action' as const, id: row.id, row })),
+      { kind: 'heading' as const, id: routine.id, routine, actions },
+      ...actions.filter(row => row.id !== nextHabit?.id).map(row => ({
+        kind: 'action' as const, id: row.id, row, optional: routine.optionalActionIds?.includes(row.id),
+      })),
     ]),
-    ...remaining.map(row => ({ kind: 'action' as const, id: row.id, row })),
+    ...remaining.filter(row => row.id !== nextHabit?.id).map(row => ({ kind: 'action' as const, id: row.id, row, optional: false })),
   ];
 
   return (
     <Screen scroll={false}>
       <View style={{ flex: 1 }}>
         <FlashList
+          ref={listRef}
           data={listData}
           keyExtractor={item => item.kind + ':' + item.id}
           getItemType={item => item.kind}
@@ -782,13 +827,33 @@ export default function TodayScreen() {
           }
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: SPACE.contentBottom }}
-          renderItem={({ item, index }) => item.kind === 'heading' ? (
-            <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginVertical: SPACE.xs }}>{item.title}</Text>
-          ) : (
-            <MotionItem index={index}>
-              <HabitRow row={item.row} onComplete={complete} onUncomplete={uncomplete} showSwipeHint={index === 0} />
-            </MotionItem>
-          )}
+          renderItem={({ item, index }) => {
+            if (item.kind === 'heading') {
+              const required = item.actions.filter(row => row.occurrence && row.occurrence.status !== 'excused' && !item.routine.optionalActionIds?.includes(row.id));
+              const done = required.filter(row => row.occurrence?.status === 'completed').length;
+              const active = selectedGroup?.routine.id === item.id;
+              const canStart = !active && !restDay && item.actions.some(row => openById.has(row.id));
+              return <View style={{ gap: SPACE.xs, marginVertical: SPACE.xs }}>
+                <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>{item.routine.title}</Text>
+                {required.length ? <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted }}>{done} of {required.length} required steps done</Text> : null}
+                {canStart ? <Button
+                  label="Start routine"
+                  accessibilityLabel={`Start ${item.routine.title}`}
+                  secondary
+                  onPress={() => {
+                    setStartedRoutine({ id: item.id, day: todayStr });
+                    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+                  }}
+                /> : null}
+              </View>;
+            }
+            return (
+              <MotionItem index={index}>
+                {item.optional ? <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Optional routine step</Text> : null}
+                <HabitRow row={item.row} onComplete={complete} onUncomplete={uncomplete} showSwipeHint={index === 0} />
+              </MotionItem>
+            );
+          }}
         />
         <View pointerEvents="none" style={{ position: 'absolute', top: -SPACE.md, left: -SPACE.screen, right: -SPACE.screen, height: 26, zIndex: 15 }}>
           <Svg width="100%" height="100%">

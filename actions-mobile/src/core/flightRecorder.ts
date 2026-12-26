@@ -64,6 +64,18 @@ function cleanText(value?: string): string | undefined {
   return value.replaceAll(/[\r\n\t]+/g, ' ').trim().slice(0, 64) || undefined;
 }
 
+function safeMetadata(kind: FlightEventKind, value?: string): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  switch (kind) {
+    case 'backend_op': return /^(disk_full|sync_error|full|tiny)$/.test(value) ? value : undefined;
+    case 'network': return /^(?:\d+ hits|fetch_error)$/.test(value) ? value : undefined;
+    case 'invariant': return /^(?:expected=\d+ actual=\d+|active=\d+ quietRest=\d+ totalRest=\d+)$/.test(value) ? value : undefined;
+    case 'workout_state': return /^\d+ exercises$/.test(value) ? value : undefined;
+    case 'friction': return /^(?:(?:dock\.(?:tab\.(?:today|stats|goals|body|more)|quick_log)|today\.next_up\.(?:done|tiny)) \(3x\)|today_(?:row_uncheck|toast_undo))$/.test(value) ? value : undefined;
+    default: return undefined;
+  }
+}
+
 export function setFlightRecorderDirtyListener(listener: (() => void) | null) {
   onDirtyCallback = listener;
 }
@@ -92,7 +104,10 @@ export function hydrateFlightEvents(saved: FlightEvent[]) {
       typeof item.at === 'string',
   );
   // Keep any events recorded before hydration completed, appended after saved history.
-  const merged = [...valid, ...events].slice(-MAX_EVENTS);
+  const merged = [...valid.map(({ meta, ...item }) => {
+    const safe = safeMetadata(item.kind, meta);
+    return { ...item, ...(safe ? { meta: safe } : {}) };
+  }), ...events].slice(-MAX_EVENTS);
   events = merged;
   const maxExisting = merged.reduce((max, item) => Math.max(max, Number(item.id) || 0), 0);
   nextId = Math.max(nextId, maxExisting + 1);
@@ -127,7 +142,7 @@ export function recordFlightEvent(
   const now = options.now ?? Date.now();
   const safeName = cleanText(name) ?? 'unnamed';
   const safeScreen = cleanText(options.screen ?? activeScreen?.name);
-  const safeMeta = cleanText(options.meta);
+  const safeMeta = safeMetadata(kind, options.meta);
   const entry: FlightEvent = {
     id: nextId++,
     at: new Date(now).toISOString(),

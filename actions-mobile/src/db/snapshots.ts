@@ -11,6 +11,7 @@ const DEBOUNCE_MS = 900;
 let dirty = false;
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let writeInProgress: Promise<string | null> | null = null;
+let eraseInProgress = false;
 
 async function ensureDirectory() {
   if (!FileSystem.documentDirectory) throw new Error('Local backup storage is unavailable.');
@@ -88,6 +89,7 @@ async function saveSnapshot(db: SQLite.SQLiteDatabase): Promise<string> {
 }
 
 export function markDatabaseDirty() {
+  if (eraseInProgress) return;
   dirty = true;
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = setTimeout(() => {
@@ -97,9 +99,10 @@ export function markDatabaseDirty() {
 }
 
 export async function flushDatabaseSnapshot(db?: SQLite.SQLiteDatabase): Promise<string | null> {
-  if (!dirty) return null;
+  if (!dirty || eraseInProgress) return null;
   if (writeInProgress) return writeInProgress;
   const sqlite = await import('./sqlite');
+  if (!dirty || eraseInProgress) return null;
   if (writeInProgress) return writeInProgress;
   if (sqlite.isUsingDemoDatabase()) {
     dirty = false;
@@ -111,15 +114,18 @@ export async function flushDatabaseSnapshot(db?: SQLite.SQLiteDatabase): Promise
   }
   dirty = false;
   writeInProgress = (async () => {
+    let succeeded = false;
     try {
       const database = db ?? sqlite.getDatabase();
-      return await saveSnapshot(await database);
+      const uri = await saveSnapshot(await database);
+      succeeded = true;
+      return uri;
     } catch (error) {
       dirty = true;
       throw error;
     } finally {
       writeInProgress = null;
-      if (dirty && !writeTimer) markDatabaseDirty();
+      if (succeeded && dirty && !writeTimer) markDatabaseDirty();
     }
   })();
   return writeInProgress;
@@ -181,11 +187,29 @@ export async function importBackupPayload(db: SQLite.SQLiteDatabase, snapshot: D
 }
 
 export async function createDatabaseBackup(db: SQLite.SQLiteDatabase): Promise<string> {
+  if (writeInProgress) await writeInProgress.catch(() => undefined);
+  if (eraseInProgress) throw new Error('Data erase is in progress.');
   dirty = true;
-  return (await flushDatabaseSnapshot(db)) ?? saveSnapshot(db);
+  const uri = await flushDatabaseSnapshot(db);
+  if (!uri) throw new Error('Local backup storage is unavailable.');
+  return uri;
 }
 
-export async function clearDatabaseSnapshots() {
+export async function eraseSavedData(db: SQLite.SQLiteDatabase) {
+  if (eraseInProgress) throw new Error('Data erase is in progress.');
+  eraseInProgress = true;
+  try {
+    if (writeInProgress) await writeInProgress.catch(() => undefined);
+    await db.withExclusiveTransactionAsync(async transaction => {
+      for (const store of LAUNCH_STORES) await transaction.runAsync(`DELETE FROM ${store}`);
+    });
+    await clearDatabaseSnapshots();
+  } finally {
+    eraseInProgress = false;
+  }
+}
+
+async function clearDatabaseSnapshots() {
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
   if (writeInProgress) await writeInProgress.catch(() => undefined);
@@ -193,5 +217,9 @@ export async function clearDatabaseSnapshots() {
   writeTimer = null;
   dirty = false;
   writeInProgress = null;
-  if (FileSystem.documentDirectory) await FileSystem.deleteAsync(snapshotDirectory, { idempotent: true });
+  if (FileSystem.documentDirectory) await Promise.all([
+    FileSystem.deleteAsync(snapshotDirectory, { idempotent: true }),
+    FileSystem.deleteAsync(`${FileSystem.documentDirectory}actions-tracker-export.json`, { idempotent: true }),
+    FileSystem.deleteAsync(`${FileSystem.documentDirectory}actions-diagnostic-log.json`, { idempotent: true }),
+  ]);
 }

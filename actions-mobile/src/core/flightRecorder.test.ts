@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   getFlightEvents,
+  hydrateFlightEvents,
+  recordFlightEvent,
   recordBackendOp,
   recordCompletionSignal,
   recordInvariantCheck,
@@ -73,5 +75,14 @@ describe('flightRecorder', () => {
     const all = getFlightEvents();
     expect(all.length).toBe(1500);
     expect(all[0]?.name.includes('\n')).toBe(false);
+  });
+
+  it('drops raw error and network payloads from new and restored events', () => {
+    const privateText = 'private-title-123 with body measurements';
+    const event = recordFlightEvent('error', 'error_boundary', { meta: privateText, ok: false });
+    recordNetworkOp('open_food_facts', 50, false, privateText);
+    hydrateFlightEvents([{ ...event, meta: privateText }]);
+    expect(getFlightEvents().every(item => item.meta === undefined)).toBe(true);
+    expect(JSON.stringify(summarizeFlightLog())).not.toContain(privateText);
   });
 });

@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, Switch, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { addDays, localDateStr, parseLocalDate } from '../src/core/dateHelpers';
+import { dimensionIdsFor } from '../src/core/dimensions';
 import { HabitFrequency } from '../src/core/occurrenceEngine';
 import { habitsRepository, settingsRepository, HabitRecord } from '../src/db/launchRepositories';
-import { newPlanningId } from '../src/db/goalPlanning';
+import { loadDimensions, newPlanningId, type Dimension } from '../src/db/goalPlanning';
 import { syncHabitReminders } from '../src/native/notifications';
 import { Screen } from '../src/ui/Screen';
 import { Button } from '../src/ui/Button';
 import { Pressable } from '../src/ui/Pressable';
 import { PrototypeIcon } from '../src/ui/PrototypeIcon';
-import { GrowthAreaPicker } from '../src/ui/GrowthAreaPicker';
+import { DimensionPicker } from '../src/ui/DimensionPicker';
+import { Skeleton } from '../src/ui/Skeleton';
 import { COLORS } from '../src/theme/colors';
 import { RADII } from '../src/theme/radii';
 import { TYPOGRAPHY } from '../src/theme/typography';
@@ -44,7 +46,9 @@ export default function HabitCreateScreen() {
   const [name, setName] = useState('');
   const [cue, setCue] = useState('');
   const [tinyVersion, setTinyVersion] = useState('');
-  const [domain, setDomain] = useState<HabitRecord['domain']>('');
+  const [dimensions, setDimensions] = useState<Dimension[] | null>(null);
+  const [dimensionsError, setDimensionsError] = useState(false);
+  const [selectedDimensions, setSelectedDimensions] = useState<string[]>([]);
   const [scheduleMode, setScheduleMode] = useState<'daily' | 'weekly' | 'once'>('daily');
   const [oneOffDate, setOneOffDate] = useState(localDateStr);
   const [selectedDays, setSelectedDays] = useState<number[]>([1, 3, 5]);
@@ -79,6 +83,16 @@ export default function HabitCreateScreen() {
       .catch(() => setGlobalRemindersOn(false));
   }, [id]);
 
+  const refreshDimensions = useCallback(async () => {
+    try {
+      setDimensions(await loadDimensions());
+      setDimensionsError(false);
+    } catch {
+      setDimensionsError(true);
+    }
+  }, []);
+  useFocusEffect(useCallback(() => { void refreshDimensions(); }, [refreshDimensions]));
+
   useEffect(() => {
     if (!id) return;
     void habitsRepository.getById(id).then(habit => {
@@ -87,7 +101,7 @@ export default function HabitCreateScreen() {
       setName(habit.name);
       setCue(habit.cue ?? '');
       setTinyVersion(habit.tinyVersion ?? '');
-      setDomain(habit.domain);
+      setSelectedDimensions(dimensionIdsFor(habit));
       if (habit.frequency && habit.frequency.type !== 'daily') {
         setScheduleMode('weekly');
         setSelectedDays([...new Set(habit.frequency.days)].sort());
@@ -96,7 +110,7 @@ export default function HabitCreateScreen() {
       }
       setReminderEnabled(Boolean(habit.reminderEnabled && habit.reminderTime));
       setReminderTime(habit.reminderTime ?? '08:00');
-    }).finally(() => setLoading(false));
+    }).catch(() => setSaveError('Could not load this habit.')).finally(() => setLoading(false));
   }, [id]);
 
   function toggleDay(day: number) {
@@ -136,9 +150,11 @@ export default function HabitCreateScreen() {
         id: existing?.id ?? newPlanningId('habit'),
         name: clean,
         createdAt: existing?.createdAt ?? new Date().toISOString(),
+        createdLocalDate: existing ? existing.createdLocalDate : localDateStr(),
         cue: cue.trim(),
         tinyVersion: tinyVersion.trim(),
-        domain,
+        domain: existing?.domain ?? '',
+        dimensionIds: selectedDimensions,
         status: existing?.status ?? 'active',
         frequency,
         ...(scheduleMode === 'once' ? { oneOffDate } : {}),
@@ -210,9 +226,16 @@ export default function HabitCreateScreen() {
         accessibilityLabel="Tiny version"
         style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
-      <GrowthAreaPicker label="Activity category (optional)" selected={domain} onSelect={value => {
-        if (value === 'body' || value === 'strategy' || value === 'knowledge') setDomain(domain === value ? '' : value);
-      }} style={{ marginBottom: 4 }} />
+      {dimensionsError ? (
+        <View>
+          <Text accessibilityRole="alert" style={{ color: COLORS.muted }}>Could not load dimensions.</Text>
+          <Button label="Retry dimensions" secondary onPress={() => void refreshDimensions()} />
+        </View>
+      ) : dimensions && !loading ? (
+        <DimensionPicker items={dimensions} selectedIds={selectedDimensions} onToggle={value => {
+          setSelectedDimensions(current => current.includes(value) ? current.filter(id => id !== value) : [...current, value]);
+        }} />
+      ) : <Skeleton height={48} />}
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 }}>{existing?.oneOffDate ? 'One-off action' : existing ? 'Schedule changes start tomorrow' : 'Schedule'}</Text>
       {!existing?.oneOffDate ? <>
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: scheduleMode === 'weekly' ? 12 : 4 }}>

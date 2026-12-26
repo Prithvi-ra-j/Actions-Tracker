@@ -9,6 +9,7 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0d0d0c",
     "icon": "./assets/icon.png",
+    "plugins": ["./plugins/with-local-data-backup-rules"],
     "ios": {
       "supportsTablet": false,
       "infoPlist": {
@@ -17,6 +18,7 @@
     },
     "android": {
       "package": "com.actionstracker.app",
+      "allowBackup": false,
       "backgroundColor": "#0d0d0c",
       "adaptiveIcon": {
         "backgroundColor": "#0d0d0c",

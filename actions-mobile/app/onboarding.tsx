@@ -5,6 +5,7 @@ import {
   commitOnboarding, loadOnboardingDraft, saveOnboardingDraft,
 } from '../src/db/onboardingCommit';
 import type { OnboardingDraft } from '../src/db/onboardingCommit';
+import { prepareHabitReminders, syncHabitReminders } from '../src/native/notifications';
 import { AppText as Text } from '../src/ui/AppText';
 import { Button } from '../src/ui/Button';
 import { PlanningField, planningStyles as styles } from '../src/ui/PlanningForm';
@@ -22,7 +23,8 @@ export default function OnboardingScreen() {
 
   const load = useCallback(async () => {
     try {
-      setDraft(await loadOnboardingDraft());
+      const saved = await loadOnboardingDraft();
+      setDraft(saved);
       setError('');
     } catch {
       setError('Could not open your plan.');
@@ -31,7 +33,9 @@ export default function OnboardingScreen() {
   useEffect(() => {
     let active = true;
     void loadOnboardingDraft().then(value => {
-      if (active) setDraft(value);
+      if (active) {
+        setDraft(value);
+      }
     }).catch(() => {
       if (active) setError('Could not open your plan.');
     });
@@ -54,7 +58,13 @@ export default function OnboardingScreen() {
     setError('');
     try {
       await autosave.current;
-      await commitOnboarding(value);
+      let accepted = value;
+      if (value.action.trim() && value.repeat && value.reminder) {
+        const granted = await prepareHabitReminders().catch(() => false);
+        accepted = { ...value, reminder: granted };
+      }
+      await commitOnboarding(accepted);
+      if (accepted.action.trim() && accepted.repeat && accepted.reminder) void syncHabitReminders().catch(() => undefined);
       router.replace('/(tabs)/today');
     } catch {
       setError('Could not save your plan. Try again.');
@@ -64,6 +74,7 @@ export default function OnboardingScreen() {
     }
   }
 
+  const routineMode = draft?.mode === 'routine';
   return (
     <Screen>
       <View style={styles.stack}>
@@ -71,12 +82,22 @@ export default function OnboardingScreen() {
         {error ? <Text accessibilityRole="alert" style={styles.muted}>{error}</Text> : null}
         {draft ? (
           <>
-            <PlanningField label="What would you like to work toward?" value={draft.goal} onChangeText={goal => update({ goal })} maxLength={120} editable={!busy} />
-            {draft.goal.trim() ? <PlanningField label="Why it matters (optional)" value={draft.why} onChangeText={why => update({ why })} maxLength={500} editable={!busy} /> : null}
+            <Button label={routineMode ? 'Start with a goal instead' : 'Start with a routine instead'} secondary disabled={busy} onPress={() => update({ mode: routineMode ? 'goal' : 'routine' })} />
+            {routineMode ? (
+              <PlanningField label="Routine name (optional)" value={draft.routine ?? ''} onChangeText={routine => update({ routine })} maxLength={120} editable={!busy} />
+            ) : (
+              <>
+                <PlanningField label="What would you like to work toward?" value={draft.goal} onChangeText={goal => update({ goal })} maxLength={120} editable={!busy} />
+                {draft.goal.trim() ? <PlanningField label="Why it matters (optional)" value={draft.why} onChangeText={why => update({ why })} maxLength={500} editable={!busy} /> : null}
+              </>
+            )}
             <PlanningField label="Your first action (optional)" value={draft.action} onChangeText={action => update({ action })} maxLength={120} editable={!busy} />
             {draft.action.trim() ? <Button label={draft.repeat ? 'Schedule · Daily' : 'Schedule · Today only'} secondary disabled={busy} onPress={() => update({ repeat: !draft.repeat })} /> : null}
-            <Button label={busy ? 'Saving…' : 'Go to Today'} disabled={busy} onPress={() => void finish(draft)} />
-            {draft.goal.trim() || draft.action.trim() ? <Button label="Explore first" secondary disabled={busy} onPress={() => void finish(emptyDraft)} /> : null}
+            {draft.repeat && draft.action.trim() ? <Button label={`8:00 AM reminder · ${draft.reminder ? 'On' : 'Off'}`} secondary disabled={busy} onPress={() => update({ reminder: !draft.reminder })} /> : null}
+            <Button label={busy ? 'Saving…' : 'Go to Today'} disabled={busy} onPress={() => void finish({
+              ...draft, goal: routineMode ? '' : draft.goal, routine: routineMode ? draft.routine : '',
+            })} />
+            {draft.goal.trim() || draft.routine?.trim() || draft.action.trim() ? <Button label="Explore first" secondary disabled={busy} onPress={() => void finish(emptyDraft)} /> : null}
           </>
         ) : error ? <Button label="Retry" onPress={() => void load()} /> : <Skeleton height={160} />}
       </View>

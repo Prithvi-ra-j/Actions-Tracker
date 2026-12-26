@@ -1,4 +1,4 @@
-import { Component, ErrorInfo, ReactNode } from 'react';
+import { Component, ReactNode } from 'react';
 import { Platform, Share, View } from 'react-native';
 import Constants from 'expo-constants';
 import { recordFlightEvent } from '../core/flightRecorder';
@@ -12,25 +12,19 @@ import { Button } from './Button';
 export const LAST_CRASH_KEY = 'lastCrashReport';
 
 type Props = { children: ReactNode };
-type State = { hasError: boolean; errorMessage: string; componentStack: string };
+type State = { hasError: boolean };
 
 export class ErrorBoundary extends Component<Props, State> {
-  state: State = { hasError: false, errorMessage: '', componentStack: '' };
+  state: State = { hasError: false };
 
-  static getDerivedStateFromError(error: Error): Partial<State> {
-    return {
-      hasError: true,
-      errorMessage: error?.message || 'Unexpected error',
-    };
+  static getDerivedStateFromError(): State {
+    return { hasError: true };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  componentDidCatch() {
     const version = Constants.expoConfig?.version ?? 'unknown';
     const build = Constants.expoConfig?.android?.versionCode ?? Constants.expoConfig?.ios?.buildNumber ?? 'dev';
-    const message = error?.message || 'Unexpected error';
-    const stack = info?.componentStack ?? '';
-    this.setState({ errorMessage: message, componentStack: stack });
-    recordFlightEvent('error', 'error_boundary', { ok: false, meta: message });
+    recordFlightEvent('error', 'error_boundary', { ok: false });
     void settingsRepository.create({
       id: LAST_CRASH_KEY,
       key: LAST_CRASH_KEY,
@@ -38,14 +32,12 @@ export class ErrorBoundary extends Component<Props, State> {
         at: new Date().toISOString(),
         version: `${version} (${build})`,
         platform: `${Platform.OS} ${String(Platform.Version)}`,
-        message,
-        stack: stack.trim().slice(0, 600),
       },
     }).catch(() => undefined);
   }
 
   private handleReset = () => {
-    this.setState({ hasError: false, errorMessage: '', componentStack: '' });
+    this.setState({ hasError: false });
   };
 
   private handleShare = () => {
@@ -55,8 +47,7 @@ export class ErrorBoundary extends Component<Props, State> {
       `Actions crash report`,
       `Version: ${version} (${build})`,
       `Platform: ${Platform.OS} ${String(Platform.Version)}`,
-      `Error: ${this.state.errorMessage}`,
-      this.state.componentStack.trim().slice(0, 600),
+      'Error: Unexpected display error',
     ].filter(Boolean).join('\n');
     void Share.share({ message: details }).catch(() => undefined);
   };

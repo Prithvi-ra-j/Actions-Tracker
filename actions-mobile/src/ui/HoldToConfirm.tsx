@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { COLORS } from '../theme/colors';
@@ -9,6 +9,7 @@ import { RADII } from '../theme/radii';
 import { AppText as Text } from './AppText';
 import { PrototypeIcon } from './PrototypeIcon';
 import { heavyHaptic } from '../native/haptics';
+import { Button } from './Button';
 
 export function HoldToConfirm({
   label,
@@ -51,14 +52,15 @@ export function HoldToConfirm({
     });
 
   return (
-    <GestureDetector gesture={gesture}>
+    <View style={{ gap: 8 }}>
+      <GestureDetector gesture={gesture}>
       <View
         accessibilityRole="button"
         accessibilityLabel={`${label}. Hold for 600 milliseconds to confirm.`}
         accessibilityHint="Long press for 600 milliseconds to confirm"
         accessibilityActions={[{ name: 'longpress', label: `Confirm ${label}` }]}
         onAccessibilityAction={event => {
-          if (event.nativeEvent.actionName === 'longpress') void confirm();
+          if (event.nativeEvent.actionName === 'longpress') openConfirmation();
         }}
         style={{
           minHeight: 48,
@@ -93,6 +95,16 @@ export function HoldToConfirm({
           {holding ? 'Keep holding…' : label}
         </Text>
       </View>
-    </GestureDetector>
+      </GestureDetector>
+      <Button label="Confirm without holding" accessibilityLabel={`Review confirmation for ${label}`} secondary onPress={openConfirmation} />
+    </View>
   );
+
+  function openConfirmation() {
+    const action = label.replace(/^Hold to /i, '');
+    Alert.alert('Confirm action', `Do you want to ${action}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Confirm', style: destructive ? 'destructive' : 'default', onPress: () => void confirm() },
+    ], { cancelable: true });
+  }
 }

@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getExerciseLibrary, getFoodSuggestions, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry, validatePlan } from './bodyTracking';
 
 const getDatabaseMock = vi.hoisted(() => vi.fn());
-const gymSessionsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
-const logsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
-const factsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn() }));
+const gymSessionsRepositoryMock = vi.hoisted(() => ({ read: vi.fn() }));
+const logsRepositoryMock = vi.hoisted(() => ({ read: vi.fn() }));
+const factsRepositoryMock = vi.hoisted(() => ({ read: vi.fn() }));
 
-vi.mock('./sqlite', () => ({ getDatabase: getDatabaseMock }));
+vi.mock('./sqlite', () => ({ getDatabase: getDatabaseMock, markSnapshotDirty: vi.fn() }));
 vi.mock('./launchRepositories', () => ({
   settingsRepository: { getById: vi.fn(), create: vi.fn() },
   gymSessionsRepository: gymSessionsRepositoryMock,
@@ -18,9 +18,9 @@ vi.mock('../core/dataEvents', () => ({ notifyActivityChanged: vi.fn() }));
 describe('body workout tracking', () => {
   beforeEach(() => {
     getDatabaseMock.mockReset();
-    gymSessionsRepositoryMock.getById.mockReset();
-    logsRepositoryMock.getById.mockReset();
-    factsRepositoryMock.getById.mockReset();
+    gymSessionsRepositoryMock.read.mockReset();
+    logsRepositoryMock.read.mockReset();
+    factsRepositoryMock.read.mockReset();
   });
 
   it('upgrades legacy aggregate exercise records into per-set rows', () => {
@@ -221,9 +221,9 @@ describe('body workout tracking', () => {
       supportingFactIds: ['workout_existing_fact'],
       createdAt: '2026-12-12T10:00:00.000Z',
     };
-    gymSessionsRepositoryMock.getById.mockResolvedValueOnce(existing);
-    logsRepositoryMock.getById.mockResolvedValueOnce({ id: 'workout_existing_log', createdAt: existing.createdAt });
-    factsRepositoryMock.getById.mockResolvedValueOnce({ id: 'workout_existing_fact', recordedAt: existing.createdAt });
+    gymSessionsRepositoryMock.read.mockResolvedValueOnce(existing);
+    logsRepositoryMock.read.mockResolvedValueOnce(null).mockResolvedValueOnce({ id: 'workout_existing_log', createdAt: existing.createdAt });
+    factsRepositoryMock.read.mockResolvedValueOnce({ id: 'workout_existing_fact', recordedAt: existing.createdAt });
     const runAsync = vi.fn().mockResolvedValue({ changes: 1 });
     getDatabaseMock.mockResolvedValue({
       withExclusiveTransactionAsync: vi.fn(async callback => callback({ runAsync })),

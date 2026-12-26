@@ -48,7 +48,7 @@ type BarProps = TabBarProps & {
 
 function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, quickLogOpen, setQuickLogOpen, onBarHeight }: BarProps) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const compact = width < 360;
   const osReduced = useReducedMotion();
   const { liteMotion } = useMotionPreference();
@@ -63,7 +63,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   const pillWidth = useSharedValue(0);
   const pillOpacity = useSharedValue(0);
   const quickSize = compact ? 52 : 56;
-  const dockHeight = compact ? 58 : 62;
+  const dockHeight = fontScale >= 1.35 ? 76 : compact ? 58 : 62;
   const dockInset = 5;
 
   useEffect(() => {
@@ -223,7 +223,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
           >
             {items.map((item, index) => {
               const selected = index === activeIndex;
-              const label = compact && item.key === 'stats' ? 'Stats' : item.title;
+              const label = (compact || fontScale >= 1.35) && item.key === 'stats' ? 'Stats' : item.title;
               return (
                 <View key={item.key} style={{ flex: 1, minWidth: 0 }}>
                   <Pressable
@@ -252,10 +252,9 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                       <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.disabledText} />
                     )}
                     <Text
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.82}
-                      style={{ color: selected ? COLORS.cream : COLORS.disabledText, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: compact ? 10 : 10.5, letterSpacing: 0.1 }}
+                      numberOfLines={fontScale >= 1.35 ? 2 : 1}
+                      maxFontSizeMultiplier={1.6}
+                      style={{ color: selected ? COLORS.cream : COLORS.disabledText, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12, textAlign: 'center' }}
                     >
                       {label}
                     </Text>

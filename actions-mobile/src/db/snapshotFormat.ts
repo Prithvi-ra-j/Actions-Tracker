@@ -56,8 +56,12 @@ export function isDatabaseSnapshot(value: unknown): value is DatabaseSnapshot {
       seen.add(row.key);
       try {
         const record = JSON.parse(row.data) as Record<string, unknown> | null;
-        return !!record && typeof record === 'object' && !Array.isArray(record) &&
-          (record[keyColumnForStore(store)] ?? record.id) === row.key;
+        if (!record || typeof record !== 'object' || Array.isArray(record) || (record[keyColumnForStore(store)] ?? record.id) !== row.key) return false;
+        if (store === 'relations' && (record.type === 'goal_action' || record.type === 'goal_workout')) {
+          return typeof record.sourceId === 'string' && record.sourceId.trim().length > 0 &&
+            typeof record.targetId === 'string' && record.targetId.trim().length > 0;
+        }
+        return true;
       } catch {
         return false;
       }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Platform, ScrollView, Share, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -28,14 +28,13 @@ import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import {
   captureDatabaseSnapshot,
-  clearDatabaseSnapshots,
   createDatabaseBackup,
+  eraseSavedData,
   importBackupPayload,
   listDatabaseSnapshots,
   readDatabaseSnapshot,
 } from '../../src/db/snapshots';
 import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
-import { LAUNCH_STORES } from '../../src/db/schema';
 import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
 import { computeTodayMetrics } from '../../src/core/activityMetrics';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
@@ -64,6 +63,7 @@ export default function SettingsScreen() {
   const [lastCrash, setLastCrash] = useState<Record<string, unknown> | null>(null);
   const [flightStats, setFlightStats] = useState(() => summarizeFlightLog());
   const [eraseArmed, setEraseArmed] = useState(false);
+  const erasePending = useRef(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
   const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
@@ -131,8 +131,9 @@ export default function SettingsScreen() {
         await settingsRepository.create({ id: 'remindersEnabled', key: 'remindersEnabled', value: true });
         await syncHabitReminders();
       } else {
-        await cancelHabitReminders();
         await settingsRepository.create({ id: 'remindersEnabled', key: 'remindersEnabled', value: false });
+        setReminders(false);
+        await cancelHabitReminders();
       }
       setReminders(value);
     } catch {
@@ -248,28 +249,25 @@ export default function SettingsScreen() {
   }
 
   async function eraseEverything() {
+    if (erasePending.current || backupBusy || exporting || inDemoDb) return;
+    erasePending.current = true;
     setBackupBusy(true);
     setBackupMessage(null);
     try {
-      const db = await getDatabase();
-      await db.withExclusiveTransactionAsync(async transaction => {
-        for (const store of LAUNCH_STORES) await transaction.runAsync(`DELETE FROM ${store}`);
-      });
-      const exportUri = `${FileSystem.documentDirectory}actions-tracker-export.json`;
-      await Promise.all([
-        cancelHabitReminders(),
-        clearDatabaseSnapshots(),
-        wipeFlightLog(),
-        FileSystem.deleteAsync(exportUri, { idempotent: true }),
-      ]);
+      await wipeFlightLog();
+      await eraseSavedData(await getDatabase());
+      await cancelHabitReminders();
       notifyActivityChanged();
       setBackupCount(0);
       setSnapshotFiles([]);
+      setReminders(false);
+      setLastCrash(null);
       setEraseArmed(false);
       setBackupMessage('All app data and local backups were erased.');
     } catch {
       setBackupMessage('Could not erase all data. Please try again.');
     } finally {
+      erasePending.current = false;
       setBackupBusy(false);
     }
   }
@@ -296,8 +294,7 @@ export default function SettingsScreen() {
         `At: ${String(lastCrash.at ?? '')}`,
         `Version: ${String(lastCrash.version ?? `${appVersion} (${buildNumber})`)}`,
         `Platform: ${String(lastCrash.platform ?? `${Platform.OS} ${String(Platform.Version)}`)}`,
-        `Error: ${String(lastCrash.message ?? 'Unknown error')}`,
-        String(lastCrash.stack ?? ''),
+        'Error: Unexpected display error',
       ].filter(Boolean).join('\n');
       await Share.share({ message });
     } catch {
@@ -338,9 +335,13 @@ export default function SettingsScreen() {
   }
 
   async function clearDiagnosticLog() {
-    await wipeFlightLog();
-    setFlightStats(summarizeFlightLog());
-    setBackupMessage('Diagnostic log cleared.');
+    try {
+      await wipeFlightLog();
+      setFlightStats(summarizeFlightLog());
+      setBackupMessage('Diagnostic log cleared.');
+    } catch {
+      setBackupMessage('Could not clear the saved diagnostic log.');
+    }
   }
 
   async function exportAnonymousSummary() {
@@ -455,7 +456,7 @@ export default function SettingsScreen() {
         <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy} /></View>
         {backupMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{backupMessage}</Text> : null}
       </View>
-      <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting} />
+      <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting || backupBusy} />
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Widget preview</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
@@ -510,13 +511,13 @@ export default function SettingsScreen() {
       ) : null}
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Erase everything</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes local records and all automatic snapshots. Export anything you want to keep first.</Text>
+        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes records and snapshots stored by Actions. Copies you already saved or shared are kept by their destination.</Text>
         {eraseArmed ? (
           <View style={{ gap: 8 }}>
             <HoldToConfirm label="Hold to erase all data" destructive onConfirm={() => void eraseEverything()} />
             <Button label="Cancel" secondary disabled={backupBusy} onPress={() => setEraseArmed(false)} />
           </View>
-        ) : <Button label="Erase all data" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy} style={{ borderColor: COLORS.accentBorder }} textStyle={{ color: COLORS.danger }} />}
+        ) : <Button label="Erase all data" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy || exporting || inDemoDb} style={{ borderColor: COLORS.accentBorder }} textStyle={{ color: COLORS.danger }} />}
       </View>
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Privacy & food data licenses</Text>
@@ -536,9 +537,9 @@ export default function SettingsScreen() {
       </View>
       <Modal visible={importOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!backupBusy) { setImportOpen(false); setPendingImport(null); } }}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.overlay }}>
-          <View style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: Math.max(insets.bottom, SPACE.lg), maxHeight: '85%' }}>
+          <View accessibilityViewIsModal style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: Math.max(insets.bottom, SPACE.lg), maxHeight: '85%' }}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>
+              <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>
                 {pendingImport ? 'Confirm import' : 'Import backup'}
               </Text>
               {pendingImport ? (
@@ -556,13 +557,9 @@ export default function SettingsScreen() {
                     <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 13, marginTop: 4 }}>Total records: {pendingImport.summary.total}</Text>
                   </View>
                   {importError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>{importError}</Text> : null}
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <View style={{ flex: 1 }}>
-                      <Button label="Back" secondary disabled={backupBusy} onPress={() => setPendingImport(null)} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Button label={backupBusy ? 'Importing…' : 'Import & replace'} disabled={backupBusy} onPress={() => void confirmImport()} />
-                    </View>
+                  <View style={{ gap: SPACE.sm }}>
+                    <Button label={backupBusy ? 'Importing…' : 'Import & replace'} disabled={backupBusy} onPress={() => void confirmImport()} />
+                    <Button label="Back" secondary disabled={backupBusy} onPress={() => setPendingImport(null)} />
                   </View>
                 </>
               ) : (

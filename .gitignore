@@ -79,6 +79,10 @@ Actions_ motion prototype.html
 /kuvera-nav-and-actions-design-report.md
 
 # Local documentation edits
+# Start with docs/local/ACTIONS-PACK-PROGRESS.md for the pack handoff if present.
+/docs/local/
+/docs/ACTIONS-PACK-EXECUTION.md
+/docs/actions-mobile/PRIVACY.md
 /actions-mobile/DECISIONS.md
 /docs/ActionsTracker_Calibration_Design.md
 /docs/INVENTORY.md

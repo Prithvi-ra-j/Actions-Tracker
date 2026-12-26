@@ -12,8 +12,7 @@ import * as Notifications from 'expo-notifications';
 import { COLORS } from '../src/theme/colors';
 import { MotionPreferenceProvider } from '../src/theme/MotionPreference';
 import { ErrorBoundary } from '../src/ui/ErrorBoundary';
-import { completeReminderHabit, syncHabitReminders } from '../src/native/notifications';
-import { localDateStr } from '../src/core/dateHelpers';
+import { completeReminderHabit, snoozeHabitReminder, syncHabitReminders } from '../src/native/notifications';
 import { getDatabase } from '../src/db/sqlite';
 import { flushDatabaseSnapshot } from '../src/db/snapshots';
 import { flushFlightLog, initFlightLog } from '../src/db/flightRecorderStorage';
@@ -35,24 +34,11 @@ export default function RootLayout() {
       if ((action === 'DONE' || action === 'TINY') && typeof habitId === 'string') {
         await completeReminderHabit(
           habitId,
-          localDateStr(new Date(response.notification.date)),
+          response.notification.date,
           action === 'TINY' ? 'tiny' : 'full',
         ).catch(() => undefined);
       }
-      if (action === 'SNOOZE') {
-        void Notifications.scheduleNotificationAsync({
-          content: {
-            title: 'Actions',
-            body: 'You have an action planned.',
-            categoryIdentifier: 'habit_reminder',
-            data: { habitId },
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
-            seconds: 600,
-          },
-        });
-      }
+      if (action === 'SNOOZE' && typeof habitId === 'string') await snoozeHabitReminder(habitId).catch(() => undefined);
       if (active && action !== 'SNOOZE') {
         if (typeof habitId === 'string') router.push({ pathname: '/habit/[id]', params: { id: habitId } });
         else router.push('/(tabs)/today');
@@ -70,7 +56,7 @@ export default function RootLayout() {
     recordFlightEvent('lifecycle', 'app_boot', { ok: true });
     const subscription = AppState.addEventListener('change', state => {
       recordFlightEvent('lifecycle', `app_${state}`, { ok: true });
-      if (state === 'active') void syncHabitReminders().catch(() => undefined);
+      if (state === 'active') void syncHabitReminders({ background: true }).catch(() => undefined);
       if (state === 'background' || state === 'inactive') {
         void (async () => {
           await flushFlightLog().catch(() => undefined);

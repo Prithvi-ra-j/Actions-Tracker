@@ -1,7 +1,7 @@
 import { localDateStr, parseLocalDate } from '../core/dateHelpers';
 import { notifyActivityChanged } from '../core/dataEvents';
 import { DocumentRecord } from './repositories';
-import { getDatabase } from './sqlite';
+import { getDatabase, markSnapshotDirty } from './sqlite';
 import { factsRepository, gymSessionsRepository, logsRepository, settingsRepository } from './launchRepositories';
 
 export const NUTRITION_FIELDS = [
@@ -780,6 +780,7 @@ export async function saveWorkoutEntry(input: WorkoutEntryInput): Promise<Workou
       JSON.stringify(fact),
     );
   });
+  markSnapshotDirty(db);
   notifyActivityChanged();
   return session;
 }
@@ -787,22 +788,22 @@ export async function saveWorkoutEntry(input: WorkoutEntryInput): Promise<Workou
 export async function updateWorkoutEntry(id: string, input: WorkoutEntryInput): Promise<WorkoutEntry> {
   if (!id) throw new Error('A workout ID is required.');
   requireDate(input.date);
-  const existing = await gymSessionsRepository.getById(id) as WorkoutEntry | null;
-  if (!existing) throw new Error('This workout is no longer available.');
   const exercises = normalizeWorkoutExercises(input.exercises);
-  const factId = existing.supportingFactIds?.[0] || `${id}_fact`;
   const logId = `${id}_log`;
-  const [existingLog, existingFact] = await Promise.all([
-    logsRepository.getById(logId),
-    factsRepository.getById(factId),
-  ]);
-  const createdAt = typeof existing.createdAt === 'string' ? existing.createdAt : new Date().toISOString();
-  const { session: updatedSession, log, fact } = createWorkoutRecords(input, id, createdAt, exercises, factId);
-  const session = { ...existing, ...updatedSession };
-  const logRecord = { ...existingLog, ...log, id: existingLog?.id ?? logId };
-  const factRecord = { ...existingFact, ...fact };
   const db = await getDatabase();
+  let session!: WorkoutEntry;
   await db.withExclusiveTransactionAsync(async transaction => {
+    const existing = await gymSessionsRepository.read(transaction, id) as WorkoutEntry | null;
+    if (!existing) throw new Error('This workout is no longer available.');
+    const factId = existing.supportingFactIds?.[0] || `${id}_fact`;
+    const legacyLog = await logsRepository.read(transaction, id);
+    const existingLog = legacyLog?.type === 'gym_session' ? legacyLog : await logsRepository.read(transaction, logId);
+    const existingFact = await factsRepository.read(transaction, factId);
+    const createdAt = typeof existing.createdAt === 'string' ? existing.createdAt : new Date().toISOString();
+    const { session: updatedSession, log, fact } = createWorkoutRecords(input, id, createdAt, exercises, factId);
+    session = { ...existing, ...updatedSession };
+    const logRecord = { ...existingLog, ...log, id: existingLog?.id ?? logId };
+    const factRecord = { ...existingFact, ...fact };
     const result = await transaction.runAsync(
       'UPDATE gymSessions SET date = ?, axis = ?, data = ? WHERE id = ?',
       session.date,
@@ -828,6 +829,7 @@ export async function updateWorkoutEntry(id: string, input: WorkoutEntryInput): 
       JSON.stringify(factRecord),
     );
   });
+  markSnapshotDirty(db);
   notifyActivityChanged();
   return session;
 }

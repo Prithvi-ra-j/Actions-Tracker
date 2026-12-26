@@ -59,6 +59,7 @@ describe('evidence log actions', () => {
     expect(state.statements.map(statement => statement.sql)).toEqual([
       'DELETE FROM logs WHERE id = ?',
       'DELETE FROM gymSessions WHERE id = ?',
+      "DELETE FROM relations WHERE targetId = ? AND type = 'goal_workout'",
       'DELETE FROM facts WHERE id = ?',
     ]);
   });

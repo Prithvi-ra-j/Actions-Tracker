@@ -8,8 +8,8 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { addDays, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
 import { isWithinGraceWindow } from '../../src/core/occurrenceEngine';
 import { completeHabitCheckIn, reopenHabitCheckIn } from '../../src/db/habitProof';
-import { changePlannedActions, setActionRestDay } from '../../src/db/actionSchedule';
-import { habitsRepository, occurrencesRepository, HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
+import { changePlannedActions, deleteAction, setActionRestDay, setActionStatus, undoPlannedActions, type PlannedActionChange } from '../../src/db/actionSchedule';
+import { HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { syncHabitReminders } from '../../src/native/notifications';
 import { successHaptic } from '../../src/native/haptics';
@@ -51,6 +51,7 @@ export default function HabitDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [scheduleUndo, setScheduleUndo] = useState<{ message: string; changes: PlannedActionChange[] } | null>(null);
   const today = localDateStr();
 
   const load = useCallback(async () => {
@@ -87,29 +88,49 @@ export default function HabitDetailScreen() {
     if (!occurrence) return;
     setSaveError(null);
     try {
-      await changePlannedActions([occurrence.id], change);
+      const changes = await changePlannedActions([occurrence.id], change);
+      if (changes.length) setScheduleUndo({ message: change === 'skip' ? 'Action skipped.' : 'Action moved to tomorrow.', changes });
       await load();
     } catch {
       setSaveError('Could not update the schedule. Try again.');
     }
   }
 
+  async function undoSchedule() {
+    if (!scheduleUndo) return;
+    setSaveError(null);
+    try {
+      if (!await undoPlannedActions(scheduleUndo.changes)) setSaveError('This action already changed.');
+      setScheduleUndo(current => current === scheduleUndo ? null : current);
+      await load();
+    } catch {
+      setSaveError('Could not undo the schedule change. Try again.');
+    }
+  }
+
   async function setStatus(nextStatus: HabitRecord['status']) {
     if (!habit) return;
-    await habitsRepository.update({ ...habit, status: nextStatus });
-    void syncHabitReminders().catch(() => undefined);
-    await load();
+    setSaveError(null);
+    try {
+      await setActionStatus(habit.id, nextStatus);
+      void syncHabitReminders().catch(() => undefined);
+      await load();
+    } catch {
+      setSaveError('Could not update this action. Try again.');
+    }
   }
 
   async function deletePermanently() {
     if (!habit) return;
-    for (const occ of occurrences) {
-      await occurrencesRepository.delete(occ.id);
+    setSaveError(null);
+    try {
+      await deleteAction(habit.id);
+      void syncHabitReminders().catch(() => undefined);
+      if (router.canGoBack()) router.back();
+      else router.replace('/(tabs)/habits');
+    } catch {
+      setSaveError('Could not delete this action. Try again.');
     }
-    await habitsRepository.delete(habit.id);
-    void syncHabitReminders().catch(() => undefined);
-    if (router.canGoBack()) router.back();
-    else router.replace('/(tabs)/habits');
   }
 
   const last14Days = useMemo(() => Array.from({ length: 14 }, (_, index) => subtractDays(today, 13 - index)), [today]);
@@ -118,9 +139,9 @@ export default function HabitDetailScreen() {
     const windowOccs = occurrences.filter(item => last7Days.includes(item.scheduledFor.slice(0, 10)));
     const full = windowOccs.filter(item => item.status === 'completed' && item.completionVersion !== 'tiny').length;
     const tiny = windowOccs.filter(item => item.status === 'completed' && item.completionVersion === 'tiny').length;
-    const rest = windowOccs.filter(item => item.status === 'excused').length;
+    const excused = windowOccs.filter(item => item.status === 'excused').length;
     const planned = windowOccs.filter(item => item.status !== 'excused').length;
-    return { full, tiny, rest, completed: full + tiny, planned };
+    return { full, tiny, excused, completed: full + tiny, planned };
   }, [last7Days, occurrences]);
   const recentEditable = useMemo(() => [subtractDays(today, 2), subtractDays(today, 1), today], [today]);
   const completedToday = occurrences.some(item => item.scheduledFor === today && item.status === 'completed');
@@ -159,6 +180,10 @@ export default function HabitDetailScreen() {
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10 }}>{scheduleLabel(habit)}</Text>
       {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
+      {scheduleUndo ? <View style={{ gap: 8 }}>
+        <Text accessibilityLiveRegion="polite" style={{ color: COLORS.text }}>{scheduleUndo.message}</Text>
+        <Button label="Undo schedule change" secondary onPress={() => void undoSchedule()} />
+      </View> : null}
       {habit.status === 'active' && occurrences.some(item => item.scheduledFor === today && (item.status === 'expected' || item.status === 'unknown')) ? (
         <View style={{ gap: 8, marginTop: 12 }}>
           <Button label="Move today's action to tomorrow" secondary onPress={() => void changeToday({ moveTo: addDays(today, 1) })} />
@@ -224,7 +249,7 @@ export default function HabitDetailScreen() {
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 9, height: 9, borderRadius: 4.5, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, backgroundColor: COLORS.surface2 }} />
-            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Rest ({last7Stats.rest})</Text>
+            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Excused ({last7Stats.excused})</Text>
           </View>
         </View>
       </View>
@@ -239,12 +264,13 @@ export default function HabitDetailScreen() {
             const status = occurrence?.status ?? 'none';
             const done = status === 'completed';
             const isRest = status === 'excused';
+            const excusedLabel = occurrence?.reason === 'action_inactive' ? 'Paused' : 'Excused';
             const label = date === today ? 'Today' : date === subtractDays(today, 1) ? 'Yesterday' : friendlyDate(date).split(',')[0] ?? '2d ago';
             return (
               <Pressable
                 key={date}
                 disabled={isRest}
-                accessibilityLabel={`${friendlyDate(date)}: ${STATUS_LABELS[status] ?? 'no entry'}. ${isRest ? 'Rest day locked.' : done ? 'Tap to mark incomplete.' : 'Tap to mark done.'}`}
+                accessibilityLabel={`${friendlyDate(date)}: ${isRest ? excusedLabel : STATUS_LABELS[status] ?? 'no entry'}. ${isRest ? '' : done ? 'Tap to mark incomplete.' : 'Tap to mark done.'}`}
                 onPress={() => void toggleDay(date)}
                 style={{
                   flex: 1,
@@ -261,7 +287,7 @@ export default function HabitDetailScreen() {
               >
                 <Text style={{ color: done ? COLORS.accent : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>{label}</Text>
                 <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>
-                  {isRest ? 'Rest' : done ? 'Done' : 'Tap'}
+                  {isRest ? excusedLabel : done ? 'Done' : 'Tap'}
                 </Text>
               </Pressable>
             );

@@ -25,6 +25,14 @@ describe('occurrenceEngine', () => {
     expect(getGraceState('2026-12-03', '2026-12-05').state).toBe('grace_day_two');
   });
 
+  it('counts local calendar days across the spring and fall clock changes', () => {
+    for (const [start, end] of [['2026-03-07', '2026-03-09'], ['2026-10-31', '2026-11-02']] as const) {
+      expect(getGraceState(start, end)).toEqual({ daysLate: 2, state: 'grace_day_two' });
+      expect(isWithinGraceWindow(start, end)).toBe(true);
+      expect(isWithinGraceWindow(end, start)).toBe(false);
+    }
+  });
+
   it('schedules a one-off action only on the chosen local date', () => {
     const action = { oneOffDate: '2028-02-29' };
     expect(isActionDue(action, '2028-02-29')).toBe(true);

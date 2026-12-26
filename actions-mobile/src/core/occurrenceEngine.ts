@@ -2,6 +2,7 @@ import { addDays, daysBetween, localDateStr, parseLocalDate, subtractDays } from
 
 export type HabitFrequency = { type: 'daily' } | { type: 'weekly' | 'custom'; days: number[] };
 export type ScheduleRevision = { effectiveOn: string; frequency: HabitFrequency };
+export type InactivePeriod = { from: string; until?: string };
 export type OccurrenceStatus = 'expected' | 'completed' | 'excused' | 'unknown' | 'missed';
 
 export function completeOccurrence<T extends { attribution?: { primary: string; secondary?: string; primaryShare?: number } }>(
@@ -40,14 +41,29 @@ export function isHabitDue(frequency: HabitFrequency | undefined, dayOfWeek: num
 
 export function isActionDue(action: {
   frequency?: HabitFrequency; oneOffDate?: string; scheduleRevisions?: ScheduleRevision[];
+  inactivePeriods?: InactivePeriod[];
 }, date: string): boolean {
   const day = parseLocalDate(date);
-  if (!day) return false;
+  if (!day || isActionInactiveOn(action, date)) return false;
   if (action.oneOffDate) return action.oneOffDate === date;
   const revisions = action.scheduleRevisions;
   const revision = revisions?.findLast(item => item.effectiveOn <= date);
   if (revisions?.length && !revision) return false;
   return isHabitDue(revision?.frequency ?? action.frequency, day.getDay());
+}
+
+export function isActionInactiveOn(action: { inactivePeriods?: InactivePeriod[] }, date: string): boolean {
+  return action.inactivePeriods?.some(period => period.from <= date && (!period.until || date < period.until)) ?? false;
+}
+
+export function applyInactivePeriod<T extends { scheduledFor: string; status: string; reason?: string | null }>(
+  occurrence: T, action: { inactivePeriods?: InactivePeriod[] } | undefined,
+): T {
+  const { status, reason } = occurrence;
+  const pending = status === 'expected' || status === 'unknown' || (status === 'missed' && reason !== 'skipped');
+  return pending && action && isActionInactiveOn(action, occurrence.scheduledFor.slice(0, 10))
+    ? { ...occurrence, status: 'excused', reason: 'action_inactive' }
+    : occurrence;
 }
 
 export function getGraceState(scheduledFor: string, currentDateStr: string): {
@@ -85,10 +101,17 @@ export type SettleHabitInput = {
   status: 'active' | 'paused' | 'archived';
   frequency?: HabitFrequency;
   createdAt?: string;
+  createdLocalDate?: string;
   scheduleChangedAt?: string;
   oneOffDate?: string;
   scheduleRevisions?: ScheduleRevision[];
+  inactivePeriods?: InactivePeriod[];
 };
+
+export function actionCreatedDate(action: { createdLocalDate?: string; createdAt?: string }) {
+  if (action.createdLocalDate && parseLocalDate(action.createdLocalDate)) return action.createdLocalDate;
+  return action.createdAt && Number.isFinite(Date.parse(action.createdAt)) ? localDateStr(new Date(action.createdAt)) : null;
+}
 
 export type SettleOccurrenceInput = {
   id: string;
@@ -136,10 +159,8 @@ export function settlePastOccurrences<T extends SettleOccurrenceInput>(input: {
   const cutoff = subtractDays(today, 3); // strictly past 2-day grace window
 
   for (const habit of habits) {
-    if (habit.status !== 'active') continue;
-    const createdDate = habit.createdAt && Number.isFinite(Date.parse(habit.createdAt))
-      ? localDateStr(new Date(habit.createdAt))
-      : null;
+    if (habit.status !== 'active' && !habit.inactivePeriods?.some(period => !period.until)) continue;
+    const createdDate = actionCreatedDate(habit);
     if (!createdDate) continue;
     const scheduleStart = !habit.scheduleRevisions?.length && habit.scheduleChangedAt && parseLocalDate(habit.scheduleChangedAt)
       ? habit.scheduleChangedAt

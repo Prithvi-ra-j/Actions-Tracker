@@ -1,7 +1,7 @@
 import { SQLiteRepository } from './sqlite';
 import { DocumentRecord } from './repositories';
 import type { HabitProof } from '../core/habitProof';
-import type { ScheduleRevision } from '../core/occurrenceEngine';
+import type { InactivePeriod, ScheduleRevision } from '../core/occurrenceEngine';
 
 export type HabitRecord = DocumentRecord & {
   name: string;
@@ -14,11 +14,14 @@ export type HabitRecord = DocumentRecord & {
   reminderEnabled?: boolean;
   reminderTime?: string;
   createdAt?: string;
+  createdLocalDate?: string;
   scheduleChangedAt?: string;
   secondaryDomain?: string;
   primaryShare?: number;
+  dimensionIds?: string[];
   oneOffDate?: string;
   scheduleRevisions?: ScheduleRevision[];
+  inactivePeriods?: InactivePeriod[];
 };
 
 export type OccurrenceRecord = DocumentRecord & {
@@ -29,7 +32,10 @@ export type OccurrenceRecord = DocumentRecord & {
   completionVersion?: 'full' | 'tiny';
   completionVersionText?: string | null;
   reason?: string | null;
+  rescheduledTo?: string;
+  reopenedAt?: number;
   proof?: HabitProof | null;
+  dimensionIds?: string[];
   attribution?: { primary: string; secondary?: string; primaryShare?: number };
 };
 
@@ -38,6 +44,7 @@ export type GoalTarget = { id: string; text: string; completed: boolean; complet
 export type GoalRecord = DocumentRecord & {
   title: string;
   domain: string;
+  secondaryDomain?: string;
   status: 'active' | 'paused' | 'completed' | 'archived';
   targets?: GoalTarget[];
   why?: string;

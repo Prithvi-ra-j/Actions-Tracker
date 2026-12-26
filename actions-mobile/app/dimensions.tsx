@@ -3,7 +3,6 @@ import { View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { dimensionsRepository, loadDimensions, newPlanningId } from '../src/db/goalPlanning';
 import type { Dimension } from '../src/db/goalPlanning';
-import { goalsRepository } from '../src/db/launchRepositories';
 import { AppText as Text } from '../src/ui/AppText';
 import { Button } from '../src/ui/Button';
 import { PlanningField, planningStyles as styles } from '../src/ui/PlanningForm';
@@ -19,7 +18,7 @@ export default function DimensionsScreen() {
   const pending = useRef(false);
   const load = useCallback(async () => {
     try {
-      setItems(await loadDimensions(await goalsRepository.getAll()));
+      setItems(await loadDimensions());
       setError('');
     } catch {
       setError('Could not load dimensions.');

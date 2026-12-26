@@ -1,7 +1,7 @@
 import { localDateStr } from '../core/dateHelpers';
+import { dimensionIdsFor, type DimensionAssignments } from '../core/dimensions';
 import { GROWTH_AREAS } from '../data/growthAreas';
-import { habitsRepository, relationsRepository } from './launchRepositories';
-import type { GoalRecord } from './launchRepositories';
+import { goalsRepository, habitsRepository, relationsRepository } from './launchRepositories';
 import type { DocumentRecord } from './repositories';
 import { getDatabase, markSnapshotDirty, SQLiteRepository } from './sqlite';
 
@@ -25,20 +25,23 @@ export function newPlanningId(prefix: string) {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}`;
 }
 
-export function goalDimensions(goal: GoalRecord): string[] {
-  return goal.dimensionIds ?? (goal.domain ? [goal.domain] : []);
-}
-
-export async function loadDimensions(goals: GoalRecord[]): Promise<Dimension[]> {
-  const saved = await dimensionsRepository.getAll();
+export async function loadDimensions(plans?: readonly DimensionAssignments[]): Promise<Dimension[]> {
+  const db = await getDatabase();
+  const saved = await dimensionsRepository.readAll(db);
+  const records = plans ?? (await Promise.all([goalsRepository.readAll(db), habitsRepository.readAll(db)])).flat();
   const legacyLabels = new Map<string, string>(GROWTH_AREAS.map(area => [area.key, area.label]));
   legacyLabels.set('discipline', 'Discipline');
-  const legacy = new Set(goals.flatMap(goalDimensions));
-  return [
-    ...saved,
-    ...[...legacy].filter(id => !saved.some(dimension => dimension.id === id))
-      .map(id => ({ id, label: legacyLabels.get(id) ?? id })),
-  ].sort((a, b) => a.label.localeCompare(b.label));
+  const retired = new Map([['creativity', 'Creation'], ['social', 'Connection']]);
+  const catalog = new Map(saved.map(dimension => [dimension.id, dimension]));
+  for (const record of records) {
+    const { domain, secondaryDomain } = record;
+    for (const id of [...dimensionIdsFor(record), ...dimensionIdsFor({ domain, secondaryDomain })]) {
+      if (catalog.has(id)) continue;
+      const retiredLabel = retired.get(id);
+      catalog.set(id, { id, label: legacyLabels.get(id) ?? retiredLabel ?? id, ...(retiredLabel ? { archived: true } : {}) });
+    }
+  }
+  return [...catalog.values()].sort((a, b) => a.label.localeCompare(b.label));
 }
 
 export function goalActionRelation(goalId: string, actionId: string) {
@@ -68,9 +71,12 @@ export async function setGoalWorkout(goalId: string, sessionId: string, linked: 
     id: `goal_workout:${JSON.stringify([goalId, sessionId])}`,
     sourceId: goalId, targetId: sessionId, type: 'goal_workout',
   };
-  if (!linked) return relationsRepository.delete(relation.id);
   const db = await getDatabase();
   await db.withExclusiveTransactionAsync(async transaction => {
+    if (!linked) {
+      await relationsRepository.remove(transaction, relation.id);
+      return;
+    }
     const goal = await transaction.getFirstAsync('SELECT id FROM goals WHERE id = ?', goalId);
     const session = await transaction.getFirstAsync('SELECT id FROM gymSessions WHERE id = ?', sessionId);
     if (!goal || !session) throw new Error('This goal or workout is no longer available.');
@@ -81,25 +87,27 @@ export async function setGoalWorkout(goalId: string, sessionId: string, linked: 
 
 export async function recentGoalWorkouts(goalId: string) {
   const db = await getDatabase();
-  const rows = await db.getAllAsync<{ data: string }>(`
-    SELECT data FROM gymSessions WHERE id IN (
+  const rows = await db.getAllAsync<{ data: string; source: string }>(`
+    SELECT session.data, CASE
+      WHEN EXISTS (SELECT 1 FROM logs WHERE id = session.id AND type = 'gym_session') THEN 'Quick Log'
+      WHEN EXISTS (SELECT 1 FROM logs WHERE id = session.id || '_log' AND type = 'gym_session') THEN 'Train'
+      ELSE 'Vitality'
+    END AS source FROM gymSessions session WHERE session.id IN (
       SELECT targetId FROM relations WHERE sourceId = ? AND type = 'goal_workout'
-    )
-    UNION
-    SELECT data FROM (
-      SELECT data FROM gymSessions ORDER BY date DESC, id DESC LIMIT 20
-    )
+      UNION SELECT id FROM (SELECT id FROM gymSessions ORDER BY date DESC, id DESC LIMIT 20)
+    ) ORDER BY session.date DESC, session.id DESC
   `, goalId);
-  return rows.map(row => JSON.parse(row.data) as DocumentRecord).sort((a, b) =>
-    String(b.date ?? '').localeCompare(String(a.date ?? '')),
-  );
+  return rows.map(row => ({ record: JSON.parse(row.data) as DocumentRecord, source: row.source }));
 }
 
 export async function setGoalAction(goalId: string, actionId: string, linked: boolean) {
   const relation = goalActionRelation(goalId, actionId);
-  if (!linked) return relationsRepository.delete(relation.id);
   const db = await getDatabase();
   await db.withExclusiveTransactionAsync(async transaction => {
+    if (!linked) {
+      await relationsRepository.remove(transaction, relation.id);
+      return;
+    }
     const goal = await transaction.getFirstAsync('SELECT id FROM goals WHERE id = ?', goalId);
     const action = await transaction.getFirstAsync('SELECT id FROM habits WHERE id = ?', actionId);
     if (!goal || !action) throw new Error('This goal or action is no longer available.');
@@ -121,6 +129,7 @@ export async function createGoalAction(goalId: string, actionId: string, name: s
       status: 'active',
       domain: '',
       createdAt: new Date().toISOString(),
+      createdLocalDate: localDateStr(),
       frequency: { type: 'daily' },
       reminderEnabled: false,
       ...(oneOff ? { oneOffDate: localDateStr() } : {}),

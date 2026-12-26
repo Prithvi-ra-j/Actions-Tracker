@@ -81,6 +81,7 @@ export async function deleteEvidenceLog(id: string) {
         for (const factId of session.supportingFactIds ?? []) linkedFactIds.add(factId);
       }
       await transaction.runAsync('DELETE FROM gymSessions WHERE id = ?', log.sessionId);
+      await transaction.runAsync("DELETE FROM relations WHERE targetId = ? AND type = 'goal_workout'", log.sessionId);
     }
     for (const factId of linkedFactIds) await transaction.runAsync('DELETE FROM facts WHERE id = ?', factId);
     if (log.learningId) {

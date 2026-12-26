@@ -3,9 +3,11 @@ import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { localDateStr } from '../../src/core/dateHelpers';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
+import { dimensionIdsFor } from '../../src/core/dimensions';
+import { summarizeOutcome } from '../../src/core/planReview';
 import { loadPlanReview } from '../../src/db/planReview';
 import {
-  createGoalAction, goalDimensions, linkedActions, linkedTargets, loadDimensions,
+  createGoalAction, linkedActions, linkedTargets, loadDimensions,
   newPlanningId, observationsRepository, recentGoalWorkouts, setGoalAction, setGoalWorkout,
 } from '../../src/db/goalPlanning';
 import type { Dimension, GoalObservation } from '../../src/db/goalPlanning';
@@ -15,6 +17,7 @@ import {
 import type { GoalRecord, HabitRecord } from '../../src/db/launchRepositories';
 import { AppText as Text } from '../../src/ui/AppText';
 import { Button } from '../../src/ui/Button';
+import { DimensionPicker } from '../../src/ui/DimensionPicker';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
@@ -57,8 +60,9 @@ export default function GoalDetail() {
   const load = useCallback(async () => {
     if (!id) return;
     try {
-      const allGoals = await goalsRepository.getAll();
-      setDimensions(await loadDimensions(allGoals));
+      const [allGoals, availableActions] = await Promise.all([goalsRepository.getAll(), habitsRepository.getAll()]);
+      setDimensions(await loadDimensions([...allGoals, ...availableActions]));
+      setActions(availableActions);
       if (isNew) {
         setLoaded(true);
         return;
@@ -66,12 +70,11 @@ export default function GoalDetail() {
       const current = allGoals.find(item => item.id === id) ?? null;
       setGoal(current);
       if (current) {
-        const [availableActions, linked, review, allObservations, availableWorkouts, linkedWorkouts] = await Promise.all([
-          habitsRepository.getAll(), linkedActions(id), loadPlanReview(current), observationsRepository.getAll(),
+        const [linked, review, allObservations, availableWorkouts, linkedWorkouts] = await Promise.all([
+          linkedActions(id), loadPlanReview(current), observationsRepository.getAll(),
           recentGoalWorkouts(id), linkedTargets(id, 'goal_workout'),
         ]);
         setSnapshot(review);
-        setActions(availableActions);
         setLinks(linked);
         setWorkouts(availableWorkouts);
         setWorkoutLinks(linkedWorkouts);
@@ -109,7 +112,7 @@ export default function GoalDetail() {
     setUnit(current.outcomeMetric?.unit ?? '');
     setBaseline(current.outcomeMetric?.baseline?.toString() ?? '');
     setTargetValue(current.outcomeMetric?.target?.toString() ?? '');
-    setLabels(goalDimensions(current));
+    setLabels(dimensionIdsFor(current));
     setDetails(true);
     setEditing(true);
   }
@@ -141,8 +144,7 @@ export default function GoalDetail() {
 
   if (!loaded && !error) return <Screen><Skeleton height={160} /></Screen>;
   const metric = goal?.outcomeMetric;
-  const latestValue = metric ? observations.find(item => item.unit === metric.unit && item.value !== undefined)?.value : undefined;
-  const outcomeChange = latestValue !== undefined && metric?.baseline !== undefined ? latestValue - metric.baseline : null;
+  const { value: latestValue, change: outcomeChange } = summarizeOutcome(metric, observations);
 
   return (
     <Screen>
@@ -163,19 +165,9 @@ export default function GoalDetail() {
                     <PlanningField label="Baseline (optional)" value={baseline} onChangeText={setBaseline} keyboardType="numbers-and-punctuation" maxLength={20} />
                     <PlanningField label="Target value (optional)" value={targetValue} onChangeText={setTargetValue} keyboardType="numbers-and-punctuation" maxLength={20} />
                   </> : null}
-                  {dimensions.some(dimension => !dimension.archived) ? <Text style={styles.heading}>Dimensions</Text> : null}
-                  {dimensions.filter(dimension => !dimension.archived).map(dimension => {
-                    const selected = labels.includes(dimension.id);
-                    return <Pressable
-                      key={dimension.id}
-                      accessibilityRole="checkbox"
-                      accessibilityLabel={dimension.label}
-                      accessibilityState={{ checked: selected }}
-                      onPress={() => setLabels(current => selected ? current.filter(value => value !== dimension.id) : [...current, dimension.id])}
-                      style={styles.row}
-                    ><Text style={styles.text}>{selected ? 'Selected · ' : ''}{dimension.label}</Text></Pressable>;
-                  })}
-                  <Button label="Manage dimensions" secondary onPress={() => router.push('/dimensions')} />
+                  <DimensionPicker items={dimensions} selectedIds={labels} onToggle={value => {
+                    setLabels(current => current.includes(value) ? current.filter(id => id !== value) : [...current, value]);
+                  }} />
                 </View>
               )}
               <Button label={busy ? 'Saving…' : 'Save goal'} disabled={!title.trim() || busy} onPress={save} />
@@ -260,11 +252,14 @@ export default function GoalDetail() {
               </View>
               {workouts.length ? <View style={styles.card}>
                 <Text accessibilityRole="header" style={styles.heading}>Vitality records</Text>
-                {workouts.filter(item => workoutLinks.has(item.id)).map(item => (
-                  <Text key={item.id} style={styles.text}>{String(item.date ?? '')} · {String(item.title ?? 'Workout')}</Text>
+                {workouts.filter(({ record }) => workoutLinks.has(record.id)).map(({ record, source }) => (
+                  <View key={record.id}>
+                    <Text style={styles.text}>{String(record.title ?? 'Workout')}</Text>
+                    <Text style={styles.muted}>{String(record.date ?? '')} · {source}</Text>
+                  </View>
                 ))}
                 <Button label={showWorkouts ? 'Done choosing records' : 'Link a recorded workout'} secondary onPress={() => setShowWorkouts(current => !current)} />
-                {showWorkouts ? workouts.map(item => {
+                {showWorkouts ? workouts.map(({ record: item }) => {
                   const linked = workoutLinks.has(item.id);
                   return <Button key={item.id} label={(linked ? 'Unlink ' : 'Link ') + String(item.title ?? 'Workout') + ' · ' + String(item.date ?? '')}
                     secondary disabled={busy} onPress={() => void perform(async () => {
