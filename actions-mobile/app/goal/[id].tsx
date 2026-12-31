@@ -169,7 +169,7 @@ export default function GoalDetail() {
         {!loaded ? <Button label="Retry" onPress={() => { setError(null); void load(); }} /> :
           editing ? (
             <View style={styles.stack}>
-              <Text accessibilityRole="header" style={styles.display}>{isNew ? 'New goal.' : 'Edit goal.'}</Text>
+              <Text accessibilityRole="header" style={styles.display}>{isNew ? 'New goal' : 'Edit goal'}</Text>
               <PlanningField label="Goal title" value={title} onChangeText={setTitle} maxLength={120} />
               {!details ? <Button label="Add optional details" secondary onPress={() => setDetails(true)} /> : (
                 <View style={styles.stack}>
@@ -198,10 +198,10 @@ export default function GoalDetail() {
           ) : goal ? (
             <View style={styles.stack}>
               <View style={styles.itemHeader}>
-                <Text accessibilityRole="header" style={[{ fontFamily: 'InstrumentSerif_400Regular', fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: COLORS.text }, styles.itemText]}>{goal.title}</Text>
+                <Text variant="title" accessibilityRole="header" style={styles.itemText}>{goal.title}</Text>
                 <PlanningItemOptions name={goal.title} expanded={optionsOpen} disabled={busy} onPress={() => setOptionsOpen(open => !open)} />
               </View>
-              <Text style={styles.label}>{goal.status}</Text>
+              {goal.status !== 'active' ? <Text style={styles.label}>{goal.status}</Text> : null}
               {goal.why ? <Text style={styles.text}>{goal.why}</Text> : null}
               <ItemActionMenu
                 open={optionsOpen}
@@ -210,13 +210,13 @@ export default function GoalDetail() {
                 onClose={() => setOptionsOpen(false)}
                 actions={[
                   {
-                    label: 'Edit goal',
+                    label: 'Edit',
                     description: 'Update title, why, or target',
                     icon: 'note',
                     onPress: () => startEditing(goal),
                   },
                   ...(goal.status !== 'archived' ? [{
-                    label: goal.status === 'active' ? 'Pause goal' : 'Resume goal',
+                    label: goal.status === 'active' ? 'Pause' : 'Resume',
                     description: goal.status === 'active' ? 'Set aside without losing progress' : 'Bring this goal back into focus',
                     icon: goal.status === 'active' ? 'pause' as const : 'play' as const,
                     onPress: () => {
@@ -228,7 +228,7 @@ export default function GoalDetail() {
                     },
                   }] : []),
                   {
-                    label: goal.status === 'archived' ? 'Restore goal' : 'Archive goal',
+                    label: goal.status === 'archived' ? 'Restore' : 'Archive',
                     description: goal.status === 'archived' ? 'Return to your active goals list' : 'Hide from active list and keep history',
                     icon: goal.status === 'archived' ? 'restore' : 'archive',
                     onPress: () => {

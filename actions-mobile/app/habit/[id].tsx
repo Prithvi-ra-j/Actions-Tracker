@@ -3,9 +3,8 @@ import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
-import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
-import { friendlyDate, scheduleLabel } from '../../src/core/habitPresentation';
+import { checkInStatusLabel, friendlyDate, scheduleLabel } from '../../src/core/habitPresentation';
 import { addDays, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import { isActionDue, isActionInactiveOn, isWithinGraceWindow } from '../../src/core/occurrenceEngine';
@@ -20,15 +19,6 @@ import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { PlanningField, planningStyles } from '../../src/ui/PlanningForm';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
-
-const STATUS_LABELS: Record<string, string> = {
-  completed: 'done',
-  excused: 'rest day',
-  expected: 'planned',
-  missed: 'skipped',
-  unknown: 'unrecorded',
-  none: 'off',
-};
 
 const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
@@ -180,22 +170,22 @@ export default function HabitDetailScreen() {
   }
 
   if (loading) return <Screen><Text style={{ color: COLORS.muted }}>Loading habit…</Text></Screen>;
-  if (error || !habit) return <Screen><Text style={{ color: COLORS.text, fontSize: 20 }}>{error ?? 'Habit not found.'}</Text><View style={{ marginTop: 16 }}><Button label="Back to habits" onPress={() => router.back()} /></View></Screen>;
+  if (error || !habit) return <Screen><Text variant="bodyLarge" style={{ color: COLORS.text }}>{error ?? 'Habit not found.'}</Text><View style={{ marginTop: 16 }}><Button label="Back to habits" onPress={() => router.back()} /></View></Screen>;
 
   return (
     <Screen>
       <Pressable accessibilityLabel="Go back" onPress={() => router.back()} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingRight: 16, marginBottom: 8 }}>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>‹ Back</Text>
+        <Text variant="fieldLabel" style={{ color: COLORS.muted }}>‹ Back</Text>
       </Pressable>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, flex: 1 }}>{habit.name}</Text>
+        <Text variant="title" accessibilityRole="header" style={{ flex: 1 }}>{habit.name}</Text>
         {habit.status !== 'active' ? (
           <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2 }}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>{habit.status}</Text>
+            <Text variant="caption" style={{ color: COLORS.muted }}>{habit.status}</Text>
           </View>
         ) : null}
       </View>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10 }}>{scheduleLabel(habit)}</Text>
+      <Text variant="caption" style={{ color: COLORS.muted, marginTop: 10 }}>{scheduleLabel(habit)}</Text>
       {nextMovedCheckIn ? <Text style={planningStyles.muted}>Moved check-in · {friendlyDate(nextMovedCheckIn)}</Text> : null}
       {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
       {scheduleUndo.length ? <View style={{ gap: 8 }}>
@@ -222,19 +212,19 @@ export default function HabitDetailScreen() {
           </View>}
         </View>
       ) : null}
-      {habit.cue ? <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, marginTop: 10 }}>Cue · {habit.cue}</Text> : null}
-      {habit.tinyVersion ? <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15, marginTop: 8 }}>Tiny version · {habit.tinyVersion}</Text> : null}
+      {habit.cue ? <Text variant="body" style={{ color: COLORS.muted, marginTop: 10 }}>Cue · {habit.cue}</Text> : null}
+      {habit.tinyVersion ? <Text variant="body" style={{ color: COLORS.text, marginTop: 8 }}>Tiny version · {habit.tinyVersion}</Text> : null}
       {daysAway !== null && daysAway >= 2 ? (
         <View style={{ backgroundColor: COLORS.surface, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginTop: 18 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Welcome back.</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 21, marginTop: 5 }}>No need to make up for missed days. Start again with the tiny version if that helps.</Text>
+          <Text variant="itemTitle" style={{ color: COLORS.text }}>Welcome back.</Text>
+          <Text variant="body" style={{ color: COLORS.muted, marginTop: 5 }}>You can log the tiny version if that fits today.</Text>
         </View>
       ) : null}
       {/* Habit-specific rhythm rail (distinct from Progress 28-day heatmap) */}
       <View style={{ marginTop: 22, borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>This week</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+          <Text variant="itemTitle" style={{ color: COLORS.text }}>This week</Text>
+          <Text variant="caption" style={{ color: COLORS.muted }}>
             {last7Stats.completed} of {last7Stats.planned} planned
           </Text>
         </View>
@@ -263,7 +253,7 @@ export default function HabitDetailScreen() {
                   />
                   <View style={{ flex: 1, height: 1, backgroundColor: idx === 6 ? 'transparent' : COLORS.border }} />
                 </View>
-                <Text style={{ color: date === today ? COLORS.text : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>
+                <Text variant="caption" style={{ color: date === today ? COLORS.text : COLORS.muted, marginTop: 8 }}>
                   {DAY_INITIALS[weekday]}
                 </Text>
               </View>
@@ -273,21 +263,21 @@ export default function HabitDetailScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: COLORS.border }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: COLORS.accent }} />
-            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Full ({last7Stats.full})</Text>
+            <Text variant="caption" style={{ color: COLORS.muted }}>Full ({last7Stats.full})</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 9, height: 9, borderRadius: 4.5, backgroundColor: COLORS.cream }} />
-            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Tiny ({last7Stats.tiny})</Text>
+            <Text variant="caption" style={{ color: COLORS.muted }}>Tiny ({last7Stats.tiny})</Text>
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 9, height: 9, borderRadius: 4.5, borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, backgroundColor: COLORS.surface2 }} />
-            <Text style={{ color: COLORS.muted, fontSize: 12 }}>Excused ({last7Stats.excused})</Text>
+            <Text variant="caption" style={{ color: COLORS.muted }}>Excused ({last7Stats.excused})</Text>
           </View>
         </View>
       </View>
 
       <View style={{ marginTop: 18 }}>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>
+        <Text variant="chip" style={{ color: COLORS.muted, marginBottom: 10 }}>
           Edit recent days
         </Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -297,14 +287,13 @@ export default function HabitDetailScreen() {
             const done = status === 'completed';
             const isRest = status === 'excused';
             const editable = done || status === 'expected' || status === 'unknown';
-            const excusedLabel = occurrence?.reason === 'action_inactive' ? 'Paused' : occurrence?.reason === 'parked' ? 'Moved' : 'Excused';
-            const statusLabel = isRest ? excusedLabel : STATUS_LABELS[status] ?? 'No entry';
+            const statusLabel = checkInStatusLabel(occurrence);
             const label = date === today ? 'Today' : date === subtractDays(today, 1) ? 'Yesterday' : friendlyDate(date).split(',')[0] ?? '2d ago';
             return (
               <Pressable
                 key={date}
                 disabled={!editable}
-                accessibilityLabel={`${friendlyDate(date)}. ${statusLabel}.${editable ? done ? ' Tap to mark incomplete.' : ' Tap to mark done.' : ''}`}
+                accessibilityLabel={`${friendlyDate(date)}. ${statusLabel}.${editable ? done ? ' Mark incomplete.' : ' Mark complete.' : ''}`}
                 onPress={() => void toggleDay(date)}
                 style={{
                   flex: 1,
@@ -319,9 +308,9 @@ export default function HabitDetailScreen() {
                   opacity: editable ? 1 : 0.6,
                 }}
               >
-                <Text style={{ color: done ? COLORS.accent : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>{label}</Text>
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>
-                  {editable ? done ? 'Done' : 'Tap' : statusLabel}
+                <Text variant="itemTitle" style={{ color: done ? COLORS.accent : COLORS.text }}>{label}</Text>
+                <Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>
+                  {editable && !done ? 'Mark complete' : statusLabel}
                 </Text>
               </Pressable>
             );
@@ -360,7 +349,7 @@ export default function HabitDetailScreen() {
         ) : (
           <Button label="Restore habit" secondary onPress={() => void setStatus('active')} />
         )}
-        <Text style={{ color: COLORS.muted, fontSize: 12, textAlign: 'center', marginTop: 4 }}>
+        <Text variant="caption" style={{ color: COLORS.muted, textAlign: 'center', marginTop: 4 }}>
           Archive keeps your history. Deleting permanently removes it.
         </Text>
         <HoldToConfirm label="Hold to delete permanently" destructive onConfirm={() => void deletePermanently()} />

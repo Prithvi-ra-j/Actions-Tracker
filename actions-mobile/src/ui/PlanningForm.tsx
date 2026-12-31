@@ -9,11 +9,11 @@ import { Pressable } from './Pressable';
 import { PrototypeIcon } from './PrototypeIcon';
 
 export const planningStyles = StyleSheet.create({
-  display: { ...TYPOGRAPHY.display, color: COLORS.text },
-  heading: { ...TYPOGRAPHY.recordTitle, color: COLORS.text },
-  label: { ...TYPOGRAPHY.label, color: COLORS.muted },
+  display: { ...TYPOGRAPHY.screenTitle, color: COLORS.text },
+  heading: { ...TYPOGRAPHY.sectionTitle, color: COLORS.text },
+  label: { ...TYPOGRAPHY.caption, color: COLORS.muted },
   text: { ...TYPOGRAPHY.body, color: COLORS.text },
-  muted: { fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19, color: COLORS.muted },
+  muted: { ...TYPOGRAPHY.bodySmall, color: COLORS.muted },
   stack: { gap: SPACE.md },
   card: {
     gap: SPACE.sm, padding: SPACE.md, borderWidth: 1, borderColor: COLORS.border,
@@ -60,8 +60,8 @@ export function PlanningItemOptions({ name, expanded, disabled, onPress, paper =
 export function PlanningField({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={{ gap: SPACE.xxs }}>
-      <Text style={planningStyles.muted}>{label}</Text>
-      <AppTextInput accessibilityLabel={label} {...props} style={planningStyles.input} />
+      <Text variant="fieldLabel" style={{ color: COLORS.muted }}>{label}</Text>
+      <AppTextInput accessibilityLabel={label} {...props} style={[planningStyles.input, props.style]} />
     </View>
   );
 }

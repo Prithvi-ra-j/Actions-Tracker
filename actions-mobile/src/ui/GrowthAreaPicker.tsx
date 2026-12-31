@@ -2,7 +2,6 @@ import { ScrollView, View } from 'react-native';
 import { ACTIVE_GROWTH_AREAS } from '../data/growthAreas';
 import { AXIS_COLORS, COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
-import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { Pressable } from './Pressable';
 
@@ -20,7 +19,7 @@ export function GrowthAreaPicker({
   return (
     <View style={style}>
       {label ? (
-        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginBottom: 8 }}>
+        <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 8 }}>
           {label}
         </Text>
       ) : null}
@@ -62,11 +61,9 @@ export function GrowthAreaPicker({
                   opacity: active ? 1 : 0.6,
                 }}
               />
-              <Text
+              <Text variant="chip"
                 style={{
                   color: active ? COLORS.text : COLORS.muted,
-                  fontFamily: active ? 'Geist_600SemiBold' : 'Geist_400Regular',
-                  fontSize: 13,
                 }}
               >
                 {area.label}

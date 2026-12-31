@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { TextStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { SPRING } from '../theme/motion';
+import type { TypographyVariant } from '../theme/typography';
 import { AppText as Text } from './AppText';
 
 /**
@@ -10,9 +11,11 @@ import { AppText as Text } from './AppText';
  */
 export function NumberRoll({
   value,
+  variant = 'metric',
   style,
 }: {
   value: number;
+  variant?: Extract<TypographyVariant, 'metric' | 'metricSmall' | 'numberCompact' | 'numberXL'>;
   style?: TextStyle;
 }) {
   const reduceMotion = useReducedMotion();
@@ -36,22 +39,10 @@ export function NumberRoll({
     transform: [{ translateY: translateY.value }],
   }));
 
-  const fontSize = style?.fontSize ?? 34;
   return (
     <Animated.View style={animatedStyle}>
-      <Text
-        style={[
-          {
-            fontFamily: 'InstrumentSerif_400Regular',
-            fontSize,
-            lineHeight: Math.ceil(fontSize * 1.32),
-            includeFontPadding: true,
-            fontVariant: ['tabular-nums'],
-          },
-          style,
-        ]}
-      >
-        {value}
+      <Text variant={variant} style={style}>
+        {value.toLocaleString()}
       </Text>
     </Animated.View>
   );

@@ -6,7 +6,6 @@ import { STARTER_HABITS, StarterHabit } from '../../data/habitTemplates';
 import { AXIS_COLORS, COLORS } from '../../theme/colors';
 import { DURATION, MOTION_EASING } from '../../theme/motion';
 import { RADII } from '../../theme/radii';
-import { TYPOGRAPHY } from '../../theme/typography';
 import { AnimatedCheck } from '../AnimatedCheck';
 import { AppText as Text } from '../AppText';
 import { AppTextInput as TextInput } from '../AppTextInput';
@@ -29,26 +28,15 @@ const QUICK_TIMES = ['07:30', '13:00', '18:30', '21:30'] as const;
 export function BeatHook({ onBegin }: { onBegin: () => void }) {
   return (
     <View style={{ flex: 1, justifyContent: 'space-between', paddingTop: 28, paddingBottom: 12 }}>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.accent }}>{COPY.onboarding.kicker}</Text>
-      </View>
       <View style={{ marginTop: 'auto' }}>
         <View style={{ marginBottom: 34 }}>
           <DotMatrixMark size={7} gap={5} />
         </View>
-        <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>
-          {COPY.onboarding.headlineLead}{' '}
-          <Text style={{ fontFamily: 'InstrumentSerif_400Regular_Italic', color: COLORS.cream }}>
-            {COPY.onboarding.headlineItalic}
-          </Text>
-        </Text>
-        <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginTop: 14, marginBottom: 24 }}>
+        <Text accessibilityRole="header" variant="display">{COPY.onboarding.headline}</Text>
+        <Text variant="bodyLarge" style={{ color: COLORS.muted, marginTop: 14, marginBottom: 24 }}>
           {COPY.onboarding.subline}
         </Text>
         <Button label={COPY.onboarding.ctaBegin} onPress={onBegin} />
-        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, textAlign: 'center', marginTop: 14 }}>
-          {COPY.onboarding.trust}
-        </Text>
       </View>
     </View>
   );
@@ -71,9 +59,9 @@ export function BeatFocus({
       style={{ flex: 1, justifyContent: 'space-between' }}
     >
       <View>
-        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginBottom: 10 }}>Step 1 of 3</Text>
-        <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>{COPY.onboarding.focusTitle}</Text>
-        <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginTop: 8, marginBottom: 24 }}>
+        <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 10 }}>Step 1 of 3</Text>
+        <Text variant="display" style={{ color: COLORS.text }}>{COPY.onboarding.focusTitle}</Text>
+        <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 24 }}>
           {COPY.onboarding.focusSub}
         </Text>
 
@@ -108,10 +96,10 @@ export function BeatFocus({
                     }}
                   />
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>
+                    <Text variant="itemTitle" style={{ color: COLORS.text }}>
                       {area.label}
                     </Text>
-                    <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 2 }}>
+                    <Text variant="bodySmall" style={{ color: COLORS.muted, marginTop: 2 }}>
                       {AREA_DESCRIPTIONS[area.key]}
                     </Text>
                   </View>
@@ -174,9 +162,9 @@ export function BeatAction({
       style={{ flex: 1, justifyContent: 'space-between' }}
     >
       <View>
-        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginBottom: 10 }}>Step 2 of 3</Text>
-        <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>{COPY.onboarding.actionsTitle}</Text>
-        <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginTop: 8, marginBottom: 20 }}>
+        <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 10 }}>Step 2 of 3</Text>
+        <Text variant="display" style={{ color: COLORS.text }}>{COPY.onboarding.actionsTitle}</Text>
+        <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 20 }}>
           {COPY.onboarding.actionsSub}
         </Text>
 
@@ -200,7 +188,7 @@ export function BeatAction({
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ color: active ? COLORS.ink : COLORS.text, fontFamily: active ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>
+                <Text variant="chip" style={{ color: active ? COLORS.ink : COLORS.text }}>
                   {starter.name}
                 </Text>
               </Pressable>
@@ -210,7 +198,7 @@ export function BeatAction({
 
         <View style={{ gap: 14 }}>
           <View>
-            <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginBottom: 6 }}>Action</Text>
+            <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 6 }}>Action</Text>
             <TextInput
               accessibilityLabel="Action name"
               value={habitName}
@@ -224,8 +212,6 @@ export function BeatAction({
                 borderColor: COLORS.border,
                 backgroundColor: COLORS.surface,
                 color: COLORS.text,
-                fontFamily: 'Geist_400Regular',
-                fontSize: 16,
                 paddingHorizontal: 14,
               }}
             />
@@ -234,7 +220,7 @@ export function BeatAction({
           <View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
               <PrototypeIcon name="tiny" size={14} color={COLORS.accent} />
-              <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Tiny fallback (low-energy days)</Text>
+              <Text variant="caption" style={{ color: COLORS.muted }}>Tiny fallback (low-energy days)</Text>
             </View>
             <TextInput
               accessibilityLabel="Tiny fallback"
@@ -249,15 +235,13 @@ export function BeatAction({
                 borderColor: COLORS.border,
                 backgroundColor: COLORS.surface,
                 color: COLORS.text,
-                fontFamily: 'Geist_400Regular',
-                fontSize: 15,
                 paddingHorizontal: 14,
               }}
             />
           </View>
 
           <View>
-            <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginBottom: 8 }}>Preferred time</Text>
+            <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 8 }}>Preferred time</Text>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               {QUICK_TIMES.map(slot => {
                 const selected = timeSlot === slot;
@@ -279,7 +263,7 @@ export function BeatAction({
                       justifyContent: 'center',
                     }}
                   >
-                    <Text style={{ color: selected ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 13 }}>
+                    <Text variant="caption" style={{ color: selected ? COLORS.cream : COLORS.muted }}>
                       {slot}
                     </Text>
                   </Pressable>
@@ -323,13 +307,13 @@ export function BeatProof({
       style={{ flex: 1, justifyContent: 'space-between' }}
     >
       <View>
-        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.accent, marginBottom: 10 }}>
+        <Text variant="caption" style={{ color: COLORS.accent, marginBottom: 10 }}>
           {completed ? 'Step 3 of 3 · Reminder' : COPY.onboarding.proofKicker}
         </Text>
-        <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>
+        <Text variant="display" style={{ color: COLORS.text }}>
           {completed ? COPY.onboarding.reminderTitle : COPY.onboarding.proofTitle}
         </Text>
-        <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginTop: 8, marginBottom: 24 }}>
+        <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 24 }}>
           {completed
             ? `One quiet nudge at ${timeSlot}. Silent on rest days.`
             : COPY.onboarding.proofSub}
@@ -345,13 +329,13 @@ export function BeatProof({
           }}
         >
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ ...TYPOGRAPHY.label, color: COLORS.creamMuted }}>
+            <Text variant="caption" style={{ color: COLORS.creamMuted }}>
               {completed ? (firstWinVersion === 'tiny' ? 'Logged · Tiny version' : 'Logged · Day 1') : 'Next up'}
             </Text>
-            <Text style={{ ...TYPOGRAPHY.label, color: COLORS.creamMuted }}>{timeSlot}</Text>
+            <Text variant="caption" style={{ color: COLORS.creamMuted }}>{timeSlot}</Text>
           </View>
 
-          <Text style={{ color: COLORS.ink, fontFamily: 'InstrumentSerif_400Regular', fontSize: 32, lineHeight: 38, marginTop: 18 }}>
+          <Text variant="displayCompact" style={{ color: COLORS.ink, marginTop: 18 }}>
             {habitName.trim() || 'Morning walk'}
           </Text>
 
@@ -375,8 +359,8 @@ export function BeatProof({
               >
                 <AnimatedCheck size={16} color={COLORS.ink} />
               </View>
-              <Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold', fontSize: 15 }}>
-                1st record added. Never resets.
+              <Text variant="itemTitle" style={{ color: COLORS.ink }}>
+                Your first action is logged.
               </Text>
             </View>
           ) : (
@@ -396,7 +380,7 @@ export function BeatProof({
                 }}
               >
                 <PrototypeIcon name="check" size={18} color={COLORS.cream} />
-                <Text style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold', fontSize: 15 }}>Done</Text>
+                <Text variant="itemTitle" style={{ color: COLORS.cream }}>Done</Text>
               </Pressable>
               <Pressable
                 accessibilityLabel={`Complete tiny version of ${habitName}`}
@@ -411,13 +395,13 @@ export function BeatProof({
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>Tiny version</Text>
+                <Text variant="itemTitle" style={{ color: COLORS.ink }}>Tiny version</Text>
               </Pressable>
             </View>
           )}
 
           {!completed && tinyVersion.trim() ? (
-            <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 16, marginTop: 12 }}>
+            <Text variant="bodyLarge" style={{ color: COLORS.creamMuted, marginTop: 12 }}>
               Tiny · {tinyVersion.trim()}
             </Text>
           ) : null}

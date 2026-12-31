@@ -23,8 +23,8 @@ export function GoalLinkRow({ title, detail, status, onPress, last = false }: {
       style={[styles.row, last && styles.lastRow]}
     >
       <View style={styles.content}>
-        <Text numberOfLines={2} style={styles.title}>{title}</Text>
-        {meta ? <Text numberOfLines={1} style={styles.meta}>{meta}</Text> : null}
+        <Text variant="itemTitle" numberOfLines={2} style={styles.title}>{title}</Text>
+        {meta ? <Text variant="caption" style={styles.meta}>{meta}</Text> : null}
       </View>
       <View style={styles.chevron}>
         <PrototypeIcon name="forward" size={16} color={COLORS.muted} />
@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   },
   lastRow: { borderBottomWidth: 0 },
   content: { flex: 1, minWidth: 0, gap: 2 },
-  title: { fontFamily: 'Geist_600SemiBold', fontSize: 15, lineHeight: 21, color: COLORS.text, flexShrink: 1 },
-  meta: { fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 18, color: COLORS.muted },
+  title: { flexShrink: 1 },
+  meta: { color: COLORS.muted },
   chevron: { opacity: 0.55 },
 });

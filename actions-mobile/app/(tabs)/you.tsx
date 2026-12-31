@@ -1,3 +1,4 @@
+import { TYPOGRAPHY } from '../../src/theme/typography';
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Share, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
@@ -7,7 +8,6 @@ import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview'
 import { EvidenceLogRecord, deleteEvidenceLog, listEvidenceLog, updateEvidenceLog } from '../../src/db/evidenceLog';
 import { occurrencesRepository, settingsRepository } from '../../src/db/launchRepositories';
 import { COLORS } from '../../src/theme/colors';
-import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { RADII } from '../../src/theme/radii';
@@ -17,8 +17,8 @@ import { Pressable } from '../../src/ui/Pressable';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { Screen, ScreenScrollRef } from '../../src/ui/Screen';
 
-const label = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium' as const, fontSize: 12, textTransform: 'uppercase' as const };
-const inputStyle = { minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Regular' as const, borderWidth: 1, borderColor: COLORS.border, borderRadius: 14, paddingHorizontal: 13, backgroundColor: COLORS.bg as string };
+const label = { ...TYPOGRAPHY.sectionTitle, color: COLORS.muted };
+const inputStyle = { minHeight: 50, color: COLORS.text, borderWidth: 1, borderColor: COLORS.border, borderRadius: 14, paddingHorizontal: 13, backgroundColor: COLORS.bg as string };
 
 function entryTitle(entry: EvidenceLogRecord) {
   if (typeof entry.title === 'string' && entry.title.trim()) return entry.title;
@@ -153,42 +153,41 @@ export default function YouScreen() {
       <View key={title} style={{ borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
         <Pressable accessibilityLabel={`${open ? 'Hide' : 'Read'} ${title}`} accessibilityState={{ expanded: open }} onPress={() => setSection(open ? null : title)} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>{title}</Text>
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>{detail}</Text>
+            <Text variant="body" style={{ color: COLORS.text }}>{title}</Text>
+            <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>{detail}</Text>
           </View>
           <PrototypeIcon name={open ? 'up' : 'down'} color={COLORS.muted} size={17} />
         </Pressable>
-        {open ? <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 21, paddingHorizontal: 12, paddingBottom: 14 }}>{content}</Text> : null}
+        {open ? <Text variant="bodySmall" style={{ color: COLORS.muted, paddingHorizontal: 12, paddingBottom: 14 }}>{content}</Text> : null}
       </View>
     );
   }
 
   return (
     <Screen scrollRef={scrollRef}>
-      <Text style={label}>More · Profile</Text>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>Profile.</Text>
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text }}>Profile</Text>
       <View style={{ padding: 16, marginTop: 14, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.card }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <View style={{ width: 58, height: 58, borderRadius: 18, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center' }}>
-            <Text style={{ color: COLORS.ink, fontSize: 27, fontFamily: 'InstrumentSerif_400Regular' }}>
+            <Text variant="title" style={{ color: COLORS.ink }}>
               {(displayName.trim()[0] ?? 'A').toUpperCase()}
             </Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={{ color: COLORS.text, fontSize: 26, lineHeight: 32, fontFamily: 'InstrumentSerif_400Regular' }}>
+            <Text variant="title" style={{ color: COLORS.text }}>
               {displayName.trim() || 'Add your name'}
             </Text>
-            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 2 }}>
+            <Text variant="bodySmall" style={{ color: COLORS.muted, marginTop: 2 }}>
               {entries.length.toLocaleString('en-US')} entries · {actions.toLocaleString('en-US')} completions
             </Text>
           </View>
-          <Pressable accessibilityLabel="Edit name" onPress={() => setEditingProfile(value => !value)} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+          <Pressable accessibilityLabel="Edit name" accessibilityState={{ expanded: editingProfile }} onPress={() => setEditingProfile(value => !value)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
             <PrototypeIcon name="note" color={COLORS.text} size={19} />
           </Pressable>
         </View>
         {editingProfile ? (
           <View style={{ marginTop: 14 }}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 6 }}>Your name</Text>
+            <Text variant="body" style={{ color: COLORS.muted, marginBottom: 6 }}>Your name</Text>
             <TextInput value={draftName} onChangeText={setDraftName} maxLength={60} accessibilityLabel="Your name" placeholder="Enter your name" placeholderTextColor={COLORS.muted} style={inputStyle} />
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               <Button label="Save" onPress={() => void saveProfile()} style={{ flex: 1 }} />
@@ -213,8 +212,8 @@ export default function YouScreen() {
               <View key={entry.id} style={{ borderBottomWidth: index === group.length - 1 ? 0 : 1, borderBottomColor: COLORS.border }}>
                 <Pressable accessibilityLabel={`View ${entryTitle(entry)}`} accessibilityState={{ expanded }} onPress={() => { setExpandedEntry(expanded ? null : entry.id); setEditingEntry(null); }} style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{entryTitle(entry)}</Text>
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>{friendlyDate(entry.date)} · {entryType(entry.type)}</Text>
+                    <Text variant="body" numberOfLines={1} style={{ color: COLORS.text }}>{entryTitle(entry)}</Text>
+                    <Text variant="caption" style={{ color: COLORS.muted, marginTop: 4 }}>{entryType(entry.type)}</Text>
                   </View>
                   <PrototypeIcon name={expanded ? 'up' : 'down'} color={COLORS.muted} size={17} />
                 </Pressable>
@@ -222,7 +221,7 @@ export default function YouScreen() {
                   <View style={{ paddingHorizontal: 6, paddingBottom: 14 }}>
                     {editing ? (
                       <>
-                        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginBottom: 6 }}>Entry title</Text>
+                        <Text variant="body" style={{ color: COLORS.muted, marginBottom: 6 }}>Entry title</Text>
                         <TextInput value={entryDraft} onChangeText={setEntryDraft} maxLength={160} accessibilityLabel="Edit activity title" style={inputStyle} />
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                           <Button label="Save entry" onPress={() => void saveEntry(entry)} style={{ flex: 1 }} />
@@ -231,10 +230,10 @@ export default function YouScreen() {
                       </>
                     ) : (
                       <>
-                        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
+                        <Text variant="body" style={{ color: COLORS.muted }}>
                           {entryType(entry.type)}{entry.axis ? ` · ${entry.axis}` : ''}{entry.detail ? `\n${entry.detail}` : ''}
                         </Text>
-                        {typeof entry.amount === 'number' ? <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 5 }}>{entry.amount}{typeof entry.unit === 'string' ? ` ${entry.unit}` : ''}</Text> : null}
+                        {typeof entry.amount === 'number' ? <Text variant="body" style={{ color: COLORS.muted, marginTop: 5 }}>{entry.amount}{typeof entry.unit === 'string' ? ` ${entry.unit}` : ''}</Text> : null}
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                           <Button label="Edit" secondary onPress={() => { setEntryDraft(entryTitle(entry)); setEditingEntry(entry.id); }} style={{ flex: 1 }} />
                           <Button label="Delete" secondary onPress={() => confirmDelete(entry)} style={{ flex: 1, borderColor: COLORS.danger }} />
@@ -251,7 +250,7 @@ export default function YouScreen() {
         </View>
       ) : (
         <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, padding: 16 }}>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>Your notes, practices and training records will appear here.</Text>
+          <Text variant="body" style={{ color: COLORS.muted }}>Your notes, practices and training records will appear here.</Text>
         </View>
       )}
 
@@ -260,19 +259,19 @@ export default function YouScreen() {
         {sectionRow('Privacy', 'Your data and controls', 'Your activity is stored in this app’s local SQLite database with no account or analytics server. Only optional online food search in Body → Fuel contacts Open Food Facts. Sharing a recap or exporting a backup sends data only when you choose to use your device’s share sheet. Visit Settings to export, back up, restore, or erase local data.')}
         {sectionRow('About Actions', 'A little about this app', 'Actions is a private place to record habits, learning, training and the small steps that matter to you. Progress descriptions reflect recorded history; they are not a score, diagnosis or promise.')}
         {sectionRow('Open-source licenses', 'Core app libraries', 'Expo, React, React Native, Expo SQLite and Phosphor React Native are distributed under the MIT license. Their license texts are included with the corresponding packages in this app’s dependencies.')}
-        {sectionRow('Help', 'Using your progress and activity log', 'Record an action from Today or the quick-log button. Use Progress to review your five growth areas and activity breakdown. Recaps summarize only recorded activity; unrecorded days are not treated as missed. You can edit or remove entries here.')}
+        {sectionRow('Help', 'Using your progress and activity log', 'Record an action from Today or the quick-log button. Use Progress to review your activity and goal outcomes. Recaps summarize only recorded activity; unrecorded days are not treated as missed. You can edit or remove entries here.')}
         <Pressable accessibilityLabel="Send feedback" onPress={() => void sendFeedback()} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12 }}>
-          <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Feedback</Text><Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Share a note using your device</Text></View>
+          <View><Text variant="body" style={{ color: COLORS.text }}>Feedback</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>Share a note using your device</Text></View>
           <PrototypeIcon name="forward" color={COLORS.muted} size={17} />
         </Pressable>
       </View>
 
       {overview ? (
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, textAlign: 'center', marginTop: 18 }}>
+        <Text variant="caption" style={{ color: COLORS.muted, textAlign: 'center', marginTop: 18 }}>
           {calibrated} of {ACTIVE_GROWTH_AREAS.length} active attributes have a steady baseline.
         </Text>
       ) : null}
-      {notice ? <Text accessibilityLiveRegion="polite" style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 12 }}>{notice}</Text> : null}
+      {notice ? <Text variant="body" accessibilityLiveRegion="polite" style={{ color: COLORS.muted, marginTop: 12 }}>{notice}</Text> : null}
     </Screen>
   );
 }

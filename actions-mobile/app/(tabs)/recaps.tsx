@@ -11,7 +11,6 @@ import { monthRange, recapWeekLabel, summarizeRecap, weekRange } from '../../src
 import { logsRepository, occurrencesRepository, OccurrenceRecord } from '../../src/db/launchRepositories';
 import { DocumentRecord } from '../../src/db/repositories';
 import { COLORS } from '../../src/theme/colors';
-import { TYPOGRAPHY } from '../../src/theme/typography';
 import { SPACE } from '../../src/theme/spacing';
 import { RADII } from '../../src/theme/radii';
 import { AppText as Text } from '../../src/ui/AppText';
@@ -31,7 +30,7 @@ function RecapChoice({ label, selected, disabled, onPress }: {
     <Pressable accessibilityLabel={label} accessibilityState={{ selected }} disabled={disabled} onPress={onPress} haptic="selection"
       style={{ flex: 1, minHeight: 48, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: selected ? COLORS.selectedSurface : COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xxs, paddingHorizontal: SPACE.xs }}>
       {selected ? <PrototypeIcon name="check" size={14} color={COLORS.cream} /> : null}
-      <Text style={{ ...TYPOGRAPHY.label, color: selected ? COLORS.cream : COLORS.text, flexShrink: 1, textAlign: 'center' }}>{label}</Text>
+      <Text variant="chip" style={{ color: selected ? COLORS.cream : COLORS.text, flexShrink: 1, textAlign: 'center' }}>{label}</Text>
     </Pressable>
   );
 }
@@ -108,7 +107,7 @@ export default function RecapsScreen() {
   return (
     <Screen>
       <View style={{ gap: SPACE.md }}>
-        <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>Recaps.</Text>
+        <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text }}>Recaps</Text>
         {error ? <Button label="Could not load recaps. Retry" secondary onPress={() => void load()} /> : !summary ? (
           <Skeleton height={300} borderRadius={RADII.hero} />
         ) : (
@@ -120,7 +119,7 @@ export default function RecapsScreen() {
               <Pressable accessibilityLabel={`Previous ${period}`} disabled={sharing} onPress={() => changeOffset(1)} style={periodButton}>
                 <PrototypeIcon name="back" color={COLORS.text} size={20} />
               </Pressable>
-              <Text accessibilityLiveRegion="polite" style={{ ...TYPOGRAPHY.body, flex: 1, color: COLORS.text, textAlign: 'center' }}>{periodLabel}</Text>
+              <Text variant="body" accessibilityLiveRegion="polite" style={{ flex: 1, color: COLORS.text, textAlign: 'center' }}>{periodLabel}</Text>
               <Pressable accessibilityLabel={`Next ${period}`} disabled={sharing || offset === 0} onPress={() => changeOffset(-1)} style={[periodButton, { opacity: offset === 0 ? 0.45 : 1 }]}>
                 <PrototypeIcon name="forward" color={COLORS.text} size={20} />
               </Pressable>
@@ -131,11 +130,10 @@ export default function RecapsScreen() {
             <View ref={cardRef} collapsable={false}>
               <RecapShareCard variant={cardVariant} periodTitle={period === 'week' ? 'Weekly recap' : 'Monthly recap'}
                 periodLabel={periodLabel}
-                headline={summary.activeDays === 0 ? 'Room to begin.' : `Showed up on ${summary.activeDays} ${summary.activeDays === 1 ? 'day' : 'days'}.`}
                 completed={summary.completed} activeDays={summary.activeDays} restDays={summary.totalRestDays} />
             </View>
             <Button label={sharing ? 'Preparing recap…' : 'Share recap'} busy={sharing} onPress={() => void share()} />
-            {notice ? <Text accessibilityRole="alert" style={{ ...TYPOGRAPHY.body, color: COLORS.muted }}>{notice}</Text> : null}
+            {notice ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.muted }}>{notice}</Text> : null}
           </>
         )}
       </View>

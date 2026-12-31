@@ -98,7 +98,7 @@ export function ItemActionMenu({ open, title, subtitle, onClose, actions }: {
                 <View style={styles.handle} />
                 <View style={styles.headerText}>
                   <Text accessibilityRole="header" numberOfLines={2} style={styles.title}>{title}</Text>
-                  {subtitle ? <Text numberOfLines={1} style={styles.subtitle}>{subtitle}</Text> : null}
+                  {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
                 </View>
               </View>
             </GestureDetector>
@@ -122,7 +122,7 @@ export function ItemActionMenu({ open, title, subtitle, onClose, actions }: {
                       </View>
                       <View style={styles.actionCopy}>
                         <Text style={styles.actionLabel}>{action.label}</Text>
-                        {action.description ? <Text numberOfLines={1} style={styles.actionDescription}>{action.description}</Text> : null}
+                        {action.description ? <Text style={styles.actionDescription}>{action.description}</Text> : null}
                       </View>
                       <View style={styles.chevron}>
                         <PrototypeIcon name="forward" size={16} color={COLORS.muted} />
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   header: { alignItems: 'stretch', paddingBottom: SPACE.sm },
   handle: { width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: SPACE.sm },
   headerText: { paddingHorizontal: SPACE.xxs, gap: 2 },
-  title: { fontFamily: 'Geist_600SemiBold', fontSize: 16, lineHeight: 22, color: COLORS.text },
+  title: { ...TYPOGRAPHY.sectionTitle, color: COLORS.text },
   subtitle: { ...TYPOGRAPHY.caption, color: COLORS.muted },
   listScroll: { flexGrow: 0 },
   group: {
@@ -193,7 +193,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   actionCopy: { flex: 1, minWidth: 0, gap: 2 },
-  actionLabel: { fontFamily: 'Geist_600SemiBold', fontSize: 15, lineHeight: 20, color: COLORS.text },
-  actionDescription: { fontFamily: 'Geist_400Regular', fontSize: 12, lineHeight: 16, color: COLORS.muted },
+  actionLabel: { ...TYPOGRAPHY.itemTitle, color: COLORS.text },
+  actionDescription: { ...TYPOGRAPHY.bodySmall, color: COLORS.muted },
   chevron: { opacity: 0.45 },
 });

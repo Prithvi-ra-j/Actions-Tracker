@@ -18,7 +18,6 @@ import { COLORS } from '../theme/colors';
 import { DURATION, MOTION_EASING, SPRING } from '../theme/motion';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
-import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { AppTextInput as TextInput } from './AppTextInput';
 import { Button } from './Button';
@@ -387,8 +386,8 @@ export function QuickLogSheet({
               <View style={{ paddingBottom: SPACE.sm, paddingTop: SPACE.xxs }}>
                 <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 12 }} />
                 <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 28 }}>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>
-                    {kind ? `Capture · ${kind === 'reading' ? 'learning' : kind}` : 'Capture'}
+                  <Text variant="title" accessibilityRole="header">
+                    {kind ? reviewKinds.find(choice => choice.kind === kind)?.label ?? 'Quick log' : 'Quick log'}
                   </Text>
                 </View>
               </View>
@@ -406,7 +405,7 @@ export function QuickLogSheet({
                         disabled={saving}
                         onPress={() => void saveOneTap(preset)}
                         style={{
-                          minHeight: 38,
+                          minHeight: 48,
                           paddingHorizontal: 12,
                           borderRadius: RADII.pill,
                           backgroundColor: COLORS.bg,
@@ -416,7 +415,7 @@ export function QuickLogSheet({
                           justifyContent: 'center',
                         }}
                       >
-                        <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>{preset.label}</Text>
+                        <Text variant="caption" style={{ color: COLORS.cream }}>{preset.label}</Text>
                       </Pressable>
                     ))}
                   </ScrollView>
@@ -444,7 +443,7 @@ export function QuickLogSheet({
                               }}
                             >
                               <PrototypeIcon name={choice.icon} active={matched} color={matched ? COLORS.accent : COLORS.text} size={20} />
-                              <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{choice.label}</Text>
+                              <Text variant="bodySmall" style={{ color: COLORS.text }}>{choice.label}</Text>
                             </Pressable>
                           );
                         })}
@@ -455,15 +454,15 @@ export function QuickLogSheet({
                     <TextInput
                       value={input}
                       onChangeText={setInput}
-                      accessibilityLabel="Quick log text"
+                      accessibilityLabel="What did you do?"
                       placeholder="e.g. walked 30 min or drank 500 ml"
                       placeholderTextColor={COLORS.muted}
                       returnKeyType="go"
                       onSubmitEditing={() => { if (!captureDisabled) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}
-                      style={{ flex: 1, minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}
+                      style={{ flex: 1, minHeight: 50, color: COLORS.text, }}
                     />
                     <Pressable
-                      accessibilityLabel={hasMulti ? `Save ${multiParsed.length} items` : 'Capture entry'}
+                      accessibilityLabel={hasMulti ? `Save ${multiParsed.length} items` : 'Review entry'}
                       disabled={captureDisabled}
                       onPress={() => { if (hasMulti) void saveAll(); else review(parsed.kind, true); }}
                       style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: captureDisabled ? 0.45 : 1 }}
@@ -473,13 +472,13 @@ export function QuickLogSheet({
                   </View>
                   {hasMulti ? (
                     <View style={{ marginTop: 10, gap: 6 }}>
-                      <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                      <Text variant="chip" style={{ color: COLORS.accent }}>
                         {multiParsed.length} actions detected — tap check to save all:
                       </Text>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                         {multiParsed.map((item, idx) => (
                           <View key={`${item.kind}-${idx}`} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
-                            <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{item.summary}</Text>
+                            <Text variant="caption" style={{ color: COLORS.text }}>{item.summary}</Text>
                           </View>
                         ))}
                       </View>
@@ -496,7 +495,7 @@ export function QuickLogSheet({
                             <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                               {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
                             </View>
-                            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>
+                            <Text variant="bodySmall" style={{ color: COLORS.text }}>
                               Also complete “{habit.name}”
                             </Text>
                           </Pressable>
@@ -504,12 +503,12 @@ export function QuickLogSheet({
                       })}
                     </View>
                   ) : (
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10, marginBottom: 4 }}>
+                    <Text variant="caption" style={{ color: COLORS.muted, marginTop: 10, marginBottom: 4 }}>
                       Reads as · {parsed.summary}
                     </Text>
                   )}
                   {hasNegative ? (
-                    <Text accessibilityRole="alert" style={{ color: COLORS.danger, fontSize: 12, marginTop: 4 }}>
+                    <Text variant="caption" accessibilityRole="alert" style={{ color: COLORS.danger, marginTop: 4 }}>
                       Negative values are ignored — enter a positive amount.
                     </Text>
                   ) : null}
@@ -517,7 +516,7 @@ export function QuickLogSheet({
                 </>
               ) : (
                 <>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                  <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 6 }}>
                     Category
                   </Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ gap: 6, paddingRight: 16 }}>
@@ -531,7 +530,7 @@ export function QuickLogSheet({
                           hitSlop={2}
                           onPress={() => { if (option.kind !== kind) { setSelectedKind(option.kind); setValue(''); setReviewUnit(null); } }}
                           style={{
-                            minHeight: 44,
+                            minHeight: 48,
                             paddingHorizontal: 14,
                             borderRadius: 22,
                             borderWidth: 1,
@@ -540,7 +539,7 @@ export function QuickLogSheet({
                             justifyContent: 'center',
                           }}
                         >
-                          <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12 }}>
+                          <Text variant="chip" style={{ color: selected ? COLORS.ink : COLORS.text }}>
                             {option.label}
                           </Text>
                         </Pressable>
@@ -548,7 +547,7 @@ export function QuickLogSheet({
                     })}
                   </ScrollView>
                   {kind === 'note' ? null : (
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                    <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 6 }}>
                       Description
                     </Text>
                   )}
@@ -570,14 +569,12 @@ export function QuickLogSheet({
                       paddingVertical: kind === 'note' ? 12 : 10,
                       marginBottom: 10,
                       backgroundColor: COLORS.bg,
-                      fontFamily: 'Geist_400Regular',
-                      fontSize: 15,
                       textAlignVertical: kind === 'note' ? 'top' : 'center',
                     }}
                   />
                   {!['meal', 'note'].includes(kind) ? (
                     <>
-                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
+                      <Text variant="dataLabel" style={{ color: COLORS.muted, marginBottom: 6 }}>
                         {isCardio ? 'Amount' : reviewUnit ? `Amount (${reviewUnit})` : amountLabel(kind)}
                       </Text>
                       <TextInput
@@ -596,19 +593,17 @@ export function QuickLogSheet({
                           paddingHorizontal: 14,
                           marginBottom: 10,
                           backgroundColor: COLORS.bg,
-                          fontFamily: 'Geist_400Regular',
-                          fontSize: 15,
                         }}
                       />
                     </>
                   ) : null}
                   {isCardio ? <View style={{ marginBottom: SPACE.sm, gap: SPACE.xs }}>
-                    <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Unit for this amount</Text>
+                    <Text variant="caption" style={{ color: COLORS.muted }}>Unit for this amount</Text>
                     <View style={{ flexDirection: 'row', gap: SPACE.xs }}>
                       {(['km', 'min'] as const).map(unit => (
                         <Pressable key={unit} accessibilityLabel={unit === 'km' ? 'Kilometers' : 'Minutes'} accessibilityState={{ selected: reviewUnit === unit }}
                           onPress={() => setReviewUnit(unit)} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: RADII.control, backgroundColor: reviewUnit === unit ? COLORS.cream : COLORS.surface2 }}>
-                          <Text style={{ ...TYPOGRAPHY.button, color: reviewUnit === unit ? COLORS.ink : COLORS.text }}>{unit}</Text>
+                          <Text variant="button" style={{ color: reviewUnit === unit ? COLORS.ink : COLORS.text }}>{unit}</Text>
                         </Pressable>
                       ))}
                     </View>
@@ -627,7 +622,7 @@ export function QuickLogSheet({
                             accessibilityState={{ checked }}
                             onPress={() => setSkipHabitLinkIds(current => checked ? [...current, habit.id] : current.filter(id => id !== habit.id))}
                             style={{
-                              minHeight: 44,
+                              minHeight: 48,
                               flexDirection: 'row',
                               alignItems: 'center',
                               gap: 10,
@@ -641,7 +636,7 @@ export function QuickLogSheet({
                             <View style={{ width: 20, height: 20, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? COLORS.cream : COLORS.muted, backgroundColor: checked ? COLORS.cream : 'transparent', alignItems: 'center', justifyContent: 'center' }}>
                               {checked ? <PrototypeIcon name="check" size={12} color={COLORS.ink} /> : null}
                             </View>
-                            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13, flex: 1 }}>
+                            <Text variant="bodySmall" style={{ color: COLORS.text, flex: 1 }}>
                               Also complete “{habit.name}”
                             </Text>
                           </Pressable>

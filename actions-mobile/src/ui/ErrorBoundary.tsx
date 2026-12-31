@@ -5,7 +5,6 @@ import { recordFlightEvent } from '../core/flightRecorder';
 import { settingsRepository } from '../db/launchRepositories';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
-import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { Button } from './Button';
 
@@ -73,12 +72,11 @@ export class ErrorBoundary extends Component<Props, State> {
             gap: 12,
           }}
         >
-          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.accent }}>Something went wrong</Text>
-          <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>
-            Your data is safe.
+          <Text variant="title" accessibilityRole="header">
+            Couldn’t open this screen
           </Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22 }}>
-            Actions hit an unexpected display error. Local records in SQLite were not removed.
+          <Text variant="body" style={{ color: COLORS.muted }}>
+            Try opening it again. If the error returns, you can share the error details.
           </Text>
           <View style={{ marginTop: 8, gap: 10 }}>
             <Button label="Try again" onPress={this.handleReset} />

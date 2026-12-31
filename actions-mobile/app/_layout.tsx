@@ -3,9 +3,12 @@ import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useFonts, Geist_400Regular, Geist_600SemiBold } from '@expo-google-fonts/geist';
-import { GeistMono_400Regular, GeistMono_500Medium } from '@expo-google-fonts/geist-mono';
-import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic } from '@expo-google-fonts/instrument-serif';
+import { useFonts } from 'expo-font';
+import { Geist_400Regular } from '@expo-google-fonts/geist/400Regular';
+import { Geist_500Medium } from '@expo-google-fonts/geist/500Medium';
+import { Geist_600SemiBold } from '@expo-google-fonts/geist/600SemiBold';
+import { GeistMono_500Medium } from '@expo-google-fonts/geist-mono/500Medium';
+import { InstrumentSerif_400Regular } from '@expo-google-fonts/instrument-serif/400Regular';
 import { AppState, View } from 'react-native';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
@@ -21,7 +24,7 @@ import { keepTodayWidgetUpdated } from '../src/native/todayWidget';
 
 export default function RootLayout() {
   useEffect(keepTodayWidgetUpdated, []);
-  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_600SemiBold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
+  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold, GeistMono_500Medium, InstrumentSerif_400Regular });
   useEffect(() => {
     if (!fontsLoaded && !fontError) return;
     let active = true;

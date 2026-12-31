@@ -27,7 +27,7 @@ import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
 import { planningStyles } from '../../src/ui/PlanningForm';
 
-const kicker = { ...TYPOGRAPHY.label, color: COLORS.muted };
+const kicker = { ...TYPOGRAPHY.dataLabel, color: COLORS.muted };
 const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 // Monochrome tonal steps keep attributes on-system (one ember accent reserved for active energy).
 const UNSELECTED_AREA_TONES = [COLORS.disabledText, COLORS.muted, COLORS.creamMuted] as const;
@@ -138,7 +138,7 @@ export default function StatsScreen() {
 
   return (
     <Screen>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: SPACE.md }}>Progress.</Text>
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: SPACE.md }}>Progress</Text>
       {error ? (
         <View style={{ marginBottom: SPACE.lg }}>
           <Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: SPACE.xs }}>
@@ -171,12 +171,9 @@ export default function StatsScreen() {
             <View style={{ flex: 1 }}>
               <Text style={kicker}>Last 28 days</Text>
               {activeDays28 === 0 && totalCalendarCount === 0 ? (
-                <Text
+                <Text variant="title"
                   style={{
                     color: COLORS.text,
-                    fontFamily: 'InstrumentSerif_400Regular',
-                    fontSize: 34,
-                    lineHeight: 42,
                     marginTop: SPACE.xxs,
                   }}
                 >
@@ -188,8 +185,8 @@ export default function StatsScreen() {
                   accessibilityLabel={`${activeDays28} of 28 ${activeDays28 === 1 ? 'day' : 'days'} active`}
                   style={{ flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: SPACE.xs, marginTop: SPACE.xxs }}
                 >
-                  <NumberRoll value={activeDays28} style={{ fontSize: 48, color: COLORS.text }} />
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>
+                  <NumberRoll value={activeDays28} style={{ color: COLORS.text }} />
+                  <Text variant="caption" style={{ color: COLORS.muted }}>
                     / 28 {activeDays28 === 1 ? 'day' : 'days'} active
                   </Text>
                 </View>
@@ -197,11 +194,11 @@ export default function StatsScreen() {
             </View>
             {totalCalendarCount > 0 || restDays28 > 0 ? (
               <View style={{ alignItems: 'flex-end', paddingTop: SPACE.xxs, gap: SPACE.xxs }}>
-                <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 13 }}>
+                <Text variant="dataLabel" style={{ color: COLORS.text }}>
                   {totalCalendarCount} {totalCalendarCount === 1 ? 'entry' : 'entries'}
                 </Text>
                 {restDays28 > 0 ? (
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+                  <Text variant="caption" style={{ color: COLORS.muted }}>
                     {restDays28} rest {restDays28 === 1 ? 'day' : 'days'}
                   </Text>
                 ) : null}
@@ -210,7 +207,7 @@ export default function StatsScreen() {
           </View>
 
           {activeDays28 === 0 && totalCalendarCount === 0 ? (
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, marginTop: SPACE.xxs }}>
+            <Text variant="bodySmall" style={{ color: COLORS.muted, marginTop: SPACE.xxs }}>
               Your first recorded action will light up this calendar.
             </Text>
           ) : null}
@@ -222,9 +219,9 @@ export default function StatsScreen() {
             {calendarRows[0]?.map(day => {
               const weekday = parseLocalDate(day.date)?.getDay() ?? 0;
               return (
-                <Text
+                <Text variant="caption"
                   key={`hdr-${day.date}`}
-                  style={{ flex: 1, textAlign: 'center', color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}
+                  style={{ flex: 1, textAlign: 'center', color: COLORS.muted, }}
                 >
                   {DAY_INITIALS[weekday]}
                 </Text>
@@ -273,15 +270,12 @@ export default function StatsScreen() {
 
           {/* Inspection line + legend */}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: SPACE.xs, marginTop: SPACE.sm }}>
-            <Text
+            <Text variant="dataLabel"
               numberOfLines={2}
               style={{
                 flex: 1,
                 minWidth: 160,
                 color: selectedDay ? COLORS.text : COLORS.muted,
-                fontFamily: 'GeistMono_400Regular',
-                fontSize: 12,
-                lineHeight: 17,
               }}
             >
               {selectedDay
@@ -299,17 +293,17 @@ export default function StatsScreen() {
             >
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xxs }}>
                 <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.border }} />
-                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Quiet</Text>
+                <Text variant="caption" style={{ color: COLORS.muted }}>Quiet</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xxs }}>
                 <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent, opacity: 0.34 }} />
                 <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent, opacity: 0.62 }} />
                 <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.accent, opacity: 1 }} />
-                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>More</Text>
+                <Text variant="caption" style={{ color: COLORS.muted }}>More</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xxs }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, borderWidth: 2, borderColor: COLORS.cream }} />
-                <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Rest</Text>
+                <Text variant="caption" style={{ color: COLORS.muted }}>Rest</Text>
               </View>
             </View>
           </View>
@@ -321,7 +315,7 @@ export default function StatsScreen() {
         <Text style={planningStyles.label}>Last 7 days</Text>
         <Text style={planningStyles.text}>{plan.planned ? `${plan.completed} of ${plan.planned} complete` : 'No planned actions in this window.'}</Text>
         {plan.unrecorded ? <Text style={planningStyles.muted}>{plan.unrecorded} unrecorded</Text> : null}
-        {plan.missed ? <Text style={planningStyles.muted}>{plan.missed} skipped</Text> : null}
+        {plan.missed ? <Text style={planningStyles.muted}>{plan.missed} skipped or missed</Text> : null}
         {plan.partial ? <Text style={planningStyles.muted}>{plan.partial} partial</Text> : null}
         {plan.excused ? <Text style={planningStyles.muted}>{plan.excused} excused or moved</Text> : null}
         <Button label="Review goal outcomes" secondary onPress={() => router.push('/(tabs)/goals')} />
@@ -385,7 +379,7 @@ export default function StatsScreen() {
           {/* Monochrome growth area proportion bar */}
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: SPACE.sm }}>
             <Text style={kicker}>Growth areas</Text>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+            <Text variant="dataLabel" style={{ color: COLORS.muted }}>
               {totalAreaCount > 0 ? `${totalAreaCount} total` : 'Effort share'}
             </Text>
           </View>
@@ -432,8 +426,8 @@ export default function StatsScreen() {
                     onPress={() => setSelectedArea(expanded ? null : area.key)} haptic="selection"
                     style={{ minHeight: 48, padding: SPACE.sm, alignItems: 'center', flexDirection: 'row', gap: SPACE.xs }}>
                     <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: unselectedTone }} />
-                    <Text style={{ ...TYPOGRAPHY.body, flex: 1, color: COLORS.text }}>{area.label}</Text>
-                    <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>{count}</Text>
+                    <Text variant="body" style={{ flex: 1, color: COLORS.text }}>{area.label}</Text>
+                    <Text variant="caption" style={{ color: COLORS.muted }}>{count}</Text>
                     <PrototypeIcon name={expanded ? 'up' : 'down'} size={17} color={COLORS.muted} />
                   </Pressable>
                   <AccordionBody open={expanded}>
@@ -449,7 +443,7 @@ export default function StatsScreen() {
                             borderColor: COLORS.border,
                           }}
                         >
-                          <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                          <Text variant="caption" style={{ color: COLORS.text }}>
                             {activeAttribute
                               ? momentumLabel(activeAttribute.momentum, activeAttribute.status, activeAttribute.paused)
                               : 'Calibrating'}
@@ -473,19 +467,19 @@ export default function StatsScreen() {
                         const recentWeek = evidenceMovedThisWeek(activeAttribute.recentItems, today);
                         return (
                           <View style={{ marginTop: SPACE.xs }}>
-                            <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginBottom: SPACE.xxs }}>
+                            <Text variant="caption" style={{ color: COLORS.text, marginBottom: SPACE.xxs }}>
                               {activityLabel(activeAttribute.recorded)}
                             </Text>
-                            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
+                            <Text variant="body" style={{ color: COLORS.muted }}>
                               {momentumDescription(activeAttribute.momentum, activeAttribute.status, activeAttribute.activeDays, activeAttribute.activeWeeks)}
                             </Text>
                             {activeAttribute.status !== 'Calibrated' ? (
                               <View style={{ marginTop: SPACE.sm }}>
                                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: SPACE.xs }}>
-                                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+                                  <Text variant="caption" style={{ color: COLORS.muted }}>
                                     Rhythm baseline
                                   </Text>
-                                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                                  <Text variant="caption" style={{ color: COLORS.text }}>
                                     Day {Math.min(5, activeAttribute.activeDays)} of 5
                                   </Text>
                                 </View>
@@ -509,8 +503,8 @@ export default function StatsScreen() {
                                 {visibleSegments.map(segment => (
                                   <View key={segment.key} style={{ flexDirection: 'row', alignItems: 'center', marginTop: SPACE.xs }}>
                                     <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: SPACE.xs, backgroundColor: COLORS.text, opacity: activityOpacity(segment.key) }} />
-                                    <Text style={{ flex: 1, color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{segment.label}</Text>
-                                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{segment.value}</Text>
+                                    <Text variant="bodySmall" style={{ flex: 1, color: COLORS.muted }}>{segment.label}</Text>
+                                    <Text variant="caption" style={{ color: COLORS.text }}>{segment.value}</Text>
                                   </View>
                                 ))}
                               </>
@@ -518,11 +512,11 @@ export default function StatsScreen() {
                             <Text style={{ ...kicker, marginTop: SPACE.lg, marginBottom: SPACE.xs }}>This week</Text>
                             {recentWeek.length ? recentWeek.map((item, itemIndex) => (
                               <View key={`${item.date}-${item.name}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: SPACE.xxs }}>
-                                <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1, marginRight: SPACE.sm }}>{item.name}</Text>
-                                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{friendlyDate(item.date)}</Text>
+                                <Text variant="body" numberOfLines={1} style={{ color: COLORS.text, flex: 1, marginRight: SPACE.sm }}>{item.name}</Text>
+                                <Text variant="dataLabel" style={{ color: COLORS.muted }}>{friendlyDate(item.date)}</Text>
                               </View>
                             )) : (
-                              <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>
+                              <Text variant="body" style={{ color: COLORS.muted }}>
                                 {activeAttribute.recorded === 0
                                   ? 'No records yet.'
                                   : 'Nothing recorded in the last seven days. Your earlier history is still here.'}
@@ -542,7 +536,7 @@ export default function StatsScreen() {
 
       {overview && showHistory && allAreasZero && totalCalendarCount > 0 ? (
         <View style={{ borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.border, padding: SPACE.md, marginTop: SPACE.md }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>
+          <Text variant="body" style={{ color: COLORS.text }}>
             {`${activityLabel(totalCalendarCount)} outside these areas. Tag new entries with an active area to see them here.`}
           </Text>
         </View>

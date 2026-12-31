@@ -88,7 +88,7 @@ export function HoldToConfirm({
           ]}
         />
         {destructive ? <PrototypeIcon name="trash" size={16} color={holding ? COLORS.white : COLORS.danger} /> : null}
-        <Text style={{ color: holding ? COLORS.white : destructive ? COLORS.danger : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>
+        <Text variant="itemTitle" style={{ color: holding ? COLORS.white : destructive ? COLORS.danger : COLORS.text }}>
           {holding ? 'Keep holding…' : label}
         </Text>
       </View>

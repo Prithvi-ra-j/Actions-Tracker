@@ -33,7 +33,7 @@ export function ChapterFilter({ selected }: { selected: 'goals' | 'learn' }) {
               backgroundColor: on ? COLORS.surface2 : 'transparent',
             }}
           >
-            <Text style={{ color: on ? COLORS.text : COLORS.muted, fontFamily: on ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>{filter.label}</Text>
+            <Text variant="chip" style={{ color: on ? COLORS.text : COLORS.muted }}>{filter.label}</Text>
           </Pressable>
         );
       })}

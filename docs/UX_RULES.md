@@ -44,7 +44,7 @@ This is a **native mobile app, not a website.** Every screen must feel like it w
 ## 2. Speed and feedback
 
 - **MUST** show visual response to any tap within **100 ms**. [STD] (response-time research: about 0.1 s feels instant)
-- **MUST** use optimistic UI: update the screen first, persist in the background. Never block a tap on the database. [STD]
+- **MUST** show immediate press or pending feedback. Confirm the saved change after the SQLite commit and offer Undo when supported. [TUNED]
 - **MUST** use skeleton placeholders matching the final layout. No blank screens, no lone spinners. [STD]
 - **MUST** show a pressed state on every pressable (scale 0.97 and/or opacity change). [STD that feedback exists; the 0.97 is TUNED]
 - **MUST** open to a usable Today screen in about **1 second** on a mid-range phone. [TUNED] Anything heavier loads after first paint.
@@ -232,7 +232,7 @@ export const COLORS = {
 };
 export const RADII = { chip: 14, row: 18, card: 20, hero: 24, sheet: 28, pill: 999 };
 ```
-Typography: Instrument Serif for display, Geist 400/600 for body and titles, Geist Mono for labels and numbers. Attributes stay monochrome; ember signals "now" or "next", never category.
+Use Geist for functional headings, controls, forms, and reading. Reserve Instrument Serif for editorial headings and milestones. Use Geist Mono for short data and timers. The semantic roles are in [20 — Typography](local/actions-pack/source/Actions-Tracker/20-typography-system.md) and the copy rules are in [21 — Product language](local/actions-pack/source/Actions-Tracker/21-product-language-and-ux-writing.md). Attributes stay monochrome and ember signals what is actionable now or next.
 
 Project decisions: streaks are **forgiving**; one accent color only. *(AI, Ved, Jarvis, and Audits removed 2026-12-24.)*
 

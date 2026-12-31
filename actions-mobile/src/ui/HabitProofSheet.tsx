@@ -6,7 +6,6 @@ import { BookRecord, HabitProofContext } from '../db/habitProof';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
-import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { AppTextInput as TextInput } from './AppTextInput';
 import { Button } from './Button';
@@ -100,19 +99,19 @@ export function HabitProofSheet({
         <Pressable accessibilityLabel="Close check-in" haptic={false} onPress={onCancel} style={{ flex: 1 }}><View /></Pressable>
         <View style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: Math.max(insets.bottom, SPACE.lg), maxHeight: '88%' }}>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 11, textTransform: 'uppercase', letterSpacing: 0.8 }}>
+            <Text variant="caption" style={{ color: COLORS.muted }}>
               {spec.label}{version === 'tiny' ? ' · Tiny version' : ''}
             </Text>
-            <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginTop: 6 }}>{habitName}</Text>
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, lineHeight: 20 }}>{spec.prompt}</Text>
+            <Text variant="title" style={{ color: COLORS.text, marginTop: 6 }}>{habitName}</Text>
+            <Text variant="body" style={{ color: COLORS.muted, marginTop: 4 }}>{spec.prompt}</Text>
 
             {/* Continuity memory banner */}
             {context?.lastProof ? (
               <View style={{ marginTop: 12, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2, paddingHorizontal: 12, paddingVertical: 10 }}>
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11 }}>
+                <Text variant="dataLabel" style={{ color: COLORS.muted }}>
                   LAST TIME{context.lastDate ? ` · ${context.lastDate}` : ''}
                 </Text>
-                <Text style={{ color: COLORS.cream, fontFamily: 'Geist_400Regular', fontSize: 13, marginTop: 3 }}>
+                <Text variant="bodySmall" style={{ color: COLORS.cream, marginTop: 3 }}>
                   {spec.kind === 'book_reading' && context.lastBook
                     ? `${context.lastBook.title} · stopped at page ${context.lastBook.currentPage}`
                     : `${context.lastProof.value ?? '—'} ${context.lastProof.unit ?? ''}${context.lastProof.durationMinutes ? ` · ${context.lastProof.durationMinutes} min` : ''}`}
@@ -123,7 +122,7 @@ export function HabitProofSheet({
             {/* Book picker for reading habits */}
             {spec.askBook ? (
               <View style={{ marginTop: 14 }}>
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 11, textTransform: 'uppercase', marginBottom: 8 }}>Which book?</Text>
+                <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Which book?</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
                   {(context?.books ?? []).map(book => {
                     const active = !addingNewBook && selectedBook?.id === book.id;
@@ -135,7 +134,7 @@ export function HabitProofSheet({
                         onPress={() => { setSelectedBook(book); setAddingNewBook(false); }}
                         style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: RADII.pill, borderWidth: 1, borderColor: active ? COLORS.cream : COLORS.border, backgroundColor: active ? COLORS.cream : COLORS.surface2, justifyContent: 'center' }}
                       >
-                        <Text style={{ color: active ? COLORS.ink : COLORS.text, fontFamily: active ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>
+                        <Text variant="chip" style={{ color: active ? COLORS.ink : COLORS.text }}>
                           {book.title} · p.{book.currentPage}
                         </Text>
                       </Pressable>
@@ -147,7 +146,7 @@ export function HabitProofSheet({
                     onPress={() => setAddingNewBook(true)}
                     style={{ minHeight: 40, paddingHorizontal: 12, borderRadius: RADII.pill, borderWidth: 1, borderColor: addingNewBook ? COLORS.cream : COLORS.border, backgroundColor: addingNewBook ? COLORS.selectedSurface : 'transparent', justifyContent: 'center' }}
                   >
-                    <Text style={{ color: addingNewBook ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+ New book</Text>
+                    <Text variant="chip" style={{ color: addingNewBook ? COLORS.cream : COLORS.muted }}>+ New book</Text>
                   </Pressable>
                 </View>
                 {addingNewBook ? (
@@ -157,7 +156,7 @@ export function HabitProofSheet({
                     onChangeText={setNewBookTitle}
                     placeholder="e.g. Atomic Habits"
                     placeholderTextColor={COLORS.muted}
-                    style={{ minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, fontFamily: 'Geist_400Regular' }}
+                    style={{ minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, }}
                   />
                 ) : null}
               </View>
@@ -166,7 +165,7 @@ export function HabitProofSheet({
             {/* Numeric value input + quick-adjust chips */}
             {spec.kind !== 'simple' ? (
               <View style={{ marginTop: 14 }}>
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 11, textTransform: 'uppercase', marginBottom: 8 }}>
+                <Text variant="dataLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>
                   Actual {spec.unit ?? 'amount'}{spec.targetValue ? ` (target: ${spec.targetValue} ${spec.unit ?? ''})` : ''}
                 </Text>
                 {spec.quickSteps && spec.quickSteps.length > 0 ? (
@@ -181,7 +180,7 @@ export function HabitProofSheet({
                           onPress={() => setValueText(String(step))}
                           style={{ minHeight: 38, minWidth: 48, paddingHorizontal: 12, borderRadius: RADII.pill, borderWidth: 1, borderColor: active ? COLORS.cream : COLORS.border, backgroundColor: active ? COLORS.cream : COLORS.surface2, alignItems: 'center', justifyContent: 'center' }}
                         >
-                          <Text style={{ color: active ? COLORS.ink : COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                          <Text variant="dataLabel" style={{ color: active ? COLORS.ink : COLORS.text }}>
                             {step}{spec.unit === 'h' || spec.unit === 'L' ? spec.unit : ''}
                           </Text>
                         </Pressable>
@@ -197,20 +196,20 @@ export function HabitProofSheet({
                     keyboardType="decimal-pad"
                     placeholder={spec.targetValue ? String(spec.targetValue) : 'Enter amount'}
                     placeholderTextColor={COLORS.muted}
-                    style={{ flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, fontFamily: 'GeistMono_500Medium', fontSize: 16 }}
+                    style={{ flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, }}
                   />
                   {spec.unit ? (
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 13 }}>{spec.unit}</Text>
+                    <Text variant="dataLabel" style={{ color: COLORS.muted }}>{spec.unit}</Text>
                   ) : null}
                 </View>
 
                 {projectedPage !== null && activeBookTitle ? (
-                  <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>
+                  <Text variant="caption" style={{ color: COLORS.cream, marginTop: 8 }}>
                     {activeBookTitle}: p. {prevPage} → p. {projectedPage}
                   </Text>
                 ) : null}
                 {isPartial ? (
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 8 }}>
+                  <Text variant="caption" style={{ color: COLORS.muted, marginTop: 8 }}>
                     Logged honestly · {numericValue} {spec.unit} of {spec.targetValue} {spec.unit} target. Progress counts as real.
                   </Text>
                 ) : null}
@@ -221,8 +220,8 @@ export function HabitProofSheet({
             {spec.askDuration ? (
               <View style={{ marginTop: 12 }}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 11, textTransform: 'uppercase' }}>Time (min, optional)</Text>
-                  {pace ? <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 11 }}>{pace}</Text> : null}
+                  <Text variant="dataLabel" style={{ color: COLORS.muted }}>Time (min, optional)</Text>
+                  {pace ? <Text variant="dataLabel" style={{ color: COLORS.accent }}>{pace}</Text> : null}
                 </View>
                 <TextInput
                   accessibilityLabel="Duration in minutes"
@@ -231,25 +230,25 @@ export function HabitProofSheet({
                   keyboardType="decimal-pad"
                   placeholder="e.g. 32"
                   placeholderTextColor={COLORS.muted}
-                  style={{ minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, fontFamily: 'GeistMono_400Regular' }}
+                  style={{ minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, }}
                 />
               </View>
             ) : null}
 
             {/* Optional 1-line note */}
             <View style={{ marginTop: 12 }}>
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 11, textTransform: 'uppercase', marginBottom: 6 }}>Short note (optional)</Text>
+              <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 6 }}>Short note (optional)</Text>
               <TextInput
                 accessibilityLabel="Short note"
                 value={note}
                 onChangeText={setNote}
                 placeholder={spec.kind === 'book_reading' ? 'One idea worth remembering...' : 'Anything honest to remember?'}
                 placeholderTextColor={COLORS.muted}
-                style={{ minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, fontFamily: 'Geist_400Regular' }}
+                style={{ minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, }}
               />
             </View>
 
-            {error ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontFamily: 'Geist_400Regular', marginTop: 10 }}>{error}</Text> : null}
+            {error ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.accent, marginTop: 10 }}>{error}</Text> : null}
 
             <View style={{ marginTop: 16, gap: 8 }}>
               <Button label="Confirm & mark done" onPress={submit} />

@@ -1,6 +1,5 @@
 export const COPY = {
   appName: 'Actions',
-  storeTitle: 'Actions: Habit & Workout Log',
   today: 'Today',
   progress: 'Progress',
   chapters: 'Chapters',
@@ -18,14 +17,12 @@ export const COPY = {
   saveLearning: 'Save learning',
   saveWorkout: 'Save workout',
   reminderTitle: 'Actions',
+  reminderBody: 'You have an action planned.',
   quietHours: '22:00 - 07:00',
   onboarding: {
-    kicker: 'Habits and workouts · Offline',
-    headlineLead: 'Missed one day and quit the whole app?',
-    headlineItalic: 'Start over.',
-    subline: 'One action. Five seconds. Rest days count, and your record never resets.',
-    ctaBegin: 'Build my plan',
-    trust: 'No account. No cloud. Everything stays on this phone.',
+    headline: 'Make progress on what matters to you.',
+    subline: 'Organize your goals, routines and actions. See your progress over time.',
+    ctaBegin: 'Get started',
     focusTitle: 'What matters most right now?',
     focusSub: 'Pick one or more areas. You can change them later.',
     actionsTitle: 'Pick one daily action',
@@ -40,23 +37,21 @@ export const COPY = {
     reminderNo: 'Not now',
   },
   todayCopy: {
-    eveningKicker: 'Evening close',
-    dayCompleteTitle: 'Day complete.',
-    dayCompleteSub: 'Rest is part of pacing.',
-    allDoneQuiet: 'All set for today.',
-    arrivedLogged: 'Day 1 logged. See you tomorrow.',
-    arrivedReady: 'Plan ready. Take today one step at a time.',
-    closeDayAction: 'Park for tomorrow',
-    parkedNotice: 'Open items parked for tomorrow. Good night.',
-  },
-  milestones: {
-    1: { title: 'First record.', body: 'Every lasting rhythm starts with one honest entry.' },
-    5: { title: 'Five actions logged.', body: 'Early proof. Keep the effort small enough to repeat.' },
-    10: { title: 'Ten actions logged.', body: 'This is no longer a fluke. It is a pattern taking shape.' },
-    25: { title: 'Twenty-five actions.', body: 'Quiet consistency compounds faster than intensity.' },
-    50: { title: 'Fifty actions.', body: 'Fifty moments you showed up and wrote it down.' },
-    100: { title: 'One hundred actions.', body: 'A serious body of evidence. Never resets.' },
-    365: { title: 'Three sixty-five.', body: 'A full year of showing up on your own terms.' },
+    allDone: 'Your scheduled actions are complete.',
+    notScheduled: 'Nothing scheduled today',
+    noOpen: 'No open check-ins today',
+    restDay: 'Rest day',
+    arrivedLogged: 'Your first action is logged.',
+    arrivedReady: 'Your plan is ready.',
   },
   restReasons: ['Tired', 'Busy', 'Sore', 'Resting'] as const,
 } as const;
+
+export function scheduledCompletion(completed: number, scheduled: number, locale?: string) {
+  const format = new Intl.NumberFormat(locale);
+  const count = `${format.format(completed)} of ${format.format(scheduled)}`;
+  return {
+    compact: `${count} done`,
+    full: `${count} scheduled ${scheduled === 1 ? 'action' : 'actions'} completed`,
+  };
+}

@@ -1,3 +1,4 @@
+import { TYPOGRAPHY } from '../theme/typography';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { formatCardioPace } from '../core/habitProof';
@@ -242,13 +243,13 @@ export function WeeklyPlanEditor({
   }
 
   const resolvedNewKind = newKind ?? (newName.trim() ? inferExerciseKind(newName) : 'strength');
-  const labelStyle = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 11, textTransform: 'uppercase' as const, letterSpacing: 0.6 };
+  const labelStyle = { ...TYPOGRAPHY.fieldLabel, color: COLORS.muted };
 
   return (
     <View style={{ backgroundColor: COLORS.surface, borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <Text style={labelStyle}>WEEKLY ROUTINE</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11 }}>Tap any day to customize</Text>
+        <Text style={labelStyle}>Weekly routine</Text>
+        <Text variant="caption" style={{ color: COLORS.muted }}>Tap any day to customize</Text>
       </View>
 
       {/* Clean 7-day strip: NO pointless orange dots on every day */}
@@ -275,15 +276,13 @@ export function WeeklyPlanEditor({
                 gap: 3,
               }}
             >
-              <Text numberOfLines={1} style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>
+              <Text variant="chip" numberOfLines={1} style={{ color: selected ? COLORS.ink : COLORS.text }}>
                 {dayName.slice(0, 3)}
               </Text>
-              <Text
+              <Text variant="caption"
                 numberOfLines={1}
                 style={{
                   color: selected ? COLORS.creamMuted : meta.shortTag === 'Rest' || meta.shortTag === '—' ? COLORS.muted : COLORS.text,
-                  fontFamily: 'GeistMono_400Regular',
-                  fontSize: 10,
                 }}
               >
                 {meta.shortTag}
@@ -296,13 +295,13 @@ export function WeeklyPlanEditor({
       {/* Day Header + Rest Toggle */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: COLORS.surface2, marginBottom: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 15 }}>{DAYS[selectedDay]}</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11, marginTop: 2 }}>
+          <Text variant="itemTitle" style={{ color: COLORS.text }}>{DAYS[selectedDay]}</Text>
+          <Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>
             {isRest ? 'Rest / recovery day' : dayMeta.summaryText}
           </Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11 }}>Rest</Text>
+          <Text variant="caption" style={{ color: COLORS.muted }}>Rest</Text>
           <Toggle
             accessibilityLabel={`Mark ${DAYS[selectedDay]} as rest day`}
             value={isRest}
@@ -324,7 +323,7 @@ export function WeeklyPlanEditor({
           onChangeText={value => updateDay(current => ({ ...current, focus: value }))}
           placeholder={isRest ? 'e.g. Rest & stretch' : 'e.g. Upper + Easy run'}
           placeholderTextColor={COLORS.muted}
-          style={{ minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, fontFamily: 'Geist_400Regular' }}
+          style={{ minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, }}
         />
       </View>
 
@@ -335,14 +334,14 @@ export function WeeklyPlanEditor({
           onPress={() => { setShowMixMenu(v => !v); setShowCopyMenu(false); }}
           style={{ minHeight: 38, paddingHorizontal: 12, borderRadius: RADII.pill, borderWidth: 1, borderColor: showMixMenu ? COLORS.cream : COLORS.border, backgroundColor: showMixMenu ? COLORS.selectedSurface : COLORS.surface2, justifyContent: 'center' }}
         >
-          <Text style={{ color: showMixMenu ? COLORS.cream : COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+ Mix split</Text>
+          <Text variant="caption" style={{ color: showMixMenu ? COLORS.cream : COLORS.text }}>+ Mix split</Text>
         </Pressable>
         <Pressable
           accessibilityLabel="Copy plan from another day"
           onPress={() => { setShowCopyMenu(v => !v); setShowMixMenu(false); }}
           style={{ minHeight: 38, paddingHorizontal: 12, borderRadius: RADII.pill, borderWidth: 1, borderColor: showCopyMenu ? COLORS.cream : COLORS.border, backgroundColor: showCopyMenu ? COLORS.selectedSurface : COLORS.surface2, justifyContent: 'center' }}
         >
-          <Text style={{ color: showCopyMenu ? COLORS.cream : COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Copy day</Text>
+          <Text variant="caption" style={{ color: showCopyMenu ? COLORS.cream : COLORS.text }}>Copy day</Text>
         </Pressable>
         {items.length > 0 || day.focus ? (
           <Pressable
@@ -350,7 +349,7 @@ export function WeeklyPlanEditor({
             onPress={clearDay}
             style={{ minHeight: 38, paddingHorizontal: 12, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: 'transparent', justifyContent: 'center' }}
           >
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Clear</Text>
+            <Text variant="chip" style={{ color: COLORS.muted }}>Clear</Text>
           </Pressable>
         ) : null}
       </View>
@@ -366,7 +365,7 @@ export function WeeklyPlanEditor({
                 onPress={() => mixTemplate(tpl.title, tpl.exercises)}
                 style={{ minHeight: 38, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, justifyContent: 'center' }}
               >
-                <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{tpl.title}</Text>
+                <Text variant="bodySmall" style={{ color: COLORS.text }}>{tpl.title}</Text>
               </Pressable>
             ))}
           </View>
@@ -384,7 +383,7 @@ export function WeeklyPlanEditor({
                 onPress={() => copyFromDay(idx)}
                 style={{ minHeight: 38, paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, justifyContent: 'center' }}
               >
-                <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{name.slice(0, 3)}</Text>
+                <Text variant="bodySmall" style={{ color: COLORS.text }}>{name.slice(0, 3)}</Text>
               </Pressable>
             ))}
           </View>
@@ -403,7 +402,7 @@ export function WeeklyPlanEditor({
                     accessibilityLabel={`Planned exercise ${index + 1} name`}
                     value={item.name}
                     onChangeText={value => updateItem(index, { name: value })}
-                    style={{ flex: 1, minHeight: 40, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}
+                    style={{ flex: 1, minHeight: 40, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, }}
                   />
                   <Pressable
                     accessibilityLabel={`Move ${item.name} up`}
@@ -442,12 +441,12 @@ export function WeeklyPlanEditor({
                         onPress={() => updateItem(index, { kind })}
                         style={{ minHeight: 30, paddingHorizontal: 10, borderRadius: RADII.pill, borderWidth: 1, borderColor: active ? COLORS.cream : COLORS.border, backgroundColor: active ? COLORS.selectedSurface : 'transparent', justifyContent: 'center' }}
                       >
-                        <Text style={{ color: active ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11, textTransform: 'capitalize' }}>{kind}</Text>
+                        <Text variant="caption" style={{ color: active ? COLORS.cream : COLORS.muted, textTransform: 'capitalize' }}>{kind}</Text>
                       </Pressable>
                     );
                   })}
                   {pace ? (
-                    <Text style={{ marginLeft: 'auto', color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 11 }}>{pace}</Text>
+                    <Text variant="dataLabel" style={{ marginLeft: 'auto', color: COLORS.accent }}>{pace}</Text>
                   ) : null}
                 </View>
 
@@ -463,7 +462,7 @@ export function WeeklyPlanEditor({
                         keyboardType="decimal-pad"
                         placeholder="e.g. 5"
                         placeholderTextColor={COLORS.muted}
-                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, fontFamily: 'GeistMono_400Regular' }}
+                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, }}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -475,7 +474,7 @@ export function WeeklyPlanEditor({
                         keyboardType="decimal-pad"
                         placeholder="e.g. 35"
                         placeholderTextColor={COLORS.muted}
-                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, fontFamily: 'GeistMono_400Regular' }}
+                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, }}
                       />
                     </View>
                   </View>
@@ -490,7 +489,7 @@ export function WeeklyPlanEditor({
                         keyboardType="number-pad"
                         placeholder="3"
                         placeholderTextColor={COLORS.muted}
-                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, fontFamily: 'GeistMono_400Regular' }}
+                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, }}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -502,7 +501,7 @@ export function WeeklyPlanEditor({
                         keyboardType="number-pad"
                         placeholder="10"
                         placeholderTextColor={COLORS.muted}
-                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, fontFamily: 'GeistMono_400Regular' }}
+                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, }}
                       />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -517,7 +516,7 @@ export function WeeklyPlanEditor({
                         keyboardType="decimal-pad"
                         placeholder="—"
                         placeholderTextColor={COLORS.muted}
-                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, fontFamily: 'GeistMono_400Regular' }}
+                        style={{ minHeight: 42, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 10, }}
                       />
                     </View>
                   </View>
@@ -537,7 +536,7 @@ export function WeeklyPlanEditor({
                 onSubmitEditing={() => addItem(newName, newKind)}
                 placeholder="e.g. Kettlebell swing, Tempo run..."
                 placeholderTextColor={COLORS.muted}
-                style={{ flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, fontFamily: 'Geist_400Regular' }}
+                style={{ flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12, }}
               />
               <Pressable
                 accessibilityLabel="Add exercise to day"
@@ -545,7 +544,7 @@ export function WeeklyPlanEditor({
                 onPress={() => addItem(newName, newKind)}
                 style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 12, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: newName.trim() ? 1 : 0.45 }}
               >
-                <Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>Add</Text>
+                <Text variant="itemTitle" style={{ color: COLORS.ink }}>Add</Text>
               </Pressable>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
@@ -559,7 +558,7 @@ export function WeeklyPlanEditor({
                       onPress={() => setNewKind(kind)}
                       style={{ minHeight: 30, paddingHorizontal: 10, borderRadius: RADII.pill, borderWidth: 1, borderColor: active ? COLORS.cream : COLORS.border, backgroundColor: active ? COLORS.selectedSurface : 'transparent', justifyContent: 'center' }}
                     >
-                      <Text style={{ color: active ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11, textTransform: 'capitalize' }}>{kind}</Text>
+                      <Text variant="caption" style={{ color: active ? COLORS.cream : COLORS.muted, textTransform: 'capitalize' }}>{kind}</Text>
                     </Pressable>
                   );
                 })}
@@ -569,7 +568,7 @@ export function WeeklyPlanEditor({
                 onPress={() => setShowLibrary(v => !v)}
                 style={{ minHeight: 30, paddingHorizontal: 10, justifyContent: 'center' }}
               >
-                <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 11 }}>
+                <Text variant="chip" style={{ color: COLORS.accent }}>
                   {showLibrary ? 'Hide library' : 'Browse library'}
                 </Text>
               </Pressable>
@@ -582,7 +581,7 @@ export function WeeklyPlanEditor({
                   onChangeText={setLibraryQuery}
                   placeholder="Search movements..."
                   placeholderTextColor={COLORS.muted}
-                  style={{ minHeight: 40, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10, color: COLORS.text, fontFamily: 'Geist_400Regular', marginBottom: 4 }}
+                  style={{ minHeight: 40, borderRadius: 10, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10, color: COLORS.text, marginBottom: 4 }}
                 />
                 {libraryOptions.map(name => (
                   <Pressable
@@ -591,8 +590,8 @@ export function WeeklyPlanEditor({
                     onPress={() => addItem(name)}
                     style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 8, borderTopWidth: 1, borderTopColor: COLORS.border }}
                   >
-                    <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>
-                      {name} · <Text style={{ color: COLORS.muted, fontSize: 12 }}>{inferExerciseKind(name)}</Text>
+                    <Text variant="body" style={{ color: COLORS.text }}>
+                      {name} · <Text variant="caption" style={{ color: COLORS.muted }}>{inferExerciseKind(name)}</Text>
                     </Text>
                   </Pressable>
                 ))}
@@ -605,7 +604,7 @@ export function WeeklyPlanEditor({
       <Button label={saving ? 'Saving…' : 'Save weekly routine'} disabled={saving} onPress={onSave} />
 
       {/* Clean week overview */}
-      <Text style={{ ...labelStyle, marginTop: 16, marginBottom: 6 }}>YOUR WEEK</Text>
+      <Text style={{ ...labelStyle, marginTop: 16, marginBottom: 6 }}>Your week</Text>
       {DAYS.map((dayName, index) => {
         const d = plan.days[index];
         const meta = summarizePlanDayItems(d);
@@ -626,16 +625,16 @@ export function WeeklyPlanEditor({
             }}
           >
             <View style={{ flex: 1 }}>
-              <Text style={{ color: active ? COLORS.cream : COLORS.text, fontFamily: 'Geist_600SemiBold' }}>
-                {dayName} · <Text style={{ fontFamily: 'Geist_400Regular', color: d?.isRest ? COLORS.muted : COLORS.text }}>{d?.focus || (d?.isRest ? 'Rest day' : 'Unplanned')}</Text>
+              <Text variant="itemTitle" style={{ color: active ? COLORS.cream : COLORS.text }}>
+                {dayName} · <Text variant="body" style={{ color: d?.isRest ? COLORS.muted : COLORS.text }}>{d?.focus || (d?.isRest ? 'Rest day' : 'Unplanned')}</Text>
               </Text>
               {!d?.isRest && meta.items.length > 0 ? (
-                <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>
+                <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>
                   {meta.items.map(it => `${it.name} (${formatPlannedItemTarget(it)})`).join(' · ')}
                 </Text>
               ) : null}
             </View>
-            <Text style={{ color: d?.isRest ? COLORS.muted : COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 11 }}>
+            <Text variant="caption" style={{ color: d?.isRest ? COLORS.muted : COLORS.text }}>
               {meta.shortTag}
             </Text>
           </Pressable>

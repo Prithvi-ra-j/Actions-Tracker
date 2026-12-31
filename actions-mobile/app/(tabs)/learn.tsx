@@ -3,7 +3,6 @@ import { BackHandler, ScrollView, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { COLORS } from '../../src/theme/colors';
-import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { RADII } from '../../src/theme/radii';
@@ -94,7 +93,7 @@ export default function LearnScreen() {
 
   return (
     <Screen scroll={false}>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 14 }}>Chapters.</Text>
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: 14 }}>Chapters</Text>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <ChapterFilter selected="learn" />
         {!creating && !editing && topics.length > 0 ? (
@@ -113,7 +112,7 @@ export default function LearnScreen() {
             }}
           >
             <PrototypeIcon name="add" size={16} color={COLORS.ink} />
-            <Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>New topic</Text>
+            <Text variant="itemTitle" style={{ color: COLORS.ink }}>New topic</Text>
           </Pressable>
         ) : null}
       </View>
@@ -121,7 +120,7 @@ export default function LearnScreen() {
         {creating ? (
           <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 14 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>New topic</Text>
+              <Text variant="chip" style={{ color: COLORS.muted }}>New topic</Text>
               <Pressable accessibilityLabel="Close new topic form" onPress={() => { setCreating(false); setTitle(''); }} style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
                 <PrototypeIcon name="close" size={14} color={COLORS.muted} />
               </Pressable>
@@ -143,7 +142,7 @@ export default function LearnScreen() {
         ) : null}
         {editing ? (
           <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 14 }}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>Edit topic</Text>
+            <Text variant="chip" style={{ color: COLORS.muted, marginBottom: 10 }}>Edit topic</Text>
             <TextInput
               autoFocus
               value={title}
@@ -173,9 +172,9 @@ export default function LearnScreen() {
               const count = item.practiceCount ?? 0;
               return (
                 <View key={item.id} style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 16 }}>
-                  <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>Learning · {item.status}</Text>
-                  <Text style={{ color: COLORS.text, fontSize: 26, lineHeight: 30, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{item.title}</Text>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 8 }}>{count} {count === 1 ? 'practice' : 'practices'}</Text>
+                  <Text variant="caption" style={{ color: COLORS.accent }}>Learning · {item.status}</Text>
+                  <Text variant="title" style={{ color: COLORS.text, marginTop: 12 }}>{item.title}</Text>
+                  <Text variant="dataLabel" style={{ color: COLORS.muted, marginTop: 8 }}>{count} {count === 1 ? 'practice' : 'practices'}</Text>
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                     <View style={{ flex: 1.5 }}><Button label="Log practice" accessibilityLabel={`Log practice for ${item.title}`} onPress={() => void logPractice(item)} textStyle={{ textAlign: 'center' }} /></View>
                     <View style={{ flex: 1 }}><Button label="Edit" accessibilityLabel={`Edit ${item.title}`} onPress={() => { setEditing(item); setTitle(item.title); setCreating(false); }} secondary /></View>

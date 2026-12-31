@@ -1,12 +1,12 @@
 import { ComponentRef, ReactNode, RefObject, useCallback } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect, usePathname } from 'expo-router';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../theme/colors';
 import { MOTION_EASING, SCREEN_TRANSITION_DURATION } from '../theme/motion';
-import { SPACE } from '../theme/spacing';
+import { dockContentBottom, SPACE } from '../theme/spacing';
 
 export type ScreenScrollRef = ComponentRef<typeof ScrollView>;
 
@@ -34,7 +34,8 @@ export function Screen({ children, scroll = true, transitionKey = '', scrollRef 
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
   const pathname = usePathname();
   const route = pathname.split('/').filter(Boolean).pop() ?? 'today';
-  const bottomClearance = scroll && route in SCREEN_ORDER ? SPACE.contentBottom : SPACE.xl;
+  const { width, fontScale } = useWindowDimensions();
+  const bottomClearance = scroll && route in SCREEN_ORDER ? dockContentBottom(width, fontScale) : SPACE.xl;
   const focusedScreen = `${route}:${transitionKey}`;
   const reduceMotion = useReducedMotion();
   const opacity = useSharedValue(1);

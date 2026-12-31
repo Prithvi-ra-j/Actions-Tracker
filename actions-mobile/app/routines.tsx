@@ -73,7 +73,7 @@ export default function RoutinesScreen() {
     <Screen>
       <View style={styles.stack}>
         <Button label="Back" secondary onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/today')} />
-        <Text accessibilityRole="header" style={styles.display}>Routines.</Text>
+        <Text accessibilityRole="header" style={styles.display}>Routines</Text>
         {error ? <Text accessibilityRole="alert" style={styles.muted}>{error}</Text> : null}
         {!items && !error ? <Skeleton height={80} /> : null}
         {!items && error ? <Button label="Retry" onPress={() => void load()} /> : null}
@@ -106,7 +106,7 @@ export default function RoutinesScreen() {
                         justifyContent: 'center',
                       }}
                     >
-                      <Text style={{ color: active ? COLORS.cream : COLORS.text, fontFamily: active ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>
+                      <Text variant="chip" style={{ color: active ? COLORS.cream : COLORS.text }}>
                         {option.label}
                       </Text>
                     </Pressable>
@@ -141,7 +141,7 @@ export default function RoutinesScreen() {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: !draft.weeklyQuota ? COLORS.cream : COLORS.text, fontFamily: !draft.weeklyQuota ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>
+                  <Text variant="chip" style={{ color: !draft.weeklyQuota ? COLORS.cream : COLORS.text }}>
                     Fixed days
                   </Text>
                 </Pressable>
@@ -164,7 +164,7 @@ export default function RoutinesScreen() {
                         justifyContent: 'center',
                       }}
                     >
-                      <Text style={{ color: active ? COLORS.cream : COLORS.text, fontFamily: active ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>
+                      <Text variant="chip" style={{ color: active ? COLORS.cream : COLORS.text }}>
                         {count}×/wk
                       </Text>
                     </Pressable>
@@ -220,7 +220,7 @@ export default function RoutinesScreen() {
           </View>
         ) : items ? (
           <>
-            {!items.length ? <Text style={styles.muted}>Group actions you like to do together.</Text> : null}
+            {!items.length ? <Text style={styles.muted}>Add actions you want to do together.</Text> : null}
             {items.length > 0 && !showArchived && items.every(item => item.status === 'archived') ? <Text style={styles.muted}>No current routines.</Text> : null}
             {items.some(item => item.status === 'archived') ? (
               <Button label={showArchived ? 'Show current routines' : 'Show archived routines'} secondary
@@ -231,7 +231,7 @@ export default function RoutinesScreen() {
               const count = item.actionIds.filter(id => actions.some(action => action.id === id)).length;
               const grouping = item.status === 'paused' ? 'Resume grouping' : 'Pause grouping';
               const archive = item.status === 'archived' ? 'Restore' : 'Archive';
-              const meta = [item.status, routineScheduleMeta(item), `${count} ${count === 1 ? 'action' : 'actions'}`].filter(Boolean).join(' · ');
+              const meta = [item.status === 'active' ? undefined : item.status, routineScheduleMeta(item), `${count} ${count === 1 ? 'action' : 'actions'}`].filter(Boolean).join(' · ');
               return (
                 <View key={item.id} style={styles.card}>
                   <View style={styles.itemHeader}>
@@ -244,7 +244,7 @@ export default function RoutinesScreen() {
                   <ItemActionMenu
                     open={expanded}
                     title={item.title}
-                    subtitle={`${item.status.charAt(0).toUpperCase()}${item.status.slice(1)} · ${count} ${count === 1 ? 'action' : 'actions'}`}
+                    subtitle={item.status === 'archived' ? 'Archived' : item.status === 'paused' ? 'Paused' : undefined}
                     onClose={() => setOpenOptions(null)}
                     actions={[
                       {

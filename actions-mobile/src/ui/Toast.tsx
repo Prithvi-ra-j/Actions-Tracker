@@ -5,7 +5,6 @@ import { COLORS } from '../theme/colors';
 import { DURATION, EXIT_EASING, MOTION_EASING } from '../theme/motion';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
-import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { Pressable } from './Pressable';
 
@@ -68,7 +67,7 @@ export function Toast({
         zIndex: 50,
       }}
     >
-      <Text style={{ ...TYPOGRAPHY.button, color: COLORS.ink, flex: 1 }}>{message}</Text>
+      <Text variant="button" style={{ color: COLORS.ink, flex: 1 }}>{message}</Text>
       {action && onAction ? (
         <Pressable
           accessibilityLabel={action}
@@ -85,7 +84,7 @@ export function Toast({
             justifyContent: 'center',
           }}
         >
-          <Text style={{ ...TYPOGRAPHY.button, color: COLORS.cream, fontSize: 13 }}>{action}</Text>
+          <Text variant="bodySmall" style={{ color: COLORS.cream }}>{action}</Text>
         </Pressable>
       ) : null}
     </Animated.View>

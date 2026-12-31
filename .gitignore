@@ -74,4 +74,5 @@ Actions_ motion prototype.html
 # The extracted Actions Pack and its audit live in docs/local/actions-pack/.
 *.[mM][dD]
 AGENTS.md
+/docs/UX_RULES.md
 /docs/local/

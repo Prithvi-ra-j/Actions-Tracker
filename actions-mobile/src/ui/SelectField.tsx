@@ -62,7 +62,7 @@ export function SelectField<Value extends string>({ label, options, value, onCha
 const styles = StyleSheet.create({
   trigger: { minHeight: 48, padding: SPACE.sm, borderRadius: RADII.chip, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, flexDirection: 'row', alignItems: 'center', gap: SPACE.xs },
   textBlock: { flex: 1, gap: SPACE.xxs },
-  caption: { ...TYPOGRAPHY.label, color: COLORS.muted },
+  caption: { ...TYPOGRAPHY.fieldLabel, color: COLORS.muted },
   value: { ...TYPOGRAPHY.body, color: COLORS.text },
   panel: { marginTop: SPACE.xxs, padding: SPACE.xxs, borderRadius: RADII.row, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface },
   option: { minHeight: 48, gap: SPACE.xs, paddingHorizontal: SPACE.sm, alignItems: 'center', flexDirection: 'row', borderRadius: RADII.chip },

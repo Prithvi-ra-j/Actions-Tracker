@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { FlashList } from '@shopify/flash-list';
 import { router, useFocusEffect } from 'expo-router';
 import { GoalRecord, goalsRepository } from '../../src/db/launchRepositories';
@@ -11,8 +11,7 @@ import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
 import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
-import { SPACE } from '../../src/theme/spacing';
-import { TYPOGRAPHY } from '../../src/theme/typography';
+import { dockContentBottom, SPACE } from '../../src/theme/spacing';
 
 function GoalRow({ item }: { item: GoalRecord }) {
   const milestones = item.targets ?? [];
@@ -41,25 +40,18 @@ function GoalRow({ item }: { item: GoalRecord }) {
       }}
     >
       <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-        <Text
+        <Text variant="itemTitle"
           numberOfLines={2}
           style={{
-            fontFamily: 'Geist_600SemiBold',
-            fontSize: 16,
-            lineHeight: 22,
-            letterSpacing: -0.1,
             color: COLORS.text,
           }}
         >
           {item.title}
         </Text>
         {meta ? (
-          <Text
+          <Text variant="bodySmall"
             numberOfLines={1}
             style={{
-              fontFamily: 'Geist_400Regular',
-              fontSize: 13,
-              lineHeight: 18,
               color: COLORS.muted,
             }}
           >
@@ -77,6 +69,7 @@ function GoalRow({ item }: { item: GoalRecord }) {
 const renderGoal = ({ item }: { item: GoalRecord }) => <GoalRow item={item} />;
 
 export default function GoalsScreen() {
+  const { width, fontScale } = useWindowDimensions();
   const [goals, setGoals] = useState<GoalRecord[] | null>(null);
   const [error, setError] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
@@ -93,8 +86,8 @@ export default function GoalsScreen() {
 
   return (
     <Screen scroll={false}>
-      <View style={{ flex: 1, gap: SPACE.md, paddingBottom: SPACE.contentBottom }}>
-        <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.display, color: COLORS.text }}>Goals.</Text>
+      <View style={{ flex: 1, gap: SPACE.md, paddingBottom: dockContentBottom(width, fontScale) }}>
+        <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text }}>Goals</Text>
         {goals?.some(goal => goal.status === 'archived') ? (
           <Button label={showArchived ? 'Show active goals' : 'Show archived goals'} secondary onPress={() => setShowArchived(current => !current)} />
         ) : null}
@@ -106,8 +99,8 @@ export default function GoalsScreen() {
               keyExtractor={goal => goal.id}
               showsVerticalScrollIndicator={false}
               ListEmptyComponent={
-                <Text style={{ fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, color: COLORS.muted }}>
-                  {showArchived ? 'No archived goals yet.' : 'Start with one goal you want to build toward.'}
+                <Text variant="bodySmall" style={{ color: COLORS.muted }}>
+                  {showArchived ? 'No archived goals yet.' : 'Choose something you’d like to work toward.'}
                 </Text>
               }
             />

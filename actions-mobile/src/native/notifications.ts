@@ -1,4 +1,5 @@
 import * as Notifications from 'expo-notifications';
+import { COPY } from '../copy';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 import { localDateStr } from '../core/dateHelpers';
@@ -23,7 +24,7 @@ function queueReminderChange<T>(change: () => Promise<T>): Promise<T> {
 
 function reminderContent(habitId: string, snoozeUntil?: number): Notifications.NotificationContentInput {
   return {
-    title: 'Actions', body: 'You have an action planned.', categoryIdentifier: CATEGORY,
+    title: COPY.reminderTitle, body: COPY.reminderBody, categoryIdentifier: CATEGORY,
     data: { habitId, ...(snoozeUntil === undefined ? {} : { snoozeUntil }) },
   };
 }

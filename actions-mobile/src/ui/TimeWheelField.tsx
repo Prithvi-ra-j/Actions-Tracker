@@ -15,7 +15,6 @@ import { PrototypeIcon } from './PrototypeIcon';
 type Time = ReturnType<typeof parseReminderTime>;
 const hours = Array.from({ length: 24 }, (_, index) => index);
 const minutes = Array.from({ length: 60 }, (_, index) => index);
-const maxDigitScale = 1.8;
 const twoDigits = (number: number) => String(number).padStart(2, '0');
 
 // The centered selection band follows the beUI wheel interaction.
@@ -87,7 +86,7 @@ function Wheel({ label, options, value, onChange, reduceMotion, rowHeight }: {
         >
           {options.map(option => (
             <NativePressable key={option} accessible={false} onPress={() => select(option)} style={[styles.option, { height: rowHeight }]}>
-              <Text maxFontSizeMultiplier={maxDigitScale} style={[styles.digits, { color: option === value ? COLORS.text : COLORS.muted }]}>{twoDigits(option)}</Text>
+              <Text variant="mono" style={{ color: option === value ? COLORS.text : COLORS.muted }}>{twoDigits(option)}</Text>
             </NativePressable>
           ))}
         </ScrollView>
@@ -108,7 +107,7 @@ export function TimeWheelField({ label, title = label, value, onChange, disabled
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
-  const rowHeight = Math.max(48, Math.ceil(32 * Math.min(fontScale, maxDigitScale)));
+  const rowHeight = Math.max(48, Math.ceil(TYPOGRAPHY.mono.lineHeight * fontScale + 12));
   const close = () => setDraft(null);
 
   function update(part: keyof Time, next: number) {
@@ -159,7 +158,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.55 },
   fieldText: { flex: 1, gap: SPACE.xxs },
   fieldValue: { ...TYPOGRAPHY.body, color: COLORS.text, fontVariant: ['tabular-nums'] },
-  caption: { ...TYPOGRAPHY.label, color: COLORS.muted },
+  caption: { ...TYPOGRAPHY.fieldLabel, color: COLORS.muted },
   modal: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: SPACE.md, backgroundColor: COLORS.overlay },
   panel: { width: '100%', maxWidth: 380, gap: SPACE.md, padding: SPACE.md, borderWidth: 1, borderColor: COLORS.border, borderRadius: RADII.sheet, backgroundColor: COLORS.surface },
   title: { ...TYPOGRAPHY.title, color: COLORS.text },
@@ -169,7 +168,6 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   selection: { position: 'absolute', left: 0, right: 0, borderRadius: RADII.chip, backgroundColor: COLORS.selectedSurface },
   option: { alignItems: 'center', justifyContent: 'center' },
-  digits: { ...TYPOGRAPHY.title, fontFamily: 'GeistMono_500Medium', fontVariant: ['tabular-nums'] },
   buttons: { flexDirection: 'row', gap: SPACE.xs },
   button: { flex: 1 },
 });

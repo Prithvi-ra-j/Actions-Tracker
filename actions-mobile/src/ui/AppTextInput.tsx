@@ -13,7 +13,7 @@ export function AppTextInput({
       {...props}
       placeholderTextColor={placeholderTextColor}
       selectionColor={selectionColor}
-      style={[{ ...TYPOGRAPHY.body, color: COLORS.text }, style]}
+      style={[{ ...TYPOGRAPHY.input, color: COLORS.text }, style]}
     />
   );
 }

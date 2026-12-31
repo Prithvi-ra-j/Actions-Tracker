@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
+import { COPY } from '../src/copy';
 import {
   commitOnboarding, loadOnboardingDraft, saveOnboardingDraft,
 } from '../src/db/onboardingCommit';
@@ -78,16 +79,17 @@ export default function OnboardingScreen() {
   return (
     <Screen>
       <View style={styles.stack}>
-        <Text accessibilityRole="header" style={styles.display}>Set up Today.</Text>
+        <Text accessibilityRole="header" variant="display">{COPY.onboarding.headline}</Text>
+        <Text variant="bodyLarge">{COPY.onboarding.subline}</Text>
         {error ? <Text accessibilityRole="alert" style={styles.muted}>{error}</Text> : null}
         {draft ? (
           <>
-            <Button label={routineMode ? 'Start with a goal instead' : 'Start with a routine instead'} secondary disabled={busy} onPress={() => update({ mode: routineMode ? 'goal' : 'routine' })} />
+            <Button label={routineMode ? 'Set a goal' : 'Build a routine'} secondary disabled={busy} onPress={() => update({ mode: routineMode ? 'goal' : 'routine' })} />
             {routineMode ? (
               <PlanningField label="Routine name (optional)" value={draft.routine ?? ''} onChangeText={routine => update({ routine })} maxLength={120} editable={!busy} />
             ) : (
               <>
-                <PlanningField label="What would you like to work toward?" value={draft.goal} onChangeText={goal => update({ goal })} maxLength={120} editable={!busy} />
+                <PlanningField label="What are you working toward?" value={draft.goal} onChangeText={goal => update({ goal })} maxLength={120} editable={!busy} />
               </>
             )}
             <PlanningField label="Your first action (optional)" value={draft.action} onChangeText={action => update({ action })} maxLength={120} editable={!busy} />

@@ -15,7 +15,6 @@ import { DimensionPicker } from '../src/ui/DimensionPicker';
 import { Skeleton } from '../src/ui/Skeleton';
 import { COLORS } from '../src/theme/colors';
 import { RADII } from '../src/theme/radii';
-import { TYPOGRAPHY } from '../src/theme/typography';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppTextInput as TextInput } from '../src/ui/AppTextInput';
 import { SelectField } from '../src/ui/SelectField';
@@ -188,14 +187,14 @@ export default function HabitCreateScreen() {
           style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12 }}
         >
           <PrototypeIcon name="back" size={18} color={COLORS.muted} />
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>
+          <Text variant="caption" style={{ color: COLORS.muted }}>
             {existing ? 'Habit' : 'Habits'}
           </Text>
         </Pressable>
       </View>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 20 }}>{existing ? 'Make it fit.' : 'Start small.'}</Text>
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: 20 }}>{existing ? 'Edit habit' : 'New habit'}</Text>
       {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Habit name</Text>
+      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Habit name</Text>
       <TextInput
         value={name}
         onChangeText={setName}
@@ -213,7 +212,7 @@ export default function HabitCreateScreen() {
           marginBottom: 20,
         }}
       />
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Cue (optional)</Text>
+      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Cue (optional)</Text>
       <TextInput
         value={cue}
         onChangeText={setCue}
@@ -222,7 +221,7 @@ export default function HabitCreateScreen() {
         accessibilityLabel="Habit cue"
         style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Tiny version (optional)</Text>
+      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Tiny version (optional)</Text>
       <TextInput
         value={tinyVersion}
         onChangeText={setTinyVersion}
@@ -242,7 +241,7 @@ export default function HabitCreateScreen() {
         }} />
       ) : <Skeleton height={48} />}
       {existing?.oneOffDate ? (
-        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginTop: 18, marginBottom: 8 }}>One-off action</Text>
+        <Text variant="caption" style={{ color: COLORS.muted, marginTop: 18, marginBottom: 8 }}>One-off action</Text>
       ) : null}
       {!existing?.oneOffDate ? <>
       <View style={{ marginTop: 18, marginBottom: SPACE.xs }}>
@@ -252,7 +251,7 @@ export default function HabitCreateScreen() {
             { value: 'weekly', label: 'Chosen days' },
             { value: 'once', label: 'Once' },
           ] as const).filter(option => !existing || option.value !== 'once')} />
-        {existing ? <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginTop: SPACE.xs }}>Schedule changes start tomorrow</Text> : null}
+        {existing ? <Text variant="bodySmall" style={{ color: COLORS.muted, marginTop: SPACE.xs }}>Schedule changes start tomorrow</Text> : null}
       </View>
       {scheduleMode === 'once' ? (
         <TextInput accessibilityLabel="Action date in YYYY-MM-DD format" value={oneOffDate} onChangeText={setOneOffDate} maxLength={10}
@@ -283,7 +282,7 @@ export default function HabitCreateScreen() {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: active ? COLORS.onAccent : COLORS.text, fontFamily: active ? 'Geist_600SemiBold' : 'GeistMono_500Medium', fontSize: 13 }}>
+                  <Text variant="chip" style={{ color: active ? COLORS.onAccent : COLORS.text }}>
                     {item.short}
                   </Text>
                 </Pressable>
@@ -291,14 +290,14 @@ export default function HabitCreateScreen() {
             })}
           </View>
           {selectedDays.length === 0 ? (
-            <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontSize: 12, marginTop: 6 }}>
+            <Text variant="caption" accessibilityRole="alert" style={{ color: COLORS.accent, marginTop: 6 }}>
               Choose at least one day.
             </Text>
           ) : null}
         </View>
       ) : null}
       {!loading && datePreview.length ? (
-        <Text accessibilityLiveRegion="polite" style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginTop: 8 }}>
+        <Text variant="body" accessibilityLiveRegion="polite" style={{ color: COLORS.muted, marginTop: 8 }}>
           {scheduleMode === 'once' ? 'Planned date' : 'Next scheduled dates'} · {datePreview.map(date => (
             parseLocalDate(date)!.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
           )).join(' · ')}
@@ -308,7 +307,7 @@ export default function HabitCreateScreen() {
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16, marginBottom: 12 }}>
         <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Reminder for this habit</Text>
+            <Text variant="body" style={{ color: COLORS.text }}>Reminder for this habit</Text>
           </View>
           <Switch accessibilityLabel="Enable reminder for this habit" value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={reminderEnabled ? COLORS.cream : COLORS.disabledText} />
         </View>
@@ -325,7 +324,7 @@ export default function HabitCreateScreen() {
           onPress={() => router.push('/(tabs)/settings')}
           style={{ borderRadius: 14, borderWidth: 1, borderColor: COLORS.accentBorder, backgroundColor: COLORS.accentSoft, padding: 12, marginBottom: 12 }}
         >
-          <Text style={{ color: COLORS.accent, fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19 }}>
+          <Text variant="bodySmall" style={{ color: COLORS.accent }}>
             Habit reminders are currently off globally. Tap here to turn them on in Settings.
           </Text>
         </Pressable>

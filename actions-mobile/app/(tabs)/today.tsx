@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, BackHandler, View } from 'react-native';
+import { AppState, BackHandler, useWindowDimensions, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import Animated, { FadeInDown, LinearTransition, runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import { COPY } from '../../src/copy';
+import { COPY, scheduledCompletion } from '../../src/copy';
 import { COLORS } from '../../src/theme/colors';
-import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { DURATION, SPRING } from '../../src/theme/motion';
 import { RADII } from '../../src/theme/radii';
-import { SPACE } from '../../src/theme/spacing';
+import { dockContentBottom, SPACE } from '../../src/theme/spacing';
 import { addDays, daysBetween, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
+import { checkInStatusLabel } from '../../src/core/habitPresentation';
 import { notifyActivityChanged, subscribeToActivityChanges } from '../../src/core/dataEvents';
 import { computeTodayMetrics } from '../../src/core/activityMetrics';
 import { detectHabitProofSpec, formatHabitProofSummary, HabitProof, HabitProofSpec } from '../../src/core/habitProof';
@@ -119,12 +119,12 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
         style={{ backgroundColor: COLORS.cream, borderRadius: RADII.hero, padding: 18, marginBottom: 14, overflow: 'hidden' }}
       >
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <Pressable accessibilityLabel={`View ${row.name} details`} haptic="selection" onPress={() => router.push(`/habit/${row.id}`)} style={{ flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', minHeight: 32 }}>
-            <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>Next up</Text>
+          <View style={{ flex: 1, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+            <Text variant="fieldLabel" style={{ color: COLORS.creamMuted }}>Next up</Text>
             {row.reminderEnabled !== false && typeof row.reminderTime === 'string' && row.reminderTime ? (
-              <Text style={{ color: COLORS.creamMuted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{row.reminderTime}</Text>
+              <Text variant="dataLabel" style={{ color: COLORS.creamMuted }}>{row.reminderTime}</Text>
             ) : null}
-          </Pressable>
+          </View>
           {onOpenOptions ? (
             <Pressable
               accessibilityLabel={`Options for ${row.name}`}
@@ -147,9 +147,9 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
             </Pressable>
           ) : null}
         </View>
-        <Pressable accessibilityLabel={`View ${row.name} details`} haptic="selection" onPress={() => router.push(`/habit/${row.id}`)}>
-          <Text style={{ color: COLORS.ink, fontSize: 28, lineHeight: 34, fontFamily: 'InstrumentSerif_400Regular', marginTop: 12 }}>{row.name}</Text>
-          {typeof row.cue === 'string' && row.cue ? <Text style={{ color: COLORS.ink, fontFamily: 'Geist_400Regular', fontSize: 14, marginTop: 4 }}>{row.cue}</Text> : null}
+        <Pressable accessibilityLabel={`View ${row.name} details`} haptic="selection" onPress={() => router.push(`/habit/${row.id}`)} style={{ minHeight: 48, justifyContent: 'center' }}>
+          <Text variant="title" style={{ color: COLORS.ink, marginTop: 12 }}>{row.name}</Text>
+          {typeof row.cue === 'string' && row.cue ? <Text variant="bodySmall" style={{ color: COLORS.ink, marginTop: 4 }}>{row.cue}</Text> : null}
         </Pressable>
         <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 14, marginHorizontal: -18 }}>
           <View style={{ width: 9, height: 18, borderTopRightRadius: 9, borderBottomRightRadius: 9, backgroundColor: COLORS.bg }} />
@@ -157,13 +157,13 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
           <View style={{ width: 9, height: 18, borderTopLeftRadius: 9, borderBottomLeftRadius: 9, backgroundColor: COLORS.bg }} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pressable accessibilityLabel={`Complete ${row.name}`} trackId="today.next_up.done" onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.darkButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+          <Pressable accessibilityLabel={`Mark ${row.name} complete`} trackId="today.next_up.done" onPress={() => onComplete(row)} style={{ flex: 1, minHeight: 48, padding: SPACE.xs, borderRadius: RADII.control, backgroundColor: COLORS.darkButton, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
             <PrototypeIcon name="check" size={18} color={COLORS.cream} />
-            <Text style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold' }}>Done</Text>
+            <Text variant="button" style={{ color: COLORS.cream, flexShrink: 1, textAlign: 'center' }}>Mark complete</Text>
           </Pressable>
-          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} trackId="today.next_up.tiny" onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, borderRadius: RADII.control, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text style={{ color: COLORS.ink, fontFamily: 'Geist_600SemiBold' }}>Tiny version</Text></Pressable> : null}
+          {row.tinyVersion ? <Pressable accessibilityLabel={`Complete tiny version of ${row.name}`} trackId="today.next_up.tiny" onPress={() => onComplete(row, 'tiny')} style={{ flex: 1, minHeight: 48, padding: SPACE.xs, borderRadius: RADII.control, borderWidth: 1, borderColor: COLORS.creamMuted, alignItems: 'center', justifyContent: 'center' }}><Text variant="button" style={{ color: COLORS.ink, textAlign: 'center' }}>Tiny version</Text></Pressable> : null}
         </View>
-        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text style={{ color: COLORS.creamMuted, fontFamily: 'InstrumentSerif_400Regular_Italic', fontSize: 15, marginTop: 11 }}>{`Tiny · ${row.tinyVersion}`}</Text> : null}
+        {typeof row.tinyVersion === 'string' && row.tinyVersion ? <Text variant="bodyLarge" style={{ color: COLORS.creamMuted, marginTop: 11 }}>{`Tiny · ${row.tinyVersion}`}</Text> : null}
       </Animated.View>
     );
   }
@@ -191,15 +191,11 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
           alignItems: 'center',
           padding: 16,
         }]}>
-          <Pressable accessibilityLabel={`View ${row.name} details`} onPress={() => router.push(`/habit/${row.id}`)} style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}>
-            <Text style={{ color: COLORS.text, fontSize: 16, fontFamily: 'Geist_600SemiBold' }}>{row.name}</Text>
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4 }}>
-              {row.occurrence?.status === 'completed'
-                ? formatHabitProofSummary(row.occurrence.proof)
-                  ?? (row.occurrence.completionVersion === 'tiny' ? 'Tiny version logged' : 'Completed')
-                : row.occurrence?.status === 'excused'
-                  ? row.occurrence.reason === 'parked' ? movedDateLabel(row.occurrence.rescheduledTo) : 'Rest day'
-                  : row.occurrence ? 'Scheduled for today' : 'Not scheduled today'}
+          <Pressable accessibilityLabel={`View ${row.name} details`} onPress={() => router.push(`/habit/${row.id}`)} style={{ flex: 1, minHeight: 48, justifyContent: 'center' }}>
+            <Text variant="itemTitle" style={{ color: COLORS.text }}>{row.name}</Text>
+            <Text variant="body" style={{ color: COLORS.muted, marginTop: 4 }}>
+              {(row.occurrence?.status === 'completed' ? formatHabitProofSummary(row.occurrence.proof) : null)
+                ?? checkInStatusLabel(row.occurrence)}
             </Text>
           </Pressable>
           {canComplete ? (
@@ -242,12 +238,8 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
   );
 }
 
-function movedDateLabel(date?: string) {
-  const day = date && parseLocalDate(date);
-  return day ? 'Moved to ' + day.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Moved';
-}
-
 export default function TodayScreen() {
+  const { width, fontScale } = useWindowDimensions();
   const [rows, setRows] = useState<TodayRow[]>([]);
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [recentOpenRows, setRecentOpenRows] = useState<{ habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }[]>([]);
@@ -637,18 +629,17 @@ export default function TodayScreen() {
   const planOptionsOpen = nextOccurrence?.id === planOptionsId;
   const hour = new Date().getHours();
   const isEvening = hour >= 18;
-  const greeting = hour < 5 ? 'Late night.' : hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: '2-digit', month: 'short' }).format(new Date());
-  const milestoneMeta = milestone !== null
-    ? COPY.milestones[milestone as keyof typeof COPY.milestones] ?? { title: `${milestone} actions.`, body: 'Quiet evidence that keeps adding up.' }
-    : null;
 
   const listHeader = (
     <View>
       <Animated.View entering={FadeInDown.duration(DURATION.enter)} style={{ marginBottom: 16 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_500Medium', textTransform: 'uppercase' }}>Today · {date}</Text>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text variant="screenTitle" accessibilityRole="header">{COPY.today}</Text>
+            <Text variant="caption" style={{ color: COLORS.muted }}>{date}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 1, gap: 8 }}>
             {__DEV__ ? (
               <Pressable
                 accessibilityLabel={inDemoDb ? 'Exit demo database' : 'Open demo database'}
@@ -667,7 +658,7 @@ export default function TodayScreen() {
                   opacity: seedingDemo ? 0.6 : 1,
                 }}
               >
-                <Text style={{ color: inDemoDb ? COLORS.accent : COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                <Text variant="caption" style={{ color: inDemoDb ? COLORS.accent : COLORS.muted }}>
                   {seedingDemo ? 'Loading…' : inDemoDb ? 'Exit demo' : 'Demo'}
                 </Text>
               </Pressable>
@@ -675,7 +666,7 @@ export default function TodayScreen() {
             {!loading && !error && !restDay && scheduledCount > 0 ? (
               <View
                 accessible
-                accessibilityLabel={`${completedCount} of ${scheduledCount} done today`}
+                accessibilityLabel={scheduledCompletion(completedCount, scheduledCount).full}
                 style={{
                   minHeight: 34,
                   paddingHorizontal: 12,
@@ -689,14 +680,13 @@ export default function TodayScreen() {
                 }}
               >
                 <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: allDone ? COLORS.accent : COLORS.cream }} />
-                <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                <Text variant="dataLabel" style={{ color: COLORS.text }}>
                   {completedCount}<Text style={{ color: COLORS.muted }}> / {scheduledCount}</Text>
                 </Text>
               </View>
             ) : null}
           </View>
         </View>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>{greeting}</Text>
       </Animated.View>
       {!loading && !error && nextHabit && nextOccurrence ? (
         <HabitRow
@@ -710,12 +700,12 @@ export default function TodayScreen() {
       ) : null}
       {!loading && !error && scheduleUndo.length ? <Button label="Undo schedule change" secondary disabled={scheduleBusy} onPress={() => void undoSchedule()} style={{ marginBottom: SPACE.sm }} /> : null}
       {!loading && !error && !restDay && !allDone && !nextHabit && todayOccurrences.length > 0 ? (
-        <Text accessibilityLiveRegion="polite" style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginBottom: SPACE.sm }}>
-          No open check-ins today.
+        <Text variant="body" accessibilityLiveRegion="polite" style={{ color: COLORS.muted, marginBottom: SPACE.sm }}>
+          {COPY.todayCopy.noOpen}
         </Text>
       ) : null}
       {selectedGroup && !restDay ? <View style={{ gap: SPACE.xs }}>
-        <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted }}>
+        <Text variant="body" style={{ color: COLORS.muted }}>
           {nextRoutineAction ? selectedGroup.routine.title : 'No open steps in ' + selectedGroup.routine.title}
           {nextRoutineAction && selectedGroup.routine.optionalActionIds?.includes(nextRoutineAction.id) ? ' · Optional step' : ''}
         </Text>
@@ -723,16 +713,16 @@ export default function TodayScreen() {
       </View> : null}
       {!loading && arrivalNotice ? (
         <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.accentBorder, padding: 14, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1 }}>{arrivalNotice}</Text>
-          <Pressable accessibilityLabel="Dismiss welcome note" pressSize="icon" onPress={() => setArrivalNotice(null)} style={{ width: 32, height: 32, alignItems: 'center', justifyContent: 'center' }}>
+          <Text variant="body" style={{ color: COLORS.text, flex: 1 }}>{arrivalNotice}</Text>
+          <Pressable accessibilityLabel="Dismiss welcome note" pressSize="icon" onPress={() => setArrivalNotice(null)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
             <PrototypeIcon name="close" size={14} color={COLORS.muted} />
           </Pressable>
         </View>
       ) : null}
       {!loading && !error && welcomeBackDay === todayStr && nextHabit ? (
         <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 14, marginBottom: 12 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Welcome back.</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 4 }}>Start with the check-in above. Earlier days can stay as they are.</Text>
+          <Text variant="itemTitle" style={{ color: COLORS.text }}>Welcome back.</Text>
+          <Text variant="body" style={{ color: COLORS.muted, marginTop: 4 }}>Start with the check-in above. Earlier days can stay as they are.</Text>
         </View>
       ) : null}
       {!loading && restDay ? (
@@ -740,18 +730,17 @@ export default function TodayScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <PrototypeIcon name="rest" size={16} color={COLORS.cream} />
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Rest day.</Text>
+              <Text variant="itemTitle">{COPY.todayCopy.restDay}</Text>
             </View>
             <Pressable
               accessibilityLabel="End rest day"
-              hitSlop={4}
               onPress={() => void endRestDay()}
-              style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.creamMuted, backgroundColor: COLORS.surface2 }}
+              style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.creamMuted, backgroundColor: COLORS.surface2 }}
             >
-              <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>End rest day</Text>
+              <Text variant="caption" style={{ color: COLORS.cream }}>End rest day</Text>
             </Pressable>
           </View>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6 }}>Planned actions are excused today.</Text>
+          <Text variant="body" style={{ color: COLORS.muted, marginTop: 6 }}>Planned actions are excused today.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
             {COPY.restReasons.map(reason => {
               const selected = restReason === reason;
@@ -771,7 +760,7 @@ export default function TodayScreen() {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: selected ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{reason}</Text>
+                  <Text variant="caption" style={{ color: selected ? COLORS.cream : COLORS.muted }}>{reason}</Text>
                 </Pressable>
               );
             })}
@@ -805,7 +794,7 @@ export default function TodayScreen() {
                         borderColor: dot.rest ? COLORS.creamMuted : dot.isToday ? COLORS.cream : 'transparent',
                       }}
                     />
-                    <Text style={{ color: dot.isToday ? COLORS.text : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+                    <Text variant="dataLabel" style={{ color: dot.isToday ? COLORS.text : COLORS.muted }}>
                       {dot.label}
                     </Text>
                   </View>
@@ -817,12 +806,12 @@ export default function TodayScreen() {
                 {isEvening && openScheduled.length > 0 ? (
                   <Pressable accessibilityLabel="Move remaining check-ins to tomorrow" disabled={scheduleBusy} hitSlop={4} onPress={() => {
                     void changeTodayPlan(openScheduled.map(row => row.occurrence.id), { moveTo: addDays(todayStr, 1) });
-                  }} style={{ minHeight: 34, paddingHorizontal: 14, justifyContent: 'center', borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
-                    <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Close day</Text>
+                  }} style={{ minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
+                    <Text variant="chip" style={{ color: COLORS.cream }}>Close day</Text>
                   </Pressable>
                 ) : null}
-                <Pressable accessibilityLabel="Take a rest day" hitSlop={4} onPress={() => void markRestDay()} style={{ minHeight: 34, paddingHorizontal: 14, justifyContent: 'center', borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
-                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Rest day</Text>
+                <Pressable accessibilityLabel="Take a rest day" hitSlop={4} onPress={() => void markRestDay()} style={{ minHeight: 48, paddingHorizontal: 14, justifyContent: 'center', borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
+                  <Text variant="caption" style={{ color: COLORS.text }}>Rest day</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -831,9 +820,8 @@ export default function TodayScreen() {
       ) : null}
       {!loading && !error && allDone && !restDay ? (
         <View style={{ marginBottom: 12, borderRadius: RADII.card, borderWidth: 1, borderColor: COLORS.accentBorder, backgroundColor: COLORS.surface, padding: 16 }}>
-          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.accent }}>{COPY.todayCopy.dayCompleteTitle}</Text>
-          <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 26, lineHeight: 32, marginTop: 4 }}>
-            {COPY.todayCopy.allDoneQuiet}
+          <Text variant="title" accessibilityLiveRegion="polite" style={{ color: COLORS.text }}>
+            {COPY.todayCopy.allDone}
           </Text>
         </View>
       ) : null}
@@ -868,14 +856,14 @@ export default function TodayScreen() {
               </View>
             ) : error ? (
               <EmptyState title={error} action="Retry" onAction={() => void load()} />
-            ) : rows.length === 0 ? (
-              <EmptyState title="Start with one small action." action="Add a habit" onAction={() => router.push('/habit-create')} />
+            ) : rows.length === 0 && !restDay && todayOccurrences.length === 0 ? (
+              <EmptyState title={COPY.todayCopy.notScheduled} action="Add action" onAction={() => router.push('/habit-create')} />
             ) : null
           }
           ListFooterComponent={
             !loading && !error && recentOpenRows.length > 0 ? (
               <View style={{ marginTop: 18 }}>
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 10 }}>
+                <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 10 }}>
                   Recent · last 2 days
                 </Text>
                 <View style={{ gap: 8 }}>
@@ -896,8 +884,8 @@ export default function TodayScreen() {
                       }}
                     >
                       <View style={{ flex: 1 }}>
-                        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 15 }}>{entry.habit.name}</Text>
-                        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 3 }}>{entry.dayLabel}</Text>
+                        <Text variant="itemTitle" style={{ color: COLORS.text }}>{entry.habit.name}</Text>
+                        <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>{entry.dayLabel}</Text>
                       </View>
                       <Pressable
                         accessibilityLabel={`Mark ${entry.habit.name} done for ${entry.dayLabel}`}
@@ -921,7 +909,7 @@ export default function TodayScreen() {
             ) : null
           }
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={{ paddingBottom: SPACE.contentBottom }}
+          contentContainerStyle={{ paddingBottom: dockContentBottom(width, fontScale) }}
           renderItem={({ item, index }) => {
             if (item.kind === 'heading') {
               const required = item.actions.filter(row => row.occurrence && row.occurrence.status !== 'excused' && !item.routine.optionalActionIds?.includes(row.id));
@@ -930,9 +918,9 @@ export default function TodayScreen() {
               const canStart = !active && !restDay && item.actions.some(row => openById.has(row.id));
               const scheduleMeta = routineScheduleMeta(item.routine);
               return <View style={{ gap: SPACE.xs, marginVertical: SPACE.xs }}>
-                <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>{item.routine.title}</Text>
+                <Text variant="title" accessibilityRole="header" style={{ color: COLORS.text }}>{item.routine.title}</Text>
                 {scheduleMeta || required.length ? (
-                  <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted }}>
+                  <Text variant="body" style={{ color: COLORS.muted }}>
                     {[scheduleMeta, required.length ? `${done} of ${required.length} required steps done` : ''].filter(Boolean).join(' · ')}
                   </Text>
                 ) : null}
@@ -949,7 +937,7 @@ export default function TodayScreen() {
             }
             return (
               <MotionItem index={index}>
-                {item.optional ? <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Optional routine step</Text> : null}
+                {item.optional ? <Text variant="caption" style={{ color: COLORS.muted }}>Optional routine step</Text> : null}
                 <HabitRow row={item.row} onComplete={complete} onUncomplete={uncomplete} showSwipeHint={index === 0} />
               </MotionItem>
             );
@@ -982,7 +970,7 @@ export default function TodayScreen() {
           onDismiss={() => setDemoToast(null)}
         />
       ) : null}
-      {milestone !== null && milestoneMeta ? (
+      {milestone !== null ? (
         <View
           accessibilityRole="alert"
           style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: COLORS.overlay, alignItems: 'center', justifyContent: 'center', padding: 24, zIndex: 45 }}
@@ -992,12 +980,11 @@ export default function TodayScreen() {
             style={{ width: '100%', borderRadius: RADII.hero, backgroundColor: COLORS.cream, padding: 24, overflow: 'hidden' }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={{ ...TYPOGRAPHY.label, color: COLORS.creamMuted }}>Lifetime milestone</Text>
+              <Text variant="caption" style={{ color: COLORS.creamMuted }}>Milestone</Text>
               <PrototypeIcon name="milestone" size={20} color={COLORS.ink} />
             </View>
-            <NumberRoll value={milestone} style={{ fontSize: 72, color: COLORS.ink, marginTop: 8 }} />
-            <Text style={{ color: COLORS.ink, fontFamily: 'InstrumentSerif_400Regular', fontSize: 30, lineHeight: 36 }}>{milestoneMeta.title}</Text>
-            <Text style={{ color: COLORS.creamMuted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21, marginTop: 6 }}>{milestoneMeta.body}</Text>
+            <NumberRoll value={milestone} variant="numberCompact" style={{ color: COLORS.ink, marginTop: 8 }} />
+            <Text variant="sectionTitle" style={{ color: COLORS.ink }}>{milestone === 1 ? 'Action logged' : 'Actions logged'}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 18, marginHorizontal: -24 }}>
               <View style={{ width: 10, height: 20, borderTopRightRadius: 10, borderBottomRightRadius: 10, backgroundColor: COLORS.bg }} />
               <View style={{ flex: 1, height: 1, borderTopWidth: 1, borderStyle: 'dashed', borderColor: COLORS.creamMuted, opacity: 0.45 }} />
@@ -1008,7 +995,7 @@ export default function TodayScreen() {
               onPress={() => setMilestone(null)}
               style={{ minHeight: 48, borderRadius: RADII.control, backgroundColor: COLORS.darkButton, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Text style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold' }}>Continue</Text>
+              <Text variant="itemTitle" style={{ color: COLORS.cream }}>Continue</Text>
             </Pressable>
           </Animated.View>
         </View>

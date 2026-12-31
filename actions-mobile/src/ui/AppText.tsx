@@ -1,7 +1,7 @@
-import { Text as NativeText, TextProps } from 'react-native';
+import { Text as NativeText, type TextProps } from 'react-native';
 import { COLORS } from '../theme/colors';
-import { TYPOGRAPHY } from '../theme/typography';
+import { TYPOGRAPHY, type TypographyVariant } from '../theme/typography';
 
-export function AppText({ style, ...props }: TextProps) {
-  return <NativeText {...props} style={[{ ...TYPOGRAPHY.body, color: COLORS.text }, style]} />;
+export function AppText({ variant = 'body', style, ...props }: TextProps & { variant?: TypographyVariant }) {
+  return <NativeText {...props} style={[{ color: COLORS.text }, TYPOGRAPHY[variant], style]} />;
 }

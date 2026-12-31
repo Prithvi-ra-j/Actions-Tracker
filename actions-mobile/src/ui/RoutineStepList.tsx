@@ -112,7 +112,7 @@ function RoutineStep({ step, canReorder, expanded, animated, onToggle, onMeasure
 
 const styles = StyleSheet.create({
   list: { gap: SPACE.xs },
-  heading: { ...TYPOGRAPHY.label, color: COLORS.muted },
+  heading: { ...TYPOGRAPHY.sectionTitle, color: COLORS.text },
   step: { padding: SPACE.xs, gap: SPACE.xs, backgroundColor: COLORS.surface, borderRadius: RADII.chip, borderWidth: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: SPACE.xs, paddingLeft: SPACE.xxs },
   stepName: { flex: 1, ...TYPOGRAPHY.body, color: COLORS.text },

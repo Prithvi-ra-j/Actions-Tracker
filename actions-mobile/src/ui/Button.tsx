@@ -1,7 +1,6 @@
 import { TextStyle, View, ViewStyle } from 'react-native';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
-import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { Pressable } from './Pressable';
 import { DotLoader } from './DotLoader';
@@ -61,13 +60,14 @@ export function Button({
         borderWidth,
         borderColor,
         paddingHorizontal: 20,
+        paddingVertical: 8,
         opacity: disabled && !busy ? 0.45 : 1,
       }, style]}
     >
       {busy ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
         <DotLoader color={COLORS.text} />
-        <Text style={[{ ...TYPOGRAPHY.button, color: COLORS.text, flexShrink: 1 }, textStyle]}>{label}</Text>
-      </View> : <Text style={[{ ...TYPOGRAPHY.button, color: textColor }, textStyle]}>{label}</Text>}
+        <Text variant="button" style={[{ color: COLORS.text, flexShrink: 1, textAlign: 'center' }, textStyle]}>{label}</Text>
+      </View> : <Text variant="button" style={[{ color: textColor, textAlign: 'center' }, textStyle]}>{label}</Text>}
     </Pressable>
   );
 }

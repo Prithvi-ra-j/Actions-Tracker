@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Line, LinearGradient, Polygon, Stop } from 'react-native-svg';
 import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../data/growthAreas';
@@ -37,6 +37,7 @@ export function AxisRadarChart({
   onSelect: (key: GrowthAreaKey) => void;
 }) {
   const reduceMotion = useReducedMotion();
+  const { width: screenWidth, fontScale } = useWindowDimensions();
 
   const areas = ACTIVE_GROWTH_AREAS;
   const totalAxes = areas.length;
@@ -91,6 +92,32 @@ export function AxisRadarChart({
   }));
 
   const activeColor = AXIS_COLORS[selectedKey] ?? COLORS.accent;
+
+  if (screenWidth < 360 || fontScale > 1.25) {
+    return (
+      <View style={{ gap: 8 }}>
+        {dataCoords.map(({ area, raw }) => {
+          const selected = area.key === selectedKey;
+          return (
+            <Pressable
+              key={area.key}
+              accessibilityLabel={`${area.label}, ${raw.toLocaleString()} recorded`}
+              accessibilityState={{ selected }}
+              onPress={() => onSelect(area.key)}
+              style={{
+                minHeight: 48, padding: 12, gap: 8, flexDirection: 'row', alignItems: 'center',
+                borderRadius: 12, borderWidth: 1, borderColor: COLORS.border,
+                backgroundColor: selected ? COLORS.selectedSurface : 'transparent',
+              }}
+            >
+              <Text variant="itemTitle" style={{ flex: 1 }}>{area.label}</Text>
+              <Text variant="dataLabel">{raw.toLocaleString()}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    );
+  }
 
   return (
     <View style={{ alignItems: 'center', justifyContent: 'center', marginVertical: 4 }}>
@@ -212,7 +239,7 @@ export function AxisRadarChart({
           const isSelected = area.key === selectedKey;
           const color = AXIS_COLORS[area.key] ?? COLORS.accent;
           const width = 96;
-          const height = 46;
+          const height = 48;
           // Push bottom labels slightly down so they breathe comfortably outside the triangle base.
           const offsetY = labelPoint.y > CENTER ? 10 : -4;
           return (
@@ -247,19 +274,17 @@ export function AxisRadarChart({
                     opacity: isSelected ? 1 : 0.78,
                   }}
                 />
-                <Text
+                <Text variant={isSelected ? 'navLabel' : 'caption'}
                   numberOfLines={1}
                   style={{
                     color: isSelected ? COLORS.cream : COLORS.text,
-                    fontFamily: isSelected ? 'Geist_600SemiBold' : 'Geist_400Regular',
-                    fontSize: 12,
                   }}
                 >
                   {area.label}
                 </Text>
               </View>
-              <Text style={{ color: isSelected ? color : COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, marginTop: 1 }}>
-                {raw}
+              <Text variant="dataLabel" style={{ color: isSelected ? color : COLORS.muted, marginTop: 1 }}>
+                {raw.toLocaleString()}
               </Text>
             </Pressable>
           );

@@ -76,10 +76,10 @@ import { successHaptic } from '../../src/native/haptics';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MEALS: MealName[] = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
-const labelStyle = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, lineHeight: 12, letterSpacing: 1, textTransform: 'uppercase' as const };
-const inputStyle = { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 16, paddingVertical: 12, marginTop: 6, fontFamily: 'Geist_400Regular', fontSize: 14 };
+const labelStyle = { ...TYPOGRAPHY.caption, color: COLORS.muted };
+const inputStyle = { minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 16, paddingVertical: 12, marginTop: 6 };
 const cardStyle = { backgroundColor: COLORS.surface, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, padding: 16, marginBottom: 12 };
-const fieldLabelStyle = { color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, lineHeight: 12, letterSpacing: 0.6, textTransform: 'uppercase' as const };
+const fieldLabelStyle = { ...TYPOGRAPHY.fieldLabel, color: COLORS.muted };
 
 type FoodDraft = {
   name: string;
@@ -1029,27 +1029,27 @@ function BodyContent({ tab }: { tab: BodySection }) {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
     <Screen transitionKey={tab} scrollRef={scrollRef}>
-      <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
-        {tab}.
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
+        {tab}
       </Text>
 
       {tab !== 'Records' ? (
         <View style={{ marginBottom: 16 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
             <Pressable accessibilityLabel="Previous day" onPress={() => setDate(current => addDays(current, -1))} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: COLORS.surface2 }}>
-              <Text style={{ color: COLORS.text, fontSize: 22 }}>‹</Text>
+              <PrototypeIcon name="back" size={20} color={COLORS.text} />
             </Pressable>
             <View style={{ flex: 1, alignItems: 'center' }}>
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 15 }}>{formatBodyDate(date)}</Text>
+              <Text variant="itemTitle" style={{ color: COLORS.text }}>{formatBodyDate(date)}</Text>
             </View>
             <Pressable accessibilityLabel="Next day" onPress={() => setDate(current => addDays(current, 1))} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: COLORS.surface2 }}>
-              <Text style={{ color: COLORS.text, fontSize: 22 }}>›</Text>
+              <PrototypeIcon name="forward" size={20} color={COLORS.text} />
             </Pressable>
           </View>
           {date !== localDateStr() ? (
             <View style={{ alignItems: 'center', marginTop: 8 }}>
               <Pressable hitSlop={2} onPress={() => setDate(localDateStr())} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, justifyContent: 'center' }}>
-                <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>Jump to today’s date</Text>
+                <Text variant="chip" style={{ color: COLORS.text }}>Jump to today’s date</Text>
               </Pressable>
             </View>
           ) : null}
@@ -1064,23 +1064,23 @@ function BodyContent({ tab }: { tab: BodySection }) {
         <>
           <View style={{ backgroundColor: COLORS.surface, borderRadius: 24, borderWidth: 1, borderColor: COLORS.border, padding: 18, marginBottom: 18 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-              <Text style={labelStyle}>{isToday ? 'TODAY’S FOCUS' : isPast ? 'DAY’S FOCUS' : 'PLANNED FOCUS'}</Text>
+              <Text style={labelStyle}>{isToday ? 'Today’s focus' : isPast ? 'Focus for this day' : 'Planned focus'}</Text>
               {hasLoggedSessions ? (
                 <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: COLORS.selectedSurface, borderWidth: 1, borderColor: COLORS.creamMuted }}>
-                  <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Completed</Text>
+                  <Text variant="caption" style={{ color: COLORS.cream }}>{todaySessions.length === 1 ? 'Workout logged' : 'Workouts logged'}</Text>
                 </View>
               ) : plannedDay?.isRest ? (
                 <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border }}>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Rest</Text>
+                  <Text variant="caption" style={{ color: COLORS.muted }}>Rest</Text>
                 </View>
               ) : plannedDay?.focus ? (
                 <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: COLORS.accentSoft, borderWidth: 1, borderColor: COLORS.accentBorder }}>
-                  <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Planned</Text>
+                  <Text variant="caption" style={{ color: COLORS.accent }}>Planned</Text>
                 </View>
               ) : null}
             </View>
-            <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 30, lineHeight: 34 }}>{plannedDay?.focus || (plannedDay?.isRest ? 'Rest day.' : 'Ready when you are.')}</Text>
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 14, lineHeight: 20, marginTop: 6 }}>
+            <Text variant="title" style={{ color: COLORS.text }}>{plannedDay?.focus || (plannedDay?.isRest ? 'Rest day' : 'No workout planned')}</Text>
+            <Text variant="bodySmall" style={{ color: COLORS.muted, marginTop: 6 }}>
               {(() => {
                 if (plannedDay?.isRest) return 'Recovery day. Move gently if you feel like it.';
                 const meta = summarizePlanDayItems(plannedDay);
@@ -1102,7 +1102,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               onPress={beginWorkout}
               style={{ marginTop: 16 }}
             />
-            <Text style={{ ...fieldLabelStyle, marginTop: 16, marginBottom: 8 }}>QUICK START</Text>
+            <Text style={{ ...fieldLabelStyle, marginTop: 16, marginBottom: 8 }}>Quick start</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {STARTER_WORKOUT_TEMPLATES.map(template => (
                 <Pressable
@@ -1123,7 +1123,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{template.title}</Text>
+                  <Text variant="bodySmall" numberOfLines={1} style={{ color: COLORS.text }}>{template.title}</Text>
                 </Pressable>
               ))}
             </View>
@@ -1148,7 +1148,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                         justifyContent: 'center',
                       }}
                     >
-                      <Text numberOfLines={1} style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>{routine.title}</Text>
+                      <Text variant="itemTitle" numberOfLines={1} style={{ color: COLORS.cream }}>{routine.title}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -1178,15 +1178,15 @@ function BodyContent({ tab }: { tab: BodySection }) {
             <View style={{ ...cardStyle, marginBottom: 16 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 16 }}>
                 <View>
-                  <Text style={labelStyle}>LAST 7 DAYS</Text>
+                  <Text style={labelStyle}>Last 7 days</Text>
                   <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 6 }}>
-                    <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 34, lineHeight: 36 }}>{weeklyTotalMinutes}</Text>
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>min · {weeklySessionCount} {weeklySessionCount === 1 ? 'session' : 'sessions'}</Text>
+                    <Text variant="metric" style={{ color: COLORS.text }}>{weeklyTotalMinutes}</Text>
+                    <Text variant="dataLabel" style={{ color: COLORS.muted }}>min · {weeklySessionCount} {weeklySessionCount === 1 ? 'session' : 'sessions'}</Text>
                   </View>
                 </View>
                 {peakDay.minutes > 0 ? (
                   <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: COLORS.accentSoft, borderWidth: 1, borderColor: COLORS.accentBorder }}>
-                    <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                    <Text variant="dataLabel" style={{ color: COLORS.accent }}>
                       Best {DAYS[getWeekday(peakDay.date)]?.slice(0, 3)} · {peakDay.minutes} min
                     </Text>
                   </View>
@@ -1204,7 +1204,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                       onPress={() => setDate(day.date)}
                       style={{ flex: 1, alignItems: 'center', gap: 6 }}
                     >
-                      <Text style={{ color: day.minutes > 0 ? COLORS.text : COLORS.muted, opacity: day.minutes > 0 ? 1 : 0.7, fontFamily: 'GeistMono_400Regular', fontSize: 12, fontVariant: ['tabular-nums'] }}>
+                      <Text variant="dataLabel" style={{ color: day.minutes > 0 ? COLORS.text : COLORS.muted, opacity: day.minutes > 0 ? 1 : 0.7, fontVariant: ['tabular-nums'] }}>
                         {day.minutes > 0 ? `${day.minutes}` : '0'}
                       </Text>
                       <View style={{ width: '100%', maxWidth: 26, height: 84, borderRadius: 13, backgroundColor: COLORS.surface2, overflow: 'hidden', justifyContent: 'flex-end', borderWidth: isSelected ? 1 : 0, borderColor: COLORS.creamMuted }}>
@@ -1212,7 +1212,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                           <View style={{ width: '100%', height: `${Math.round(ratio * 100)}%`, borderRadius: 13, backgroundColor: isPeak ? COLORS.accent : COLORS.cream }} />
                         ) : null}
                       </View>
-                      <Text style={{ color: isSelected ? COLORS.text : COLORS.muted, fontFamily: isSelected ? 'Geist_600SemiBold' : 'GeistMono_400Regular', fontSize: 12 }}>
+                      <Text variant="chip" style={{ color: isSelected ? COLORS.text : COLORS.muted }}>
                         {DAYS[getWeekday(day.date)]?.slice(0, 1) ?? ''}
                       </Text>
                     </Pressable>
@@ -1238,11 +1238,11 @@ function BodyContent({ tab }: { tab: BodySection }) {
               {editingWorkoutId ? (
                 <Field label="Duration in minutes (optional)" value={workoutDraft.durationMinutes} onChange={value => setWorkoutDraft(current => current ? { ...current, durationMinutes: value } : current)} keyboardType="decimal-pad" />
               ) : null}
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', marginVertical: 10 }}>Exercises</Text>
+              <Text variant="itemTitle" style={{ color: COLORS.text, marginVertical: 10 }}>Exercises</Text>
               {workoutDraft.exercises.map((exercise, index) => (
                 <View key={index} style={{ borderTopWidth: 1, borderTopColor: COLORS.border, paddingTop: 14, marginBottom: 8 }}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-                    <Text style={fieldLabelStyle}>EXERCISE {index + 1}</Text>
+                    <Text style={fieldLabelStyle}>Exercise {index + 1}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       {isKnownExercise(exercise.name) ? (
                         <View
@@ -1250,7 +1250,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                           accessibilityLabel={`${exercise.name} type: ${exercise.kind}`}
                           style={{ minHeight: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}
                         >
-                          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'capitalize' }}>{exercise.kind}</Text>
+                          <Text variant="caption" style={{ color: COLORS.muted, textTransform: 'capitalize' }}>{exercise.kind}</Text>
                         </View>
                       ) : (
                         <Pressable
@@ -1263,7 +1263,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                           }}
                           style={{ minHeight: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}
                         >
-                          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'capitalize' }}>{exercise.kind}</Text>
+                          <Text variant="caption" style={{ color: COLORS.muted, textTransform: 'capitalize' }}>{exercise.kind}</Text>
                         </Pressable>
                       )}
                       <Pressable
@@ -1272,7 +1272,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                         onPress={() => setActiveGuide(getExerciseGuide(exercise.name, exercise.kind))}
                         style={{ minHeight: 32, paddingHorizontal: 10, borderRadius: 16, backgroundColor: COLORS.accentSoft, borderWidth: 1, borderColor: COLORS.accentBorder, justifyContent: 'center' }}
                       >
-                        <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Guide</Text>
+                        <Text variant="chip" style={{ color: COLORS.accent }}>Guide</Text>
                       </Pressable>
                     </View>
                   </View>
@@ -1292,7 +1292,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                             onPress={() => setActiveGuide(getExerciseGuide(name, inferExerciseKind(name)))}
                             style={{ minHeight: 44, paddingHorizontal: 10, justifyContent: 'center' }}
                           >
-                            <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Info</Text>
+                            <Text variant="chip" style={{ color: COLORS.accent }}>Info</Text>
                           </Pressable>
                         </View>
                       ))}
@@ -1330,7 +1330,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                               opacity: set.completed ? 0.78 : 1,
                             }}
                           >
-                            <Text style={{ width: 34, color: set.completed ? COLORS.muted : COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 13 }}>
+                            <Text variant="caption" style={{ width: 34, color: set.completed ? COLORS.muted : COLORS.text }}>
                               {setIndex + 1}
                             </Text>
                             <TextInput
@@ -1351,8 +1351,6 @@ function BodyContent({ tab }: { tab: BodySection }) {
                                 color: COLORS.text,
                                 paddingHorizontal: 10,
                                 textAlign: exercise.kind === 'strength' ? 'left' : 'center',
-                                fontFamily: 'GeistMono_500Medium',
-                                fontSize: 14,
                                 fontVariant: ['tabular-nums'],
                               }}
                             />
@@ -1373,8 +1371,6 @@ function BodyContent({ tab }: { tab: BodySection }) {
                                   backgroundColor: COLORS.bg,
                                   color: COLORS.text,
                                   paddingHorizontal: 10,
-                                  fontFamily: 'GeistMono_500Medium',
-                                  fontSize: 14,
                                 }}
                               />
                             ) : null}
@@ -1421,7 +1417,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                               opacity: exercise.setRows.length <= 1 ? 0.4 : 1,
                             }}
                           >
-                            <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>− Remove set</Text>
+                            <Text variant="itemTitle" style={{ color: COLORS.text }}>− Remove set</Text>
                           </Pressable>
                           <Pressable
                             accessibilityLabel={`Add set to exercise ${index + 1}`}
@@ -1437,7 +1433,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                               justifyContent: 'center',
                             }}
                           >
-                            <Text style={{ color: COLORS.cream, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>+ Add set</Text>
+                            <Text variant="itemTitle" style={{ color: COLORS.cream }}>+ Add set</Text>
                           </Pressable>
                         </View>
                       </View>
@@ -1450,7 +1446,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                       style={{ alignSelf: 'flex-end', minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, marginBottom: 4 }}
                     >
                       <PrototypeIcon name="trash" size={14} color={COLORS.danger} />
-                      <Text style={{ color: COLORS.danger, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Remove exercise</Text>
+                      <Text variant="caption" style={{ color: COLORS.danger }}>Remove exercise</Text>
                     </Pressable>
                   ) : null}
                 </View>
@@ -1460,11 +1456,11 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 1, borderColor: COLORS.border, backgroundColor: workoutDraft.isBenchmarkAttempt ? COLORS.cream : COLORS.surface, alignItems: 'center', justifyContent: 'center' }}>
                   {workoutDraft.isBenchmarkAttempt ? <Text style={{ color: COLORS.ink }}>✓</Text> : null}
                 </View>
-                <Text style={{ color: COLORS.text }}>PR attempt</Text>
+                <Text style={{ color: COLORS.text }}>Personal record attempt</Text>
               </Pressable>
               <Field label="Notes (optional)" value={workoutDraft.notes} onChange={value => setWorkoutDraft(current => current ? { ...current, notes: value } : current)} multiline />
               {error ? (
-                <Text accessibilityRole="alert" style={{ color: COLORS.accent, fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19, marginBottom: 10 }}>
+                <Text variant="bodySmall" accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>
                   {error}
                 </Text>
               ) : null}
@@ -1473,12 +1469,12 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 <Button label="Save as routine" secondary disabled={saving} onPress={() => void saveCurrentAsRoutine()} style={{ marginTop: 8 }} />
               ) : null}
               <Pressable accessibilityLabel="Cancel workout" onPress={requestCancelWorkout} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 10 }}>
-                <Text style={{ color: COLORS.muted, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>Cancel workout</Text>
+                <Text variant="itemTitle" style={{ color: COLORS.muted }}>Cancel workout</Text>
               </Pressable>
             </View>
           ) : null}
 
-          <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>WORKOUTS · {formatBodyDate(date)}</Text>
+          <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Workouts · {formatBodyDate(date)}</Text>
           {todaySessions.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No workouts recorded for this day yet.</Text></View> : todaySessions.map((session, index) => {
             const exercises = (Array.isArray(session.exercises) ? session.exercises : []).map(ex => normalizeExerciseEntry(ex));
             const setCount = exercises.reduce((count, exercise) => count + exercise.sets, 0);
@@ -1488,28 +1484,28 @@ function BodyContent({ tab }: { tab: BodySection }) {
               <MotionItem key={session.id} index={index} style={{ ...cardStyle, padding: 18 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 28, lineHeight: 32 }}>{session.title || 'Workout'}</Text>
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>{formatBodyDate(session.date)}</Text>
+                    <Text variant="title" style={{ color: COLORS.text }}>{session.title || 'Workout'}</Text>
+                    <Text variant="dataLabel" style={{ color: COLORS.muted, marginTop: 4 }}>{formatBodyDate(session.date)}</Text>
                   </View>
                   {session.isBenchmarkAttempt ? (
                     <View style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, backgroundColor: COLORS.accentSoft, borderWidth: 1, borderColor: COLORS.accentBorder }}>
-                      <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Benchmark</Text>
+                      <Text variant="caption" style={{ color: COLORS.accent }}>Benchmark</Text>
                     </View>
                   ) : null}
                 </View>
 
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 12 }}>
                   <View style={{ flex: 1, backgroundColor: COLORS.surface2, borderRadius: 14, padding: 10 }}>
-                    <Text style={fieldLabelStyle}>TIME</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 16, marginTop: 4 }}>{mins ? `${mins} min` : '—'}</Text>
+                    <Text style={fieldLabelStyle}>Time</Text>
+                    <Text variant="mono" style={{ color: COLORS.text, marginTop: 4 }}>{mins ? `${mins} min` : '—'}</Text>
                   </View>
                   <View style={{ flex: 1, backgroundColor: COLORS.surface2, borderRadius: 14, padding: 10 }}>
                     <Text style={fieldLabelStyle}>{setCount ? 'SETS' : 'ITEMS'}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 16, marginTop: 4 }}>{setCount || exercises.length}</Text>
+                    <Text variant="mono" style={{ color: COLORS.text, marginTop: 4 }}>{setCount || exercises.length}</Text>
                   </View>
                   <View style={{ flex: 1, backgroundColor: COLORS.surface2, borderRadius: 14, padding: 10 }}>
                     <Text style={fieldLabelStyle}>{totalVolume > 0 ? 'VOLUME' : 'TYPE'}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 16, marginTop: 4 }}>{totalVolume > 0 ? `${totalVolume.toLocaleString('en-US')} kg` : 'Mixed'}</Text>
+                    <Text variant="mono" style={{ color: COLORS.text, marginTop: 4 }}>{totalVolume > 0 ? `${totalVolume.toLocaleString('en-US')} kg` : 'Mixed'}</Text>
                   </View>
                 </View>
 
@@ -1534,8 +1530,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
                           }}
                         >
                           <View style={{ flex: 1, minWidth: 0 }}>
-                            <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 14 }}>{exercise.name}</Text>
-                            <Text numberOfLines={1} style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>{compact}</Text>
+                            <Text variant="bodySmall" numberOfLines={1} style={{ color: COLORS.text }}>{exercise.name}</Text>
+                            <Text variant="caption" numberOfLines={1} style={{ color: COLORS.muted, marginTop: 2 }}>{compact}</Text>
                           </View>
                           <PrototypeIcon name="forward" size={14} color={COLORS.muted} />
                         </Pressable>
@@ -1546,7 +1542,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                   <Text style={{ color: COLORS.muted, marginTop: 4 }}>{display(session.detail)}</Text>
                 ) : null}
 
-                {session.notes ? <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13, lineHeight: 19, marginTop: 10, fontStyle: 'italic' }}>“{session.notes}”</Text> : null}
+                {session.notes ? <Text variant="bodySmall" style={{ color: COLORS.muted, marginTop: 10, fontStyle: 'italic' }}>“{session.notes}”</Text> : null}
                 <Button label="Edit workout" secondary onPress={() => beginEditWorkout(session)} style={{ marginTop: 12 }} />
               </MotionItem>
             );
@@ -1558,17 +1554,17 @@ function BodyContent({ tab }: { tab: BodySection }) {
         <>
           <View style={{ ...cardStyle, marginBottom: 16 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={labelStyle}>NUTRITION TOTALS</Text>
+              <Text style={labelStyle}>Nutrition totals</Text>
               <Pressable accessibilityLabel={editingTargets ? 'Close nutrition targets' : 'Set personal nutrition targets'} hitSlop={2} onPress={() => {
                 setTargetDraft(Object.fromEntries(NUTRITION_FIELDS.map(({ key }) => [key, targets[key] === undefined ? '' : String(targets[key])])) as Partial<Record<NutritionKey, string>>);
                 setEditingTargets(value => !value);
                 setError(null);
               }} style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 20, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2 }}>
-                <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>{editingTargets ? 'Close targets' : 'Set targets'}</Text>
+                <Text variant="chip" style={{ color: COLORS.text }}>{editingTargets ? 'Close targets' : 'Set targets'}</Text>
               </Pressable>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, marginBottom: 8 }}>
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 14 }}>Hide nutrition numbers</Text>
+              <Text variant="bodySmall" style={{ color: COLORS.text }}>Hide nutrition numbers</Text>
               <Switch
                 accessibilityLabel="Hide nutrition numbers"
                 value={hideNutritionNumbers}
@@ -1586,16 +1582,16 @@ function BodyContent({ tab }: { tab: BodySection }) {
                     return (
                       <View key={key} style={{ width: '48%', flexGrow: 1, backgroundColor: COLORS.surface2, borderRadius: 16, padding: 12 }}>
                         <Text style={fieldLabelStyle}>{label}</Text>
-                        <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 18, marginTop: 5, fontVariant: ['tabular-nums'] }}>{hideNutritionNumbers ? 'Hidden' : <>{(Math.round(totals[key] * 10) / 10).toLocaleString('en-US')}<Text style={{ color: COLORS.muted, fontSize: 12 }}> {unit}</Text></>}</Text>
-                        {!hideNutritionNumbers && target !== undefined && target > 0 ? <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>of {target.toLocaleString('en-US')} {unit} · {progress}%</Text> : null}
+                        <Text variant="mono" style={{ color: COLORS.text, marginTop: 5, fontVariant: ['tabular-nums'] }}>{hideNutritionNumbers ? 'Hidden' : <>{(Math.round(totals[key] * 10) / 10).toLocaleString('en-US')}<Text variant="caption" style={{ color: COLORS.muted }}> {unit}</Text></>}</Text>
+                        {!hideNutritionNumbers && target !== undefined && target > 0 ? <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>of {target.toLocaleString('en-US')} {unit} · {progress}%</Text> : null}
                         {!hideNutritionNumbers && progress !== null ? <View accessibilityRole="progressbar" accessibilityLabel={`${label} progress`} accessibilityValue={{ min: 0, max: target ?? 0, now: Math.min(totals[key], target ?? 0) }}><MotionProgress progress={progress / 100} style={{ marginTop: 8 }} /></View> : null}
                       </View>
                     );
                   })}
                 </View>
-                <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 10 }}>{hideNutritionNumbers ? 'Additional nutrition values hidden' : `Fiber ${(Math.round(totals.fiber * 10) / 10).toLocaleString('en-US')} g · Sodium ${(Math.round(totals.sodium * 10) / 10).toLocaleString('en-US')} mg`}</Text>
+                <Text variant="caption" style={{ color: COLORS.muted, marginTop: 10 }}>{hideNutritionNumbers ? 'Additional nutrition values hidden' : `Fiber ${(Math.round(totals.fiber * 10) / 10).toLocaleString('en-US')} g · Sodium ${(Math.round(totals.sodium * 10) / 10).toLocaleString('en-US')} mg`}</Text>
               </>
-            ) : <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 21 }}>Your totals will take shape as you add meals.</Text>}
+            ) : <Text variant="body" style={{ color: COLORS.muted }}>Your totals will take shape as you add meals.</Text>}
             {editingTargets ? (
               <View style={{ marginTop: 12 }}>
                 <Text style={{ color: COLORS.muted, marginBottom: 10 }}>Leave a field blank if you do not want to track that target.</Text>
@@ -1608,7 +1604,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
           </View>
 
           <View style={cardStyle}>
-            <Text style={{ ...labelStyle, marginBottom: 10 }}>WATER & SLEEP · OPTIONAL</Text>
+            <Text style={{ ...labelStyle, marginBottom: 10 }}>Water and sleep (optional)</Text>
             <Text style={{ color: COLORS.text, marginBottom: 10, fontVariant: ['tabular-nums'] }}>Water: {waterTotal.toLocaleString('en-US')} ml · Sleep: {sleepTotal} h</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
               {[250, 500].map(preset => (
@@ -1627,7 +1623,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+{preset} ml</Text>
+                  <Text variant="caption" style={{ color: COLORS.text }}>+{preset} ml</Text>
                 </Pressable>
               ))}
             </View>
@@ -1649,7 +1645,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                     justifyContent: 'center',
                   }}
                 >
-                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>{hours} h</Text>
+                  <Text variant="caption" style={{ color: COLORS.text }}>{hours} h</Text>
                 </Pressable>
               ))}
             </View>
@@ -1684,7 +1680,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               }}
             >
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                <Text style={labelStyle}>ADD FOOD</Text>
+                <Text style={labelStyle}>Add food</Text>
                 <Pressable accessibilityLabel="Close log food form" onPress={() => setAddingFood(false)} style={{ width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.surface2 }}>
                   <PrototypeIcon name="close" size={14} color={COLORS.muted} />
                 </Pressable>
@@ -1711,13 +1707,13 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 </View>
               ) : null}
               {onlineLookupError ? (
-                <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginBottom: 10 }}>
+                <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 10 }}>
                   {onlineLookupError}
                 </Text>
               ) : null}
               {onlineFoods.length > 0 ? (
                 <View style={{ backgroundColor: COLORS.surface2, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, padding: 8, marginBottom: 12 }}>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, marginBottom: 6, paddingHorizontal: 4 }}>
+                  <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 6, paddingHorizontal: 4 }}>
                     PER 100 G · OPEN FOOD FACTS (ODBL)
                   </Text>
                   {onlineFoods.map(match => (
@@ -1728,14 +1724,14 @@ function BodyContent({ tab }: { tab: BodySection }) {
                       style={{ minHeight: 48, borderTopWidth: 1, borderTopColor: COLORS.border, paddingHorizontal: 6, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}
                     >
                       <View style={{ flex: 1 }}>
-                        <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>
+                        <Text variant="itemTitle" numberOfLines={1} style={{ color: COLORS.text }}>
                           {match.title}{match.brand ? ` · ${match.brand}` : ''}
                         </Text>
-                        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>
+                        <Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>
                           {match.calories} kcal · P {match.protein}g · C {match.carbs}g · F {match.fat}g
                         </Text>
                       </View>
-                      <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Use</Text>
+                      <Text variant="caption" style={{ color: COLORS.accent }}>Use</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -1758,14 +1754,14 @@ function BodyContent({ tab }: { tab: BodySection }) {
                         justifyContent: 'center',
                       }}
                     >
-                      <Text style={{ color: COLORS.text, fontSize: 13 }}>{suggestion.title}</Text>
+                      <Text variant="bodySmall" style={{ color: COLORS.text }}>{suggestion.title}</Text>
                     </Pressable>
                   ))}
                 </ScrollView>
               ) : null}
               <Text style={fieldLabelStyle}>Meal</Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 8 }}>
-                {MEALS.map(meal => <Pressable key={meal} accessibilityLabel={meal} accessibilityState={{ selected: foodDraft.meal === meal }} hitSlop={2} onPress={() => setFoodField('meal', meal)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: foodDraft.meal === meal ? COLORS.cream : COLORS.border, backgroundColor: foodDraft.meal === meal ? COLORS.cream : COLORS.surface }}><Text style={{ color: foodDraft.meal === meal ? COLORS.ink : COLORS.text, fontFamily: foodDraft.meal === meal ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>{meal}</Text></Pressable>)}
+                {MEALS.map(meal => <Pressable key={meal} accessibilityLabel={meal} accessibilityState={{ selected: foodDraft.meal === meal }} hitSlop={2} onPress={() => setFoodField('meal', meal)} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 22, borderWidth: 1, borderColor: foodDraft.meal === meal ? COLORS.cream : COLORS.border, backgroundColor: foodDraft.meal === meal ? COLORS.cream : COLORS.surface }}><Text variant="chip" style={{ color: foodDraft.meal === meal ? COLORS.ink : COLORS.text }}>{meal}</Text></Pressable>)}
               </View>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                 {NUTRITION_FIELDS.slice(0, 4).map(({ key, label, unit }) => (
@@ -1789,16 +1785,16 @@ function BodyContent({ tab }: { tab: BodySection }) {
             </View>
           ) : null}
 
-          <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>MEALS · {formatBodyDate(date)}</Text>
+          <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Meals · {formatBodyDate(date)}</Text>
           {foodEntries.length === 0 ? <View style={cardStyle}><Text style={{ color: COLORS.muted }}>No meals recorded for this date yet.</Text></View> : foodEntries.map((entry, index) => (
             <MotionItem key={entry.id} index={index} style={[cardStyle, { flexDirection: 'row', gap: 8 }]}>
               <View style={{ flex: 1 }}>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Meal details for ${entry.title}`} onPress={() => setSelectedMealId(selectedMealId === entry.id ? null : entry.id)}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{entry.title}</Text></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel={`Meal details for ${entry.title}`} onPress={() => setSelectedMealId(selectedMealId === entry.id ? null : entry.id)}><Text variant="itemTitle" style={{ color: COLORS.text }}>{entry.title}</Text></Pressable>
                 <Text style={{ color: COLORS.muted, marginTop: 4 }}>
                   {entry.meal || 'Meal'}{entry.serving ? (/^\d+(\.\d+)?$/.test(entry.serving.trim()) ? ` · Serving: ${entry.serving.trim()}` : ` · ${entry.serving}`) : ''}
                 </Text>
-                {!hideNutritionNumbers ? <Text style={{ color: COLORS.text, marginTop: 6, lineHeight: 20 }}>{numeric(entry.calories)} kcal · P {numeric(entry.protein)} g · C {numeric(entry.carbs)} g · F {numeric(entry.fat)} g</Text> : null}
-                {selectedMealId === entry.id && !hideNutritionNumbers ? <Text style={{ color: COLORS.muted, fontSize: 12 }}>Fiber {numeric(entry.fiber)} g · Sodium {numeric(entry.sodium)} mg · Serving {entry.serving || 'not specified'}</Text> : null}
+                {!hideNutritionNumbers ? <Text variant="body" style={{ color: COLORS.text, marginTop: 6 }}>{numeric(entry.calories)} kcal · P {numeric(entry.protein)} g · C {numeric(entry.carbs)} g · F {numeric(entry.fat)} g</Text> : null}
+                {selectedMealId === entry.id && !hideNutritionNumbers ? <Text variant="caption" style={{ color: COLORS.muted }}>Fiber {numeric(entry.fiber)} g · Sodium {numeric(entry.sodium)} mg · Serving {entry.serving || 'not specified'}</Text> : null}
                 {selectedMealId === entry.id ? <Button label="Save this meal" secondary onPress={() => void saveAsMeal(entry)} style={{ marginTop: 8, minHeight: 44 }} /> : null}
               </View>
               <Pressable
@@ -1807,18 +1803,18 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 onPress={() => void deleteFood(entry.id)}
                 style={{ alignSelf: 'flex-start', minHeight: 36, paddingHorizontal: 8, justifyContent: 'center' }}
               >
-                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Remove</Text>
+                <Text variant="caption" style={{ color: COLORS.muted }}>Remove</Text>
               </Pressable>
             </MotionItem>
           ))}
 
           {recentFoods.length ? (
             <>
-              <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>RECENT FOODS · ADD AGAIN</Text>
+              <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Recent foods</Text>
               {recentFoods.map((entry, index) => (
                 <MotionItem key={entry.id} index={index} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ flex: 1 }}>
-                    <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{display(entry.title)}</Text>
+                    <Text variant="itemTitle" style={{ color: COLORS.text }}>{display(entry.title)}</Text>
                     <Text style={{ color: COLORS.muted, marginTop: 3 }}>{display(entry.serving) || display(entry.meal)}</Text>
                   </View>
                   <Button label="Add" secondary onPress={() => void repeatFood(entry)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
@@ -1828,10 +1824,10 @@ function BodyContent({ tab }: { tab: BodySection }) {
           ) : null}
           {savedMeals.length ? (
             <>
-              <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>SAVED MEALS</Text>
+              <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Saved meals</Text>
               {savedMeals.map((meal, index) => (
                 <MotionItem key={`${meal.title}-${meal.serving}`} index={index} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={{ flex: 1 }}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{meal.title}</Text><Text style={{ color: COLORS.muted, marginTop: 3 }}>{meal.serving || meal.meal}{hideNutritionNumbers ? '' : ` · ${meal.calories} kcal`}</Text></View>
+                  <View style={{ flex: 1 }}><Text variant="itemTitle" style={{ color: COLORS.text }}>{meal.title}</Text><Text style={{ color: COLORS.muted, marginTop: 3 }}>{meal.serving || meal.meal}{hideNutritionNumbers ? '' : ` · ${meal.calories} kcal`}</Text></View>
                   <Button label="Add" secondary onPress={() => void repeatSavedMeal(meal)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
                 </MotionItem>
               ))}
@@ -1844,14 +1840,14 @@ function BodyContent({ tab }: { tab: BodySection }) {
         <>
           {bestLifts.length === 0 && !autoRecords.bestCardioDistance && !autoRecords.bestCardioDuration && !autoRecords.bestBodyweightReps && !autoRecords.bestBodyweightHold && !autoRecords.bestProtein && !autoRecords.bestWater && !autoRecords.bestSleep && sessions.filter(session => session.isBenchmarkAttempt).length === 0 && manualRecords.length === 0 ? (
             <View style={cardStyle}>
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', marginBottom: 6 }}>No personal records yet.</Text>
-              <Text style={{ color: COLORS.muted, lineHeight: 20 }}>Log workouts in Train and nutrition in Fuel. Your personal bests calculate automatically.</Text>
+              <Text variant="itemTitle" style={{ color: COLORS.text, marginBottom: 6 }}>No personal records yet.</Text>
+              <Text variant="body" style={{ color: COLORS.muted }}>Log workouts in Train and nutrition in Fuel. Your personal bests calculate automatically.</Text>
             </View>
           ) : (
             <>
               <View style={cardStyle}>
-                <Text style={{ ...labelStyle, marginBottom: 4 }}>BEST RECORDED LIFTS</Text>
-                <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginBottom: 10 }}>Auto-calculated from Train · weight entered per set</Text>
+                <Text style={{ ...labelStyle, marginBottom: 4 }}>Best recorded lifts</Text>
+                <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 10 }}>Auto-calculated from Train · weight entered per set</Text>
                 {bestLifts.length === 0 ? <Text style={{ color: COLORS.muted }}>Record a strength workout with weights to build lift records.</Text> : bestLifts.map(record => (
                   <Pressable
                     key={record.name}
@@ -1860,11 +1856,11 @@ function BodyContent({ tab }: { tab: BodySection }) {
                     style={{ minHeight: 52, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}
                   >
                     <View style={{ flex: 1 }}>
-                      <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{record.name}</Text>
-                      <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>{formatBodyDate(record.date)} · {recordRepSummary(record.exercise, record.weight)}</Text>
+                      <Text variant="itemTitle" style={{ color: COLORS.text }}>{record.name}</Text>
+                      <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>{formatBodyDate(record.date)} · {recordRepSummary(record.exercise, record.weight)}</Text>
                     </View>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontVariant: ['tabular-nums'] }}>{record.weight} kg</Text>
+                      <Text variant="dataLabel" style={{ color: COLORS.text, fontVariant: ['tabular-nums'] }}>{record.weight} kg</Text>
                       <PrototypeIcon name="forward" size={14} color={COLORS.muted} />
                     </View>
                   </Pressable>
@@ -1872,69 +1868,69 @@ function BodyContent({ tab }: { tab: BodySection }) {
               </View>
               {autoRecords.bestCardioDistance || autoRecords.bestCardioDuration || autoRecords.bestBodyweightReps || autoRecords.bestBodyweightHold ? (
                 <View style={cardStyle}>
-                  <Text style={{ ...labelStyle, marginBottom: 10 }}>CARDIO & BODYWEIGHT BESTS</Text>
+                  <Text style={{ ...labelStyle, marginBottom: 10 }}>Cardio and bodyweight records</Text>
                   {autoRecords.bestCardioDistance ? (
                     <View style={{ minHeight: 48, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{autoRecords.bestCardioDistance.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{formatBodyDate(autoRecords.bestCardioDistance.date)} · Longest distance</Text></View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{autoRecords.bestCardioDistance.value} km</Text>
+                      <View><Text variant="itemTitle" style={{ color: COLORS.text }}>{autoRecords.bestCardioDistance.name}</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>{formatBodyDate(autoRecords.bestCardioDistance.date)} · Longest distance</Text></View>
+                      <Text variant="caption" style={{ color: COLORS.text }}>{autoRecords.bestCardioDistance.value} km</Text>
                     </View>
                   ) : null}
                   {autoRecords.bestCardioDuration ? (
                     <View style={{ minHeight: 48, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{autoRecords.bestCardioDuration.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{formatBodyDate(autoRecords.bestCardioDuration.date)} · Longest session</Text></View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{autoRecords.bestCardioDuration.value} min</Text>
+                      <View><Text variant="itemTitle" style={{ color: COLORS.text }}>{autoRecords.bestCardioDuration.name}</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>{formatBodyDate(autoRecords.bestCardioDuration.date)} · Longest session</Text></View>
+                      <Text variant="caption" style={{ color: COLORS.text }}>{autoRecords.bestCardioDuration.value} min</Text>
                     </View>
                   ) : null}
                   {autoRecords.bestBodyweightReps ? (
                     <View style={{ minHeight: 48, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{autoRecords.bestBodyweightReps.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{formatBodyDate(autoRecords.bestBodyweightReps.date)} · Max reps</Text></View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{autoRecords.bestBodyweightReps.value} reps</Text>
+                      <View><Text variant="itemTitle" style={{ color: COLORS.text }}>{autoRecords.bestBodyweightReps.name}</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>{formatBodyDate(autoRecords.bestBodyweightReps.date)} · Max reps</Text></View>
+                      <Text variant="caption" style={{ color: COLORS.text }}>{autoRecords.bestBodyweightReps.value} reps</Text>
                     </View>
                   ) : null}
                   {autoRecords.bestBodyweightHold ? (
                     <View style={{ minHeight: 48, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{autoRecords.bestBodyweightHold.name}</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{formatBodyDate(autoRecords.bestBodyweightHold.date)} · Longest hold</Text></View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{autoRecords.bestBodyweightHold.value} sec</Text>
+                      <View><Text variant="itemTitle" style={{ color: COLORS.text }}>{autoRecords.bestBodyweightHold.name}</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>{formatBodyDate(autoRecords.bestBodyweightHold.date)} · Longest hold</Text></View>
+                      <Text variant="caption" style={{ color: COLORS.text }}>{autoRecords.bestBodyweightHold.value} sec</Text>
                     </View>
                   ) : null}
                 </View>
               ) : null}
               {autoRecords.bestProtein || autoRecords.bestWater || autoRecords.bestSleep ? (
                 <View style={cardStyle}>
-                  <Text style={{ ...labelStyle, marginBottom: 10 }}>FUEL & RECOVERY HIGHS</Text>
+                  <Text style={{ ...labelStyle, marginBottom: 10 }}>Highest recorded totals</Text>
                   {autoRecords.bestProtein ? (
                     <View style={{ minHeight: 46, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Highest protein day</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{formatBodyDate(autoRecords.bestProtein.date)}</Text></View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{autoRecords.bestProtein.value} g</Text>
+                      <View><Text variant="itemTitle" style={{ color: COLORS.text }}>Highest protein day</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>{formatBodyDate(autoRecords.bestProtein.date)}</Text></View>
+                      <Text variant="caption" style={{ color: COLORS.text }}>{autoRecords.bestProtein.value} g</Text>
                     </View>
                   ) : null}
                   {autoRecords.bestWater ? (
                     <View style={{ minHeight: 46, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Highest water day</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{formatBodyDate(autoRecords.bestWater.date)}</Text></View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontVariant: ['tabular-nums'] }}>{autoRecords.bestWater.value.toLocaleString('en-US')} ml</Text>
+                      <View><Text variant="itemTitle" style={{ color: COLORS.text }}>Highest water day</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>{formatBodyDate(autoRecords.bestWater.date)}</Text></View>
+                      <Text variant="dataLabel" style={{ color: COLORS.text, fontVariant: ['tabular-nums'] }}>{autoRecords.bestWater.value.toLocaleString('en-US')} ml</Text>
                     </View>
                   ) : null}
                   {autoRecords.bestSleep ? (
                     <View style={{ minHeight: 46, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Longest sleep</Text><Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 2 }}>{formatBodyDate(autoRecords.bestSleep.date)}</Text></View>
-                      <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium' }}>{autoRecords.bestSleep.value} h</Text>
+                      <View><Text variant="itemTitle" style={{ color: COLORS.text }}>Longest sleep</Text><Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>{formatBodyDate(autoRecords.bestSleep.date)}</Text></View>
+                      <Text variant="caption" style={{ color: COLORS.text }}>{autoRecords.bestSleep.value} h</Text>
                     </View>
                   ) : null}
                 </View>
               ) : null}
               {sessions.filter(session => session.isBenchmarkAttempt).length > 0 ? (
                 <>
-                  <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>PR ATTEMPTS</Text>
+                  <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Personal record attempts</Text>
                   {sessions.filter(session => session.isBenchmarkAttempt).map(session => (
-                    <View key={session.id} style={cardStyle}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{session.title || 'Workout'}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{formatBodyDate(session.date)} · {Array.isArray(session.exercises) ? session.exercises.map(formatExerciseSummary).join(' · ') : ''}</Text></View>
+                    <View key={session.id} style={cardStyle}><Text variant="itemTitle" style={{ color: COLORS.text }}>{session.title || 'Workout'}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{formatBodyDate(session.date)} · {Array.isArray(session.exercises) ? session.exercises.map(formatExerciseSummary).join(' · ') : ''}</Text></View>
                   ))}
                 </>
               ) : null}
               {manualRecords.length > 0 ? (
                 <>
-                  <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>SAVED RECORDS</Text>
+                  <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Saved records</Text>
                   {manualRecords.map(record => (
-                    <View key={record.id} style={cardStyle}><Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{display(record.title)}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{formatBodyDate(display(record.date))} · {display(record.detail)}</Text></View>
+                    <View key={record.id} style={cardStyle}><Text variant="itemTitle" style={{ color: COLORS.text }}>{display(record.title)}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{formatBodyDate(display(record.date))} · {display(record.detail)}</Text></View>
                   ))}
                 </>
               ) : null}
@@ -1991,10 +1987,10 @@ function BodyContent({ tab }: { tab: BodySection }) {
             <RestTimerRing progress={Math.min(1, restSecondsLeft / 90)} size={28} />
           ) : null}
           <View>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase' }}>
+            <Text variant="chip" style={{ color: COLORS.muted }}>
               {restSecondsLeft > 0 ? (restPausedSeconds !== null ? 'Rest paused' : 'Resting') : (tab === 'Train' ? 'Workout' : 'Resume workout')}
             </Text>
-            <Text style={{ color: restSecondsLeft > 0 ? COLORS.accent : COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 18, fontVariant: ['tabular-nums'] }}>
+            <Text variant="mono" style={{ color: restSecondsLeft > 0 ? COLORS.accent : COLORS.text, fontVariant: ['tabular-nums'] }}>
               {restSecondsLeft > 0
                 ? formatClock(restSecondsLeft)
                 : formatClock(Math.max(0, Math.floor((clockNow - (activeSince ?? clockNow)) / 1000)))}
@@ -2018,7 +2014,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 hitSlop={2}
                 style={{ minHeight: 42, paddingHorizontal: 10, borderRadius: 21, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}
               >
-                <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>
+                <Text variant="chip" style={{ color: COLORS.text }}>
                   {restPausedSeconds !== null ? 'Resume' : 'Pause'}
                 </Text>
               </Pressable>
@@ -2034,7 +2030,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 hitSlop={2}
                 style={{ minHeight: 42, paddingHorizontal: 10, borderRadius: 21, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}
               >
-                <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>+30s</Text>
+                <Text variant="caption" style={{ color: COLORS.text }}>+30s</Text>
               </Pressable>
               <Pressable
                 accessibilityLabel="Skip rest timer"
@@ -2042,7 +2038,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 hitSlop={2}
                 style={{ minHeight: 42, paddingHorizontal: 12, borderRadius: 21, backgroundColor: COLORS.accent, justifyContent: 'center' }}
               >
-                <Text style={{ color: COLORS.onAccent, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>Skip</Text>
+                <Text variant="chip" style={{ color: COLORS.onAccent }}>Skip</Text>
               </Pressable>
             </>
           ) : (
@@ -2052,7 +2048,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
               hitSlop={2}
               style={{ minHeight: 42, paddingHorizontal: 14, borderRadius: 21, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, justifyContent: 'center' }}
             >
-              <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>90s rest</Text>
+              <Text variant="chip" style={{ color: COLORS.text }}>90s rest</Text>
             </Pressable>
           )}
         </View>
@@ -2082,8 +2078,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
             paddingBottom: Math.max(insets.bottom, SPACE.lg),
           }}
         >
-          <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>Discard workout?</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 20 }}>
+          <Text variant="title" style={{ color: COLORS.text }}>Discard workout?</Text>
+          <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 20 }}>
             Your active timer and any logged sets will be discarded.
           </Text>
           <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -2135,8 +2131,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <View style={{ flex: 1, paddingRight: 10 }}>
-              <Text style={labelStyle}>LIFT HISTORY</Text>
-              <Text style={{ ...TYPOGRAPHY.title, color: COLORS.text, marginTop: 4 }}>{selectedLiftHistory ?? ''}</Text>
+              <Text style={labelStyle}>Lift history</Text>
+              <Text variant="title" style={{ color: COLORS.text, marginTop: 4 }}>{selectedLiftHistory ?? ''}</Text>
             </View>
             <Pressable accessibilityLabel="Close lift history" onPress={() => setSelectedLiftHistory(null)} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.surface2, alignItems: 'center', justifyContent: 'center' }}>
               <PrototypeIcon name="close" size={16} color={COLORS.muted} />
@@ -2157,14 +2153,14 @@ function BodyContent({ tab }: { tab: BodySection }) {
                 return (
                   <View key={session.id} style={{ borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 12 }}>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>{formatBodyDate(session.date)}</Text>
+                      <Text variant="itemTitle" style={{ color: COLORS.text }}>{formatBodyDate(session.date)}</Text>
                       {topSet.weight > 0 ? (
-                        <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, fontVariant: ['tabular-nums'] }}>
+                        <Text variant="dataLabel" style={{ color: COLORS.accent, fontVariant: ['tabular-nums'] }}>
                           Est. 1RM {Math.round(topSet.e1rm)} kg
                         </Text>
                       ) : null}
                     </View>
-                    <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>
+                    <Text variant="caption" style={{ color: COLORS.muted, marginTop: 4 }}>
                       {sets.length > 0
                         ? sets.map(set => `${set.weight > 0 ? `${set.weight} kg` : 'BW'} × ${set.reps || 0}`).join('  ·  ')
                         : formatCompactExerciseSummary(match)}
@@ -2172,7 +2168,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
                   </View>
                 );
               }) : null}
-            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 8 }}>
+            <Text variant="caption" style={{ color: COLORS.muted, marginTop: 8 }}>
               Est. 1RM uses the Epley formula: weight × (1 + reps / 30).
             </Text>
           </ScrollView>

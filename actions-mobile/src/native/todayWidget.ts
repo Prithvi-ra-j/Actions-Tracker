@@ -1,11 +1,30 @@
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { requireOptionalNativeModule } from 'expo';
 import { AppState, Platform } from 'react-native';
+import { COPY, scheduledCompletion } from '../copy';
 import { computeTodayMetrics } from '../core/activityMetrics';
 import { subscribeToActivityChanges } from '../core/dataEvents';
 import { localDateStr } from '../core/dateHelpers';
 import { syncAndSettleHabitOccurrences } from '../db/settleOccurrences';
 import { isUsingDemoDatabase, subscribeToDatabaseChanges, subscribeToMainDatabaseWrites } from '../db/sqlite';
+
+export async function readTodayWidgetSnapshot(now: Date) {
+  const date = localDateStr(now);
+  const { habits, occurrences, restDates } = await syncAndSettleHabitOccurrences(date);
+  const restDay = restDates.has(date);
+  const metrics = computeTodayMetrics(habits, occurrences, date, restDay);
+  const activeIds = new Set(habits.filter(habit => habit.status === 'active').map(habit => habit.id));
+  const hasPlan = occurrences.some(item => item.scheduledFor.slice(0, 10) === date && activeIds.has(item.habitId));
+  const dateLabel = now.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return {
+    dateLabel: `Updated ${dateLabel}`,
+    status: restDay ? COPY.todayCopy.restDay : metrics.nextHabit?.name
+      ?? (metrics.allDone ? 'All actions complete' : hasPlan ? COPY.todayCopy.noOpen : COPY.todayCopy.notScheduled),
+    progress: !restDay && metrics.scheduledCount ? scheduledCompletion(metrics.completedCount, metrics.scheduledCount).compact : '',
+  };
+}
+
+export type TodayWidgetSnapshot = Awaited<ReturnType<typeof readTodayWidgetSnapshot>>;
 
 export function supportsTodayWidget() {
   return Platform.OS === 'android' && Constants.executionEnvironment !== ExecutionEnvironment.StoreClient
@@ -29,15 +48,9 @@ export function keepTodayWidgetUpdated() {
         if (stopped || update !== request || isUsingDemoDatabase()) return;
         const now = new Date();
         const date = localDateStr(now);
-        const { habits, occurrences, restDates } = await syncAndSettleHabitOccurrences(date);
+        const snapshot = await readTodayWidgetSnapshot(now);
         if (stopped || update !== request || isUsingDemoDatabase()) return;
-        const restDay = restDates.has(date);
-        const metrics = computeTodayMetrics(habits, occurrences, date, restDay);
-        widget.updateSnapshot({
-          dateLabel: now.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-          status: restDay ? 'Rest day' : metrics.nextHabit?.name ?? (metrics.allDone ? 'All done' : 'No open check-ins'),
-          progress: metrics.scheduledCount ? `${metrics.completedCount} of ${metrics.scheduledCount} done` : '',
-        });
+        widget.updateSnapshot(snapshot);
         renderedDate = date;
       } catch {
         // Native widget support depends on the installed build.

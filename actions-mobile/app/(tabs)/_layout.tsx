@@ -7,7 +7,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../../src/theme/colors';
 import { DURATION, MOTION_EASING, SPRING } from '../../src/theme/motion';
 import { RADII } from '../../src/theme/radii';
-import { TYPOGRAPHY } from '../../src/theme/typography';
+import { dockHeight as measureDockHeight } from '../../src/theme/spacing';
 import { AppText as Text } from '../../src/ui/AppText';
 import { setBodySection, useBodySection, type BodySection } from '../../src/ui/bodySection';
 import { Pressable } from '../../src/ui/Pressable';
@@ -66,8 +66,9 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   const dockScaleX = useSharedValue(1);
   const pillPosition = useSharedValue(0);
   const previousPillMode = useRef<boolean | null>(null);
-  const orbSize = compact ? 52 : 56;
-  const dockHeight = fontScale >= 1.35 ? 76 : compact ? 58 : 62;
+  const narrow = width < 340;
+  const orbSize = narrow ? 48 : compact ? 52 : 56;
+  const dockHeight = measureDockHeight(width, fontScale);
   const dockInset = 5;
 
   useEffect(() => {
@@ -177,8 +178,8 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
           display: keyboardOpen ? 'none' : 'flex',
           flexDirection: 'row',
           alignItems: 'center',
-          gap: compact ? 8 : 10,
-          paddingHorizontal: compact ? 10 : 14,
+          gap: narrow ? 4 : compact ? 8 : 10,
+          paddingHorizontal: narrow ? 8 : compact ? 10 : 14,
           paddingTop: 8,
           paddingBottom: insets.bottom + (compact ? 10 : 14),
           backgroundColor: 'transparent',
@@ -286,15 +287,13 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                   >
                     {item.key === 'more' && !reduceMotion ? (
                       <Animated.View style={moreRotateStyle}>
-                        <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.disabledText} />
+                        <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.muted} />
                       </Animated.View>
                     ) : (
-                      <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.disabledText} />
+                      <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.muted} />
                     )}
-                    <Text
-                      numberOfLines={fontScale >= 1.35 ? 2 : 1}
-                      maxFontSizeMultiplier={1.6}
-                      style={{ ...TYPOGRAPHY.caption, color: selected ? COLORS.cream : COLORS.disabledText, fontFamily: selected ? 'Geist_600SemiBold' : TYPOGRAPHY.caption.fontFamily, textAlign: 'center' }}
+                    <Text variant="navLabel"
+                      style={{ color: selected ? COLORS.cream : COLORS.muted, textAlign: 'center' }}
                     >
                       {label}
                     </Text>
@@ -449,7 +448,7 @@ function MoreMenu({ visible, bottom, onClose }: { visible: boolean; bottom: numb
                 }}
               >
                 <PrototypeIcon name={item.icon} size={20} color={isCurrent ? COLORS.accent : COLORS.text} />
-                <Text style={{ flex: 1, color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>{item.title}</Text>
+                <Text variant="body" style={{ flex: 1, color: COLORS.text }}>{item.title}</Text>
                 <View style={{ opacity: 0.5 }}><PrototypeIcon name="forward" size={16} color={COLORS.muted} /></View>
               </Pressable>
             </View>

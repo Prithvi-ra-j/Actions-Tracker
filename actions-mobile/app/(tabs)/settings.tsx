@@ -8,14 +8,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
 import { SPACE } from '../../src/theme/spacing';
-import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import {
   settingsRepository,
 } from '../../src/db/launchRepositories';
-import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, syncHabitReminders } from '../../src/native/notifications';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
@@ -35,14 +33,12 @@ import {
   readDatabaseSnapshot,
 } from '../../src/db/snapshots';
 import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
-import { localDateStr, subtractDays } from '../../src/core/dateHelpers';
-import { computeTodayMetrics } from '../../src/core/activityMetrics';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { summarizeFunnelLog } from '../../src/db/funnelLog';
 import { summarizeFlightLog } from '../../src/core/flightRecorder';
 import { shareDiagnosticBundle, wipeFlightLog } from '../../src/db/flightRecorderStorage';
 import { HomeWidgetPreview } from '../../src/ui/ShareCardPreview';
-import { supportsTodayWidget } from '../../src/native/todayWidget';
+import { readTodayWidgetSnapshot, supportsTodayWidget, type TodayWidgetSnapshot } from '../../src/native/todayWidget';
 
 export default function SettingsScreen() {
   const [haptics, setHaptics] = useState(true);
@@ -71,11 +67,8 @@ export default function SettingsScreen() {
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
   const buildNumber = Constants.expoConfig?.android?.versionCode ?? Constants.expoConfig?.ios?.buildNumber ?? 'dev';
-  const [widgetData, setWidgetData] = useState({
-    habitName: 'Loading today’s plan…',
-    completedToday: 0,
-    scheduledToday: 0,
-    weekCompleted: [false, false, false, false, false, false, false],
+  const [widgetData, setWidgetData] = useState<TodayWidgetSnapshot>({
+    dateLabel: '', status: 'Loading today’s plan…', progress: '',
   });
   const insets = useSafeAreaInsets();
 
@@ -112,30 +105,14 @@ export default function SettingsScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    const today = localDateStr();
-    void syncAndSettleHabitOccurrences(today)
-      .then(({ habits, occurrences, restDates }) => {
-        if (!active || inDemoDb !== isUsingDemoDatabase()) return;
-        const restDay = restDates.has(today);
-        const metrics = computeTodayMetrics(habits, occurrences, today, restDay);
-        const weekCompleted = Array.from({ length: 7 }, (_, i) => {
-          const day = subtractDays(today, 6 - i);
-          return occurrences.some(o => o.scheduledFor === day && o.status === 'completed');
-        });
-        setWidgetData({
-          habitName: restDay ? 'Rest day' : metrics.nextHabit?.name
-            ?? (metrics.allDone ? 'All done' : habits.some(habit => habit.status === 'active') ? 'No open check-ins today' : 'Add a habit'),
-          completedToday: metrics.completedCount,
-          scheduledToday: metrics.scheduledCount,
-          weekCompleted,
-        });
+    setWidgetData({ dateLabel: '', status: 'Loading today’s plan…', progress: '' });
+    void readTodayWidgetSnapshot(new Date())
+      .then(snapshot => {
+        if (active && inDemoDb === isUsingDemoDatabase()) setWidgetData(snapshot);
       })
       .catch(() => {
         if (active) setWidgetData({
-          habitName: 'Could not load today’s plan',
-          completedToday: 0,
-          scheduledToday: 0,
-          weekCompleted: [false, false, false, false, false, false, false],
+          dateLabel: '', status: 'Could not load today’s plan', progress: '',
         });
       });
     return () => { active = false; };
@@ -396,7 +373,7 @@ export default function SettingsScreen() {
         `Undo rate: ${summary.undoRatePct}% (${summary.undoCount})`,
         `Recaps shared: ${summary.recapsShared}`,
         `Top screens: ${topTabs}`,
-        `(No habit names, notes, or personal data included.)`,
+        `(Habit names and notes are excluded.)`,
       ].join('\n');
       await Share.share({ message });
     } catch {
@@ -406,19 +383,19 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: 16 }}>Settings.</Text>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Reminders</Text>
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: 16 }}>Settings</Text>
+      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Reminders</Text>
       <View style={{ minHeight: 72, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 14, marginBottom: 8 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Habit reminders</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4 }}>Permission is requested when enabled</Text>
+          <Text variant="body" style={{ color: COLORS.text }}>Habit reminders</Text>
+          <Text variant="caption" style={{ color: COLORS.muted, marginTop: 4 }}>Your device may ask for permission when you turn this on.</Text>
         </View>
         <Toggle accessibilityLabel="Habit reminders" disabled={remindersBusy} value={reminders} onValueChange={toggleReminders} />
       </View>
       {reminderError ? <Text accessibilityRole="alert" style={{ color: COLORS.danger, marginBottom: 8 }}>{reminderError}</Text> : null}
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 16 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Quiet hours</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 18, marginTop: 4, marginBottom: 10 }}>Reminders inside this window stay silent.</Text>
+        <Text variant="body" style={{ color: COLORS.text }}>Quiet hours</Text>
+        <Text variant="caption" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 10 }}>Reminders are silent during these hours.</Text>
         <View style={{ flexDirection: 'row', gap: SPACE.xs }}>
           <TimeWheelField label="Start" title="Quiet hours start" value={quietStart} style={{ flex: 1, minWidth: 0 }} onChange={value => { setQuietStart(value); setQuietError(null); }} />
           <TimeWheelField label="End" title="Quiet hours end" value={quietEnd} style={{ flex: 1, minWidth: 0 }} onChange={value => { setQuietEnd(value); setQuietError(null); }} />
@@ -439,7 +416,7 @@ export default function SettingsScreen() {
                 haptic="selection"
                 onPress={() => void saveQuietHours(start, end)}
                 style={{
-                  minHeight: 36,
+                  minHeight: 48,
                   paddingHorizontal: 10,
                   borderRadius: 18,
                   borderWidth: 1,
@@ -448,7 +425,7 @@ export default function SettingsScreen() {
                   justifyContent: 'center',
                 }}
               >
-                <Text style={{ color: active ? COLORS.cream : COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 11, fontVariant: ['tabular-nums'] }}>
+                <Text variant="dataLabel" style={{ color: active ? COLORS.cream : COLORS.muted, fontVariant: ['tabular-nums'] }}>
                   {start}–{end}
                 </Text>
               </Pressable>
@@ -456,54 +433,56 @@ export default function SettingsScreen() {
           })}
         </View>
         <View style={{ minHeight: 20, marginTop: 6, justifyContent: 'center' }}>
-          {quietError ? <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: COLORS.danger, fontSize: 12 }}>{quietError}</Text> : null}
+          {quietError ? <Text variant="caption" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ color: COLORS.danger }}>{quietError}</Text> : null}
         </View>
         <View style={{ marginTop: 6 }}><Button label="Save quiet hours" onPress={() => void saveQuietHours()} secondary /></View>
       </View>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Feel</Text>
+      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>App feedback</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, paddingHorizontal: 14, marginBottom: 16 }}>
         <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Haptics</Text>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>Subtle ticks on taps and wins</Text>
+            <Text variant="body" style={{ color: COLORS.text }}>Vibration</Text>
+            <Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>Vibration for taps and confirmations.</Text>
           </View>
-          <Toggle accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} />
+          <Toggle accessibilityLabel="Vibration" value={haptics} onValueChange={toggleHaptics} />
         </View>
       </View>
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Data</Text>
+      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Data</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>On-device backup</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{inDemoDb ? 'Disabled in demo mode. Switch back to your real database to back up.' : backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this\u00A0device`}</Text>
+        <Text variant="itemTitle" style={{ color: COLORS.text }}>On-device backup</Text>
+        <Text variant="body" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 12 }}>{inDemoDb ? 'Disabled in demo mode. Switch back to your real database to back up.' : backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this\u00A0device`}</Text>
         <Button label={backupBusy ? 'Working…' : 'Back up now'} busy={backupBusy && !importOpen && !eraseArmed} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
         <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy || inDemoDb || seeding} /></View>
-        {backupMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{backupMessage}</Text> : null}
+        {backupMessage ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10 }}>{backupMessage}</Text> : null}
       </View>
       <Button label={exporting ? 'Preparing export…' : inDemoDb ? 'Export demo data' : 'Export my data'} busy={exporting} onPress={exportData} disabled={exporting || backupBusy || seeding} />
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Home screen widget preview</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
-          {supportsTodayWidget() ? 'Long-press your home screen, choose Widgets, then add Actions Today.' : 'The Android home screen widget is available in a native Actions build.'}
+        <Text variant="itemTitle" style={{ color: COLORS.text }}>Home screen widget</Text>
+        <Text variant="body" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 12 }}>
+          {supportsTodayWidget()
+            ? 'Touch and hold your home screen, choose Widgets, then add Actions Today. Tap the widget to open Actions and refresh its snapshot.'
+            : 'Actions Today is available in a native Android build.'}
           {inDemoDb ? ' This preview uses demo data.' : ''}
         </Text>
         <HomeWidgetPreview {...widgetData} />
       </View>
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Beta summary & feedback</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
-          Share counts only — active days, top screens, and undo rate. Zero habit names, notes, or personal data leave your phone.
+        <Text variant="itemTitle" style={{ color: COLORS.text }}>Beta summary & feedback</Text>
+        <Text variant="body" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 12 }}>
+          The summary includes activity counts, the screens you used most, and your undo rate. It excludes habit names and notes.
         </Text>
-        <Button label="Share anonymous summary" secondary onPress={() => void exportAnonymousSummary()} />
+        <Button label="Share usage summary" secondary onPress={() => void exportAnonymousSummary()} />
         <View style={{ marginTop: 8 }}>
-          <Button label="Report a bug / feedback" secondary onPress={() => void sendBugReport()} />
+          <Button label="Send feedback" secondary onPress={() => void sendBugReport()} />
         </View>
         <Pressable accessibilityLabel="Diagnostics" accessibilityState={{ expanded: diagnosticsOpen }} onPress={() => setDiagnosticsOpen(open => !open)}
           style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACE.xs }}>
-          <Text style={{ ...TYPOGRAPHY.body, color: COLORS.text }}>Diagnostics</Text>
+          <Text variant="body" style={{ color: COLORS.text }}>Diagnostics</Text>
           <PrototypeIcon name={diagnosticsOpen ? 'up' : 'down'} size={18} color={COLORS.muted} />
         </Pressable>
         {diagnosticsOpen ? <View style={{ gap: SPACE.xs }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>Diagnostic flight recorder (local)</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4, marginBottom: 10, fontVariant: ['tabular-nums'] }}>
+          <Text variant="itemTitle" style={{ color: COLORS.text }}>Diagnostic flight recorder (local)</Text>
+          <Text variant="dataLabel" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 10, fontVariant: ['tabular-nums'] }}>
             {flightStats.totalEvents} events · {flightStats.rageTaps.length} rage taps · {flightStats.failedBackendOps} backend fails · {flightStats.invariantsFailed.length} invariant warns
           </Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -525,8 +504,8 @@ export default function SettingsScreen() {
       </View>
       {__DEV__ ? (
         <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>30-day sample data (dev only)</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
+          <Text variant="itemTitle" style={{ color: COLORS.text }}>30-day sample data (dev only)</Text>
+          <Text variant="body" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 12 }}>
             Runs in a separate demo database so your real data and 7-day backups are never touched.
           </Text>
           {!inDemoDb ? <Button label={seeding ? 'Opening demo…' : 'Open demo database'} busy={seeding} secondary onPress={() => void loadSampleData()} disabled={seeding || backupBusy} /> : null}
@@ -535,12 +514,12 @@ export default function SettingsScreen() {
               <Button label="Return to real data" onPress={() => void exitDemoDatabase()} disabled={seeding || backupBusy} />
             </View>
           ) : null}
-          {seedMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{seedMessage}</Text> : null}
+          {seedMessage ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10 }}>{seedMessage}</Text> : null}
         </View>
       ) : null}
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Erase everything</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes records and snapshots stored by Actions. Copies you already saved or shared are kept by their destination.</Text>
+        <Text variant="itemTitle" style={{ color: COLORS.text }}>Erase everything</Text>
+        <Text variant="body" style={{ color: COLORS.muted, marginVertical: 8 }}>This permanently removes records and snapshots stored by Actions. Copies you already saved or shared are kept by their destination.</Text>
         {eraseArmed && !inDemoDb ? (
           <View style={{ gap: 8 }}>
             <HoldToConfirm label="Hold to erase all data" destructive onConfirm={() => void eraseEverything()} />
@@ -549,13 +528,13 @@ export default function SettingsScreen() {
         ) : <Button label="Erase all data" secondary onPress={() => setEraseArmed(true)} disabled={backupBusy || exporting || inDemoDb} style={{ borderColor: COLORS.accentBorder }} textStyle={{ color: COLORS.danger }} />}
       </View>
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Privacy & food data licenses</Text>
-        <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6, lineHeight: 20 }}>
+        <Text variant="itemTitle" style={{ color: COLORS.text }}>Privacy & food data licenses</Text>
+        <Text variant="body" style={{ color: COLORS.muted, marginTop: 6 }}>
           Your habits, workouts, and notes stay on this device. Optional online food search in Vitality → Fuel uses Open Food Facts (ODbL open-data license) for per-100\u00A0g nutrition values. Built-in Hinglish suggestions provide food names.
         </Text>
       </View>
       <View style={{ marginTop: 16, alignItems: 'center' }}>
-        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+        <Text variant="caption" style={{ color: COLORS.muted }}>
           Actions {appVersion} (build {buildNumber})
         </Text>
       </View>
@@ -563,22 +542,22 @@ export default function SettingsScreen() {
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.overlay }}>
           <View accessibilityViewIsModal style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: Math.max(insets.bottom, SPACE.lg), maxHeight: '85%' }}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-              <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.title, color: COLORS.text }}>
+              <Text variant="title" accessibilityRole="header" style={{ color: COLORS.text }}>
                 {pendingImport ? 'Confirm import' : 'Import backup'}
               </Text>
               {pendingImport ? (
                 <>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 8, marginBottom: 14 }}>
+                  <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 14 }}>
                     Backup from {pendingImport.summary.createdAt.slice(0, 10)}. Importing will replace all current records in your database.
                   </Text>
                   <View style={{ backgroundColor: COLORS.surface2, borderRadius: 16, padding: 14, gap: 6, marginBottom: 16 }}>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Habits: {pendingImport.summary.habits}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Check-ins: {pendingImport.summary.checkIns}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Workouts: {pendingImport.summary.workouts}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Goals: {pendingImport.summary.goals}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Logs: {pendingImport.summary.logs}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>Learning topics: {pendingImport.summary.learnings}</Text>
-                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 13, marginTop: 4 }}>Total records: {pendingImport.summary.total}</Text>
+                    <Text variant="caption" style={{ color: COLORS.text }}>Habits: {pendingImport.summary.habits}</Text>
+                    <Text variant="caption" style={{ color: COLORS.text }}>Check-ins: {pendingImport.summary.checkIns}</Text>
+                    <Text variant="caption" style={{ color: COLORS.text }}>Workouts: {pendingImport.summary.workouts}</Text>
+                    <Text variant="caption" style={{ color: COLORS.text }}>Goals: {pendingImport.summary.goals}</Text>
+                    <Text variant="caption" style={{ color: COLORS.text }}>Logs: {pendingImport.summary.logs}</Text>
+                    <Text variant="caption" style={{ color: COLORS.text }}>Learning topics: {pendingImport.summary.learnings}</Text>
+                    <Text variant="caption" style={{ color: COLORS.text, marginTop: 4 }}>Total records: {pendingImport.summary.total}</Text>
                   </View>
                   {importError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>{importError}</Text> : null}
                   <View style={{ gap: SPACE.sm }}>
@@ -588,7 +567,7 @@ export default function SettingsScreen() {
                 </>
               ) : (
                 <>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 8, marginBottom: 12 }}>
+                  <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 12 }}>
                     Paste exported JSON from your backup file, or choose one of your saved daily snapshots below.
                   </Text>
                   <TextInput
@@ -599,13 +578,13 @@ export default function SettingsScreen() {
                     placeholder='{"schemaVersion":1,"exportedAt":"...","habits":[...]}'
                     placeholderTextColor={COLORS.muted}
                     textAlignVertical="top"
-                    style={{ minHeight: 120, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, padding: 12, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginBottom: 12 }}
+                    style={{ minHeight: 120, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, padding: 12, marginBottom: 12 }}
                   />
                   {importError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>{importError}</Text> : null}
                   <Button label="Preview pasted JSON" disabled={!importText.trim()} onPress={previewImportFromText} />
                   {snapshotFiles.length > 0 ? (
                     <View style={{ marginTop: 18 }}>
-                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Saved daily snapshots</Text>
+                      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Saved daily snapshots</Text>
                       <View style={{ gap: 6 }}>
                         {snapshotFiles.map(file => {
                           const label = file.name.replace(/^snapshot-/, '').replace(/\.json$/, '');
@@ -616,7 +595,7 @@ export default function SettingsScreen() {
                               onPress={() => void previewImportFromSnapshot(file.uri)}
                               style={{ minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2, paddingHorizontal: 14, justifyContent: 'center' }}
                             >
-                              <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 13 }}>{label}</Text>
+                              <Text variant="caption" style={{ color: COLORS.text }}>{label}</Text>
                             </Pressable>
                           );
                         })}

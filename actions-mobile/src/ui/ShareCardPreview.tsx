@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { COPY } from '../copy';
+import type { TodayWidgetSnapshot } from '../native/todayWidget';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
-import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { NumberRoll } from './NumberRoll';
 import { PrototypeIcon } from './PrototypeIcon';
@@ -71,7 +71,6 @@ export function RecapShareCard({
   variant = 'poster',
   periodTitle,
   periodLabel,
-  headline,
   completed,
   activeDays,
   restDays,
@@ -79,7 +78,6 @@ export function RecapShareCard({
   variant?: 'poster' | 'edition';
   periodTitle: string;
   periodLabel: string;
-  headline: string;
   completed: number;
   activeDays: number;
   restDays: number;
@@ -123,22 +121,14 @@ export function RecapShareCard({
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <MiniDotMark inkColor={fg} />
-            <Text style={{ ...TYPOGRAPHY.label, color: sub }}>
+            <Text variant="caption" style={{ color: sub }}>
               {periodTitle}
             </Text>
           </View>
           <PrototypeIcon name={isEdition ? 'milestone' : 'ticket'} size={16} color={sub} />
         </View>
-        <Text
-          style={{
-            color: fg,
-            fontFamily: 'InstrumentSerif_400Regular',
-            fontSize: 34,
-            lineHeight: 41,
-            marginTop: 18,
-          }}
-        >
-          {headline}
+        <Text variant="displayCompact" style={{ color: fg, marginTop: 18 }}>
+          {periodLabel}
         </Text>
       </View>
 
@@ -160,17 +150,16 @@ export function RecapShareCard({
             { value: restDays, label: restDays === 1 ? 'Rest day' : 'Rest days' },
           ].map(item => (
             <View key={item.label} style={{ flex: 1, alignItems: 'center' }}>
-              <NumberRoll value={item.value} style={{ color: fg, fontSize: 38, textAlign: 'center' }} />
-              <Text style={{ color: sub, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 2, textAlign: 'center' }}>
+              <NumberRoll value={item.value} variant="metricSmall" style={{ color: fg, textAlign: 'center' }} />
+              <Text variant="caption" style={{ color: sub, marginTop: 2, textAlign: 'center' }}>
                 {item.label}
               </Text>
             </View>
           ))}
         </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
-          <Text style={{ color: sub, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{periodLabel}</Text>
-          <Text style={{ color: COLORS.accent, fontFamily: 'GeistMono_500Medium', fontSize: 12, letterSpacing: 0.6 }}>
-            {COPY.appName.toUpperCase()}
+        <View style={{ alignItems: 'flex-end', marginTop: 16 }}>
+          <Text variant="navLabel" style={{ color: sub }}>
+            {COPY.appName}
           </Text>
         </View>
       </View>
@@ -178,76 +167,23 @@ export function RecapShareCard({
   );
 }
 
-/**
- * Pure React Native preview of the future Android home-screen widget (Expo Go safe).
- */
-export function HomeWidgetPreview({
-  habitName,
-  completedToday,
-  scheduledToday,
-  weekCompleted,
-}: {
-  habitName: string;
-  completedToday: number;
-  scheduledToday: number;
-  weekCompleted: boolean[];
-}) {
-  const completed = completedToday >= scheduledToday && scheduledToday > 0;
+export function HomeWidgetPreview({ dateLabel, status, progress }: TodayWidgetSnapshot) {
   return (
     <View
       accessible
-      accessibilityLabel={`Home screen widget preview: ${habitName}${scheduledToday > 0 ? `, ${completedToday} of ${scheduledToday} done today` : ''}`}
+      accessibilityLabel={['Widget preview', dateLabel || 'Today', status, progress].filter(Boolean).join(', ')}
       style={{
         borderRadius: RADII.card,
         backgroundColor: COLORS.surface2,
         borderWidth: 1,
-        borderColor: COLORS.creamMuted,
-        padding: 16,
+        borderColor: COLORS.border,
+        padding: 12,
+        minHeight: 100,
       }}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <MiniDotMark inkColor={COLORS.text} />
-          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Today</Text>
-        </View>
-        {scheduledToday > 0 ? <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
-          {completedToday}<Text style={{ color: COLORS.muted }}> / {scheduledToday}</Text>
-        </Text> : null}
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 25, lineHeight: 30 }}>
-            {habitName}
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 5, marginTop: 8 }}>
-            {weekCompleted.map((done, idx) => (
-              <View
-                key={idx}
-                style={{
-                  width: 8,
-                  height: 8,
-                  borderRadius: 4,
-                  backgroundColor: done ? COLORS.accent : COLORS.border,
-                }}
-              />
-            ))}
-          </View>
-        </View>
-        {completed ? <View
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 22,
-            backgroundColor: COLORS.cream,
-            alignItems: 'center',
-            justifyContent: 'center',
-          }}
-        >
-          <PrototypeIcon name="check" size={18} color={COLORS.ink} />
-        </View> : null}
-      </View>
+      <Text variant="navLabel" style={{ color: COLORS.cream }}>{dateLabel || 'Today'}</Text>
+      <Text variant="bodyLarge">{status}</Text>
+      {progress ? <Text variant="caption" style={{ color: COLORS.cream }}>{progress}</Text> : null}
     </View>
   );
 }
