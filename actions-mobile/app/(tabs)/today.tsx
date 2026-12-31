@@ -29,7 +29,7 @@ import {
   OccurrenceRecord,
 } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
-import { groupRoutineActions, Routine, routineScheduleMeta, routinesRepository } from '../../src/db/routinePlanning';
+import { groupRoutineActions, Routine, routineScheduleMeta, routinesRepository, routineWeekProgress, routineWindowRank } from '../../src/db/routinePlanning';
 import { ActionScheduleError, changePlannedActions, setActionRestDay, latestScheduleUndo, undoPlannedActions } from '../../src/db/actionSchedule';
 import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase, subscribeToDatabaseChanges } from '../../src/db/sqlite';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
@@ -242,6 +242,8 @@ export default function TodayScreen() {
   const { width, fontScale } = useWindowDimensions();
   const [rows, setRows] = useState<TodayRow[]>([]);
   const [routines, setRoutines] = useState<Routine[]>([]);
+  const [routineWeek, setRoutineWeek] = useState<{ occurrences: OccurrenceRecord[]; restDates: ReadonlySet<string> } | null>(null);
+  const [localTime, setLocalTime] = useState(() => new Date().toTimeString().slice(0, 5));
   const [recentOpenRows, setRecentOpenRows] = useState<{ habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -300,6 +302,7 @@ export default function TodayScreen() {
       if (lastActive?.value !== today) await settingsRepository.write(db, { id: 'lastActiveDate', key: 'lastActiveDate', value: today });
       if (request !== loadRequest.current) return;
       setRoutines(savedRoutines);
+      setRoutineWeek({ occurrences: refreshed.filter(item => item.scheduledFor.slice(0, 10) >= subtractDays(today, 6)), restDates });
       if (arrival?.value === 'logged' || arrival?.value === 'ready') {
         setArrivalNotice(arrival.value === 'logged' ? COPY.todayCopy.arrivedLogged : COPY.todayCopy.arrivedReady);
         void settingsRepository.remove(db, ONBOARDING_ARRIVAL_KEY).catch(() => undefined);
@@ -348,6 +351,7 @@ export default function TodayScreen() {
     void load();
     let day = localDateStr();
     const checkDate = () => {
+      setLocalTime(new Date().toTimeString().slice(0, 5));
       const current = localDateStr();
       if (current === day) return;
       day = current;
@@ -360,6 +364,7 @@ export default function TodayScreen() {
     const unsubscribeDatabase = subscribeToDatabaseChanges(() => {
       setInDemoDb(isUsingDemoDatabase());
       setRows([]);
+      setRoutineWeek(null);
       setArrivalNotice(null);
       setUndo(null);
       setPendingProof(null);
@@ -597,7 +602,23 @@ export default function TodayScreen() {
     todayStr,
     restDay,
   );
-  const { groups, remaining } = groupRoutineActions(!loading && !error ? rows : [], routines, todayStr);
+  const weeklyProgress = new Map(routines.map(routine => [
+    routine.id, routineWeek ? routineWeekProgress(routine, routineWeek.occurrences, todayStr, routineWeek.restDates) : null,
+  ]));
+  const priorityFor = (routine: Routine) => {
+    if (startedRoutine?.day === todayStr && startedRoutine.id === routine.id) return -1;
+    const progress = weeklyProgress.get(routine.id);
+    return progress && progress.completed >= progress.target ? 4 : routineWindowRank(routine, localTime);
+  };
+  const orderedRoutines = [...routines].sort((a, b) => priorityFor(a) - priorityFor(b));
+  const { groups, remaining } = groupRoutineActions(!loading && !error ? rows : [], orderedRoutines, todayStr);
+  const windowPriority = new Map<string, number>();
+  for (const { routine, actions } of groups) {
+    const rank = priorityFor(routine);
+    for (const action of actions) windowPriority.set(action.id, rank);
+  }
+  const prioritized = openScheduled.reduce<typeof nextScheduled>((best, row) =>
+    !best || (windowPriority.get(row.id) ?? 1) < (windowPriority.get(best.id) ?? 1) ? row : best, nextScheduled);
   const selectedGroup = startedRoutine?.day === todayStr ? groups.find(group => group.routine.id === startedRoutine.id) : undefined;
   const openById = new Map(openScheduled.map(row => [row.id, row]));
   const openRoutineActions = selectedGroup?.actions.flatMap(row => {
@@ -605,7 +626,7 @@ export default function TodayScreen() {
     return open ? [open] : [];
   });
   const nextRoutineAction = openRoutineActions?.find(row => !selectedGroup?.routine.optionalActionIds?.includes(row.id)) ?? openRoutineActions?.[0];
-  const nextHabit = restDay ? undefined : nextRoutineAction ?? nextScheduled;
+  const nextHabit = restDay ? undefined : nextRoutineAction ?? prioritized;
   const nextOccurrence = nextHabit?.occurrence;
   const scheduleUndo = latestScheduleUndo(rows.flatMap(row => row.occurrence ? [row.occurrence] : []), todayStr);
 
@@ -917,11 +938,13 @@ export default function TodayScreen() {
               const active = selectedGroup?.routine.id === item.id;
               const canStart = !active && !restDay && item.actions.some(row => openById.has(row.id));
               const scheduleMeta = routineScheduleMeta(item.routine);
+              const progress = weeklyProgress.get(item.id);
               return <View style={{ gap: SPACE.xs, marginVertical: SPACE.xs }}>
                 <Text variant="title" accessibilityRole="header" style={{ color: COLORS.text }}>{item.routine.title}</Text>
                 {scheduleMeta || required.length ? (
                   <Text variant="body" style={{ color: COLORS.muted }}>
-                    {[scheduleMeta, required.length ? `${done} of ${required.length} required steps done` : ''].filter(Boolean).join(' · ')}
+                    {[scheduleMeta, progress ? `${progress.completed} of ${progress.target} days done this week` : '',
+                      required.length ? `${done} of ${required.length} required steps done` : ''].filter(Boolean).join(' · ')}
                   </Text>
                 ) : null}
                 {canStart ? <Button

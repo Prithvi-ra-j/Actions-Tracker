@@ -109,6 +109,8 @@ describe('body workout tracking', () => {
     });
     expect(getFoodSuggestions('kela', recent, saved)[0]?.title).toBe('Banana');
     expect(getFoodSuggestions('anda', recent, saved)[0]?.title).toBe('Egg / anda');
+    expect(getFoodSuggestions('dahi', recent, saved)[0]?.title).toBe('Curd / dahi');
+    expect(getFoodSuggestions('daih', recent, saved)[0]?.title).toBe('Curd / dahi');
   });
 
   it('persists independent set values and rejects set-count mismatches', async () => {

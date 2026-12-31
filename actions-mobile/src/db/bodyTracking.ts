@@ -1,4 +1,5 @@
 import { localDateStr, parseLocalDate } from '../core/dateHelpers';
+import { aliasMatchRank } from '../core/aliasSearch';
 import { notifyActivityChanged } from '../core/dataEvents';
 import { DocumentRecord } from './repositories';
 import { getDatabase, markSnapshotDirty } from './sqlite';
@@ -81,6 +82,7 @@ const TARGET_SETTING = 'bodyNutritionTargets';
 const PLAN_SETTING = 'bodyWeeklyWorkoutPlan';
 const HIDE_NUTRITION_SETTING = 'bodyHideNutritionNumbers';
 const SAVED_MEALS_SETTING = 'bodySavedMeals';
+const MEAL_BUNDLES_SETTING = 'bodyMealBundles';
 
 const COMMON_EXERCISES = [
   // Strength — Barbell & Free Weights
@@ -149,6 +151,8 @@ export function inferExerciseKind(name: string): ExerciseKind {
 }
 
 export type SavedMeal = Pick<FoodEntry, 'title' | 'meal' | 'serving' | 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'sodium'>;
+export type MealCopyItem = Pick<SavedMeal, 'title' | 'meal' | 'serving'> & NutritionValues;
+export type MealBundle = { id: string; title: string; items: MealCopyItem[] };
 export type FoodSuggestion = {
   title: string;
   serving: string;
@@ -275,13 +279,10 @@ export function getFoodSuggestions(
     .map(title => ({ title, serving: '', source: 'curated' }));
   const seen = new Set<string>();
   return [...loggedOptions, ...curatedOptions]
-    .filter(option => {
-      if (!normalizedQuery) return true;
-      const key = option.title.toLocaleLowerCase();
-      if (key.includes(normalizedQuery)) return true;
-      const aliases = FOOD_ALIASES[key];
-      return aliases ? aliases.some(alias => alias.includes(normalizedQuery) || normalizedQuery.includes(alias)) : false;
-    })
+    .map(option => ({ option, rank: normalizedQuery ? aliasMatchRank(normalizedQuery, option.title, FOOD_ALIASES[option.title.toLocaleLowerCase()]) : 0 }))
+    .filter(item => Number.isFinite(item.rank))
+    .sort((a, b) => a.rank - b.rank)
+    .map(item => item.option)
     .filter(option => {
       const key = `${option.title.trim().toLocaleLowerCase()}|${option.serving.trim().toLocaleLowerCase()}`;
       if (!key || seen.has(key)) return false;
@@ -399,13 +400,13 @@ export function getExerciseLibrary(query = '', recent: string[] = []): string[] 
     seen.add(key);
     return true;
   });
-  return ordered.filter(name => {
-    if (!normalizedQuery) return true;
-    const key = name.toLocaleLowerCase();
-    if (key.includes(normalizedQuery)) return true;
-    const aliases = EXERCISE_ALIASES[key];
-    return aliases ? aliases.some(alias => alias.includes(normalizedQuery) || normalizedQuery.includes(alias)) : false;
-  }).slice(0, 12);
+  if (!normalizedQuery) return ordered.slice(0, 12);
+  return ordered
+    .map(name => ({ name, rank: aliasMatchRank(normalizedQuery, name, EXERCISE_ALIASES[name.toLocaleLowerCase()]) }))
+    .filter(item => Number.isFinite(item.rank))
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 12)
+    .map(item => item.name);
 }
 
 function validateSavedMeals(value: unknown): SavedMeal[] {
@@ -510,17 +511,20 @@ export function validatePlan(value: unknown): WorkoutPlan {
 }
 
 export async function loadBodyTrackingSettings() {
-  const [targetSetting, planSetting, hiddenSetting, mealsSetting] = await Promise.all([
-    settingsRepository.getById(TARGET_SETTING),
-    settingsRepository.getById(PLAN_SETTING),
-    settingsRepository.getById(HIDE_NUTRITION_SETTING),
-    settingsRepository.getById(SAVED_MEALS_SETTING),
+  const db = await getDatabase();
+  const [targetSetting, planSetting, hiddenSetting, mealsSetting, bundlesSetting] = await Promise.all([
+    settingsRepository.read(db, TARGET_SETTING),
+    settingsRepository.read(db, PLAN_SETTING),
+    settingsRepository.read(db, HIDE_NUTRITION_SETTING),
+    settingsRepository.read(db, SAVED_MEALS_SETTING),
+    settingsRepository.read(db, MEAL_BUNDLES_SETTING),
   ]);
   return {
     targets: targetSetting?.value === undefined ? {} : validateTargets(targetSetting.value),
     plan: planSetting?.value === undefined ? emptyPlan() : validatePlan(planSetting.value),
     hideNutritionNumbers: hiddenSetting?.value === true,
     savedMeals: validateSavedMeals(mealsSetting?.value),
+    mealBundles: readMealBundles(bundlesSetting?.value),
   };
 }
 
@@ -578,7 +582,7 @@ export async function saveBodyWellnessEntry(input: {
   return entry;
 }
 
-export async function saveFoodEntry(input: {
+type FoodEntryInput = {
   date: string;
   name: string;
   meal: MealName;
@@ -589,7 +593,9 @@ export async function saveFoodEntry(input: {
   fat: string | number;
   fiber?: string | number;
   sodium?: string | number;
-}): Promise<FoodEntry> {
+};
+
+function buildFoodEntry(input: FoodEntryInput): FoodEntry {
   const title = input.name.trim();
   if (!title) throw new Error('Enter a food name.');
   if (title.length > 100) throw new Error('Food name must be 100 characters or fewer.');
@@ -599,7 +605,7 @@ export async function saveFoodEntry(input: {
   }
   const createdAt = new Date().toISOString();
   const id = `food_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-  const entry: FoodEntry = {
+  return {
     id,
     date: input.date,
     axis: 'body',
@@ -615,6 +621,10 @@ export async function saveFoodEntry(input: {
     sodium: parseAmount(input.sodium, 'Sodium'),
     createdAt,
   };
+}
+
+export async function saveFoodEntry(input: FoodEntryInput): Promise<FoodEntry> {
+  const entry = buildFoodEntry(input);
   const db = await getDatabase();
   await db.runAsync(
     'INSERT INTO logs (id, date, axis, type, data) VALUES (?, ?, ?, ?, ?)',
@@ -626,6 +636,90 @@ export async function saveFoodEntry(input: {
   );
   notifyActivityChanged();
   return entry;
+}
+
+export function mealItems(entries: readonly DocumentRecord[], date: string, meal: MealName): MealCopyItem[] {
+  return entries.filter(item => item.type === 'meal' && item.date === date &&
+    (item.meal === meal || (meal === 'Snack' && item.meal == null)) && typeof item.title === 'string' && item.title.trim())
+    .map(item => ({
+      title: String(item.title), meal, serving: typeof item.serving === 'string' ? item.serving : '',
+      ...recordedNutrition(item),
+    }));
+}
+
+function recordedNutrition(item: Record<string, unknown>): NutritionValues {
+  const amounts: NutritionValues = {};
+  for (const { key } of NUTRITION_FIELDS) {
+    const value = item[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) amounts[key] = value;
+  }
+  return amounts;
+}
+
+function readMealBundles(value: unknown): MealBundle[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item: unknown) => {
+    if (!item || typeof item !== 'object') return [];
+    const { id, title, items: raw } = item as Record<string, unknown>;
+    if (typeof id !== 'string' || typeof title !== 'string' || !Array.isArray(raw) || !raw.length) return [];
+    const candidates: unknown[] = raw;
+    const items = candidates.filter((meal): meal is Pick<MealCopyItem, 'title' | 'serving' | 'meal'> & Record<string, unknown> => {
+      if (!meal || typeof meal !== 'object') return false;
+      const entry = meal as Record<string, unknown>;
+      return typeof entry.title === 'string' && typeof entry.serving === 'string' &&
+        typeof entry.meal === 'string' && ['Breakfast', 'Lunch', 'Dinner', 'Snack'].includes(entry.meal);
+    });
+    return items.length === candidates.length
+      ? [{ id, title, items: items.map(meal => ({
+          title: meal.title, serving: meal.serving, meal: meal.meal, ...recordedNutrition(meal),
+        })) }]
+      : [];
+  });
+}
+
+export async function changeMealBundle(change: { title: string; items: MealCopyItem[] } | { removeId: string }) {
+  const db = await getDatabase();
+  let bundles: MealBundle[] = [];
+  await db.withExclusiveTransactionAsync(async transaction => {
+    const existing = readMealBundles((await settingsRepository.read(transaction, MEAL_BUNDLES_SETTING))?.value);
+    bundles = 'removeId' in change
+      ? existing.filter(bundle => bundle.id !== change.removeId)
+      : [{ id: `bundle_${Date.now()}_${Math.random().toString(36).slice(2)}`, ...change }, ...existing];
+    await settingsRepository.write(transaction, { id: MEAL_BUNDLES_SETTING, key: MEAL_BUNDLES_SETTING, value: bundles });
+  });
+  markSnapshotDirty(db);
+  return bundles;
+}
+
+function scaleMealItem(item: MealCopyItem, portion: number): MealCopyItem {
+  if (!Number.isFinite(portion) || portion < 0.5 || portion > 2) throw new Error('Choose a portion between ½× and 2×.');
+  if (portion === 1) return item;
+  const amounts: NutritionValues = {};
+  for (const { key } of NUTRITION_FIELDS) {
+    const value = item[key];
+    if (value !== undefined) amounts[key] = Math.round(value * portion * 100) / 100;
+  }
+  const serving = /^(\d+(?:\.\d+)?)(\s+.*)?$/.exec(item.serving.trim());
+  const scaledServing = serving
+    ? `${Math.round(Number(serving[1]) * portion * 100) / 100}${serving[2] ?? ''}`
+    : `${portion}× ${item.serving || 'original portion'}`;
+  return { ...item, ...amounts, serving: scaledServing };
+}
+
+export async function repeatMealItems(date: string, items: readonly MealCopyItem[], portion: number) {
+  requireDate(date);
+  const createdAt = new Date().toISOString();
+  const entries = items.map(item => ({
+    id: `food_${Date.now()}_${Math.random().toString(36).slice(2)}`,
+    date, axis: 'body', type: 'meal', createdAt, ...scaleMealItem(item, portion),
+  }));
+  if (!entries.length) return;
+  const db = await getDatabase();
+  await db.withExclusiveTransactionAsync(async transaction => {
+    for (const entry of entries) await logsRepository.write(transaction, entry);
+  });
+  markSnapshotDirty(db);
+  notifyActivityChanged();
 }
 
 export async function removeFoodEntry(id: string) {

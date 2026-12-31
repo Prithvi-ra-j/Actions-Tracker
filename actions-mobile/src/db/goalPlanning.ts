@@ -21,7 +21,7 @@ export type GoalObservation = DocumentRecord & {
 };
 
 export function activeObservations(list: readonly GoalObservation[]): GoalObservation[] {
-  const superseded = new Set(list.flatMap(item => (item.correctionOf && !item.retracted ? [item.correctionOf] : [])));
+  const superseded = new Set(list.flatMap(item => item.correctionOf ? [item.correctionOf] : []));
   return list.filter(item => !item.retracted && !superseded.has(item.id));
 }
 

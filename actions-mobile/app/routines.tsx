@@ -5,7 +5,7 @@ import { notifyActivityChanged } from '../src/core/dataEvents';
 import { newPlanningId } from '../src/db/goalPlanning';
 import { habitsRepository } from '../src/db/launchRepositories';
 import type { HabitRecord } from '../src/db/launchRepositories';
-import { routineScheduleMeta, routinesRepository } from '../src/db/routinePlanning';
+import { routineScheduleMeta, routinesRepository, saveRoutine } from '../src/db/routinePlanning';
 import type { Routine, RoutineTimeWindow } from '../src/db/routinePlanning';
 import { COLORS } from '../src/theme/colors';
 import { RADII } from '../src/theme/radii';
@@ -18,6 +18,7 @@ import { Pressable } from '../src/ui/Pressable';
 import { Screen } from '../src/ui/Screen';
 import { RoutineStepList } from '../src/ui/RoutineStepList';
 import { Skeleton } from '../src/ui/Skeleton';
+import { TimeWheelField } from '../src/ui/TimeWheelField';
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const TIME_WINDOWS: { key: RoutineTimeWindow; label: string }[] = [
@@ -56,7 +57,7 @@ export default function RoutinesScreen() {
     saving.current = true;
     setBusy(true);
     try {
-      await routinesRepository.update({ ...routine, title: routine.title.trim() });
+      await saveRoutine({ ...routine, title: routine.title.trim() });
       if (closeEditor) setDraft(null);
       setOpenOptions(null);
       notifyActivityChanged();
@@ -94,7 +95,9 @@ export default function RoutinesScreen() {
                       onPress={() => setDraft({
                         ...draft,
                         timeWindow: option.key,
-                        ...(option.key !== 'custom' ? { customWindowLabel: undefined } : {}),
+                      ...(option.key === 'custom'
+                        ? { windowStart: draft.windowStart ?? '12:00', windowEnd: draft.windowEnd ?? '14:00' }
+                        : { customWindowLabel: undefined, windowStart: undefined, windowEnd: undefined }),
                       })}
                       style={{
                         minHeight: 38,
@@ -114,17 +117,22 @@ export default function RoutinesScreen() {
                 })}
               </View>
               {draft.timeWindow === 'custom' ? (
-                <PlanningField
-                  label="Custom window label"
-                  placeholder="e.g. After lunch"
-                  value={draft.customWindowLabel ?? ''}
-                  onChangeText={value => setDraft({ ...draft, customWindowLabel: value })}
-                  maxLength={40}
-                />
+                <>
+                  <PlanningField label="Custom window label" placeholder="e.g. After lunch"
+                    value={draft.customWindowLabel ?? ''} onChangeText={value => setDraft({ ...draft, customWindowLabel: value })} maxLength={40} />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs }}>
+                    <TimeWheelField label="Start" title="Routine window start" value={draft.windowStart ?? '12:00'}
+                      onChange={value => setDraft({ ...draft, windowStart: value, windowEnd: draft.windowEnd ?? '14:00' })} />
+                    <TimeWheelField label="End" title="Routine window end" value={draft.windowEnd ?? '14:00'}
+                      onChange={value => setDraft({ ...draft, windowStart: draft.windowStart ?? '12:00', windowEnd: value })} />
+                  </View>
+                </>
               ) : null}
+              <Text style={styles.muted}>Windows help order Today. Reminders use each action’s settings.</Text>
             </View>
             <View style={{ gap: SPACE.xs }}>
               <Text style={styles.label}>Weekly frequency (optional)</Text>
+              {draft.weeklyQuota ? <Text style={styles.muted}>A day counts when all required steps are complete. Weeks start Monday.</Text> : null}
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.xs }}>
                 <Pressable
                   accessibilityLabel="Use scheduled days"

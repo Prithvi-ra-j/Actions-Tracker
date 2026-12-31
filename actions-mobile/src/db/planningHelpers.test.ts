@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { summarizeOutcome } from '../core/planReview';
 import { getExerciseLibrary } from './bodyTracking';
 import { activeObservations, observationSourceLabel, type GoalObservation } from './goalPlanning';
-import { isRoutineEligible, routineScheduleMeta, routineWindowLabel, type Routine } from './routinePlanning';
+import { isRoutineEligible, reviseRoutine, routineScheduleMeta, routineWeekProgress, routineWindowLabel, routineWindowRank, type Routine } from './routinePlanning';
 
 vi.mock('./sqlite', () => ({
   getDatabase: vi.fn(),
@@ -36,6 +37,14 @@ describe('goal observation helpers', () => {
     expect(observationSourceLabel(base[1]!)).toBe('Self-reported · Edited');
     expect(observationSourceLabel(base[3]!)).toBe('Workout link');
   });
+
+  it('keeps an entire correction chain hidden after the latest value is retracted', () => {
+    const secondEdit = { ...base[1]!, id: 'o5', value: 55, correctionOf: 'o2', retracted: true };
+    const older = { ...base[0]!, id: 'older', value: 45, localDate: '2026-11-28' };
+    const current = activeObservations([...base, secondEdit, older]);
+    expect(current.map(item => item.id)).toEqual(['o4', 'older']);
+    expect(summarizeOutcome({ unit: 'kg', baseline: 40 }, current)).toEqual({ value: 45, change: 5 });
+  });
 });
 
 describe('routine time windows and weekly quota', () => {
@@ -62,6 +71,28 @@ describe('routine time windows and weekly quota', () => {
     expect(isRoutineEligible({ ...routine, weeklyQuota: undefined }, 4)).toBe(false);
     expect(isRoutineEligible({ ...routine, weeklyQuota: undefined }, 1)).toBe(true);
   });
+
+  it('counts unique completed days using the steps then in force, excluding rest and other weeks', () => {
+    const original = { ...routine, actionIds: ['a1', 'optional'], optionalActionIds: ['optional'] };
+    const revised = reviseRoutine({ ...original, actionIds: ['a2'] }, original, '2026-12-02');
+    const completed = (scheduledFor: string, habitId: string) => ({ scheduledFor, habitId, status: 'completed' });
+    const rows = [
+      completed('2026-11-29', 'a1'), completed('2026-11-30', 'a1'), completed('2026-11-30', 'a1'),
+      completed('2026-12-01', 'a1'), completed('2026-12-02', 'a1'), completed('2026-12-03', 'a2'),
+      { scheduledFor: '2026-12-04', habitId: 'a2', status: 'excused' },
+      completed('2026-12-05', 'a2'),
+    ];
+    expect(routineWeekProgress(revised, rows, '2026-12-04', new Set(['2026-12-01']))).toEqual({ completed: 2, target: 3 });
+    expect(routineWeekProgress(revised, rows, '2026-12-07', new Set())).toEqual({ completed: 0, target: 3 });
+  });
+
+  it('prioritizes current windows, including custom windows across midnight', () => {
+    const overnight = { ...routine, windowStart: '22:00', windowEnd: '03:00' };
+    expect(routineWindowRank(overnight, '23:00')).toBe(0);
+    expect(routineWindowRank(overnight, '02:59')).toBe(0);
+    expect(routineWindowRank(overnight, '03:00')).toBeGreaterThan(routineWindowRank(routine, '03:00'));
+    expect(routineWindowRank({ ...routine, timeWindow: 'morning' }, '12:00')).toBeGreaterThan(0);
+  });
 });
 
 describe('exercise alias search', () => {
@@ -70,5 +101,8 @@ describe('exercise alias search', () => {
     expect(getExerciseLibrary('ohp')).toContain('Overhead press');
     expect(getExerciseLibrary('lat pull')).toContain('Lat pulldown');
     expect(getExerciseLibrary('pushup')).toContain('Push-up');
+    expect(getExerciseLibrary('romnaian')[0]).toBe('Romanian deadlift');
+    expect(getExerciseLibrary('bady')[0]).toBe('Badminton');
+    expect(getExerciseLibrary('tt')[0]).toBe('Table tennis');
   });
 });

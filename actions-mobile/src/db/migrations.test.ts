@@ -8,10 +8,10 @@ import { addDays, localDateStr } from '../core/dateHelpers';
 import { dimensionIdsFor } from '../core/dimensions';
 import { createOccurrenceRecord } from '../core/occurrenceEngine';
 import { changePlannedActions, deleteAction, latestScheduleUndo, setActionRestDay, setActionStatus, setActionsStatus, undoActionStatusChanges, undoPlannedActions } from './actionSchedule';
-import { saveWorkoutEntry, updateWorkoutEntry } from './bodyTracking';
+import { changeMealBundle, loadBodyTrackingSettings, mealItems, repeatMealItems, saveFoodEntry, saveWorkoutEntry, updateWorkoutEntry } from './bodyTracking';
 import { createGoalAction, dimensionsRepository, goalActionRelation, linkedActions, loadDimensions, recentGoalWorkouts, setGoalAction, setGoalWorkout } from './goalPlanning';
 import { completeHabitCheckIn, completeReminderCheckIn, reopenHabitCheckIn, undoHabitCheckIn } from './habitProof';
-import { booksRepository, goalsRepository, habitsRepository, occurrencesRepository, settingsRepository } from './launchRepositories';
+import { booksRepository, goalsRepository, habitsRepository, logsRepository, occurrencesRepository, settingsRepository } from './launchRepositories';
 import { migrateDatabase } from './migrations';
 import { commitOnboarding, loadOnboardingDraft, saveOnboardingDraft } from './onboardingCommit';
 import { countWorkoutEvidence, loadPlanReview, loadReviewDimensions } from './planReview';
@@ -91,6 +91,34 @@ afterEach(() => {
 });
 
 describe('migration and backup recovery with SQLite', () => {
+  it('saves and copies a meal bundle atomically while preserving the original meals', async () => {
+    const { db, sqlite } = await openCurrentDatabase();
+    await saveFoodEntry({ date: '2026-12-31', meal: 'Breakfast', name: 'Oats', serving: '40 g', calories: 150, protein: 6, carbs: 25, fat: 3 });
+    await saveFoodEntry({ date: '2026-12-31', meal: 'Breakfast', name: 'Curd', serving: 'Bowl', calories: 100, protein: 5, carbs: 7, fat: 5 });
+    await logsRepository.write(db, { id: 'quick-lunch', date: '2026-12-31', axis: 'body', type: 'meal', title: 'Sandwich' });
+    const entries = mealItems(await logsRepository.readAll(db), '2026-12-31', 'Breakfast');
+    const [bundle] = await changeMealBundle({ title: 'Usual breakfast', items: entries });
+    expect((await loadBodyTrackingSettings()).mealBundles).toEqual([bundle]);
+
+    sqlite.exec(`CREATE TRIGGER fail_curd BEFORE INSERT ON logs WHEN NEW.date = '2027-01-01'
+      AND json_extract(NEW.data, '$.title') = 'Curd' BEGIN SELECT RAISE(ABORT, 'disk fixture'); END;`);
+    await expect(repeatMealItems('2027-01-01', bundle!.items, 0.5)).rejects.toThrow('disk fixture');
+    expect(mealItems(await logsRepository.readAll(db), '2027-01-01', 'Breakfast')).toEqual([]);
+    sqlite.exec('DROP TRIGGER fail_curd');
+
+    await repeatMealItems('2027-01-01', bundle!.items, 0.5);
+    const logs = await logsRepository.readAll(db);
+    expect(mealItems(logs, '2027-01-01', 'Breakfast')).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: 'Oats', serving: '20 g', calories: 75, protein: 3 }),
+      expect.objectContaining({ title: 'Curd', serving: '0.5× Bowl', calories: 50 }),
+    ]));
+    expect(mealItems(logs, '2026-12-31', 'Breakfast')).toEqual(entries);
+    await repeatMealItems('2027-01-01', mealItems(logs, '2026-12-31', 'Snack'), 1);
+    expect(mealItems(await logsRepository.readAll(db), '2027-01-01', 'Snack'))
+      .toEqual([{ title: 'Sandwich', meal: 'Snack', serving: '' }]);
+    expect(await changeMealBundle({ removeId: bundle!.id })).toEqual([]);
+  });
+
   it('preserves a portable synthetic Android upgrade fixture across every legacy store', async () => {
     const { db, adapter, sqlite } = openDatabase();
     sqlite.exec(`${SCHEMA_V1} PRAGMA user_version = 1`);
