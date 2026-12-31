@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { COLORS } from '../../src/theme/colors';
@@ -6,15 +6,17 @@ import { RADII } from '../../src/theme/radii';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { addDays, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
-import { isWithinGraceWindow } from '../../src/core/occurrenceEngine';
+import { notifyActivityChanged } from '../../src/core/dataEvents';
+import { isActionDue, isActionInactiveOn, isWithinGraceWindow } from '../../src/core/occurrenceEngine';
 import { completeHabitCheckIn, reopenHabitCheckIn } from '../../src/db/habitProof';
-import { changePlannedActions, deleteAction, setActionRestDay, setActionStatus, undoPlannedActions, type PlannedActionChange } from '../../src/db/actionSchedule';
+import { ActionScheduleError, changePlannedActions, deleteAction, setActionRestDay, setActionStatus, undoPlannedActions, type PlannedActionChange } from '../../src/db/actionSchedule';
 import { HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { syncHabitReminders } from '../../src/native/notifications';
 import { successHaptic } from '../../src/native/haptics';
 import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
+import { PlanningField, planningStyles } from '../../src/ui/PlanningForm';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 
@@ -33,7 +35,10 @@ const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 function friendlyDate(date: string) {
   const parsed = parseLocalDate(date);
   if (!parsed) return date;
-  return parsed.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  return parsed.toLocaleDateString(undefined, {
+    weekday: 'short', month: 'short', day: 'numeric',
+    ...(parsed.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
+  });
 }
 
 function scheduleLabel(habit: HabitRecord) {
@@ -44,14 +49,17 @@ function scheduleLabel(habit: HabitRecord) {
 }
 
 export default function HabitDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, move } = useLocalSearchParams<{ id: string; move?: string }>();
   const [habit, setHabit] = useState<HabitRecord | null>(null);
   const [occurrences, setOccurrences] = useState<OccurrenceRecord[]>([]);
-  const [restDay, setRestDay] = useState(false);
+  const [restDates, setRestDates] = useState<ReadonlySet<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [scheduleUndo, setScheduleUndo] = useState<{ message: string; changes: PlannedActionChange[] } | null>(null);
+  const [moveDate, setMoveDate] = useState<string | null>(() => move === 'date' ? addDays(localDateStr(), 2) : null);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const schedulePending = useRef(false);
   const today = localDateStr();
 
   const load = useCallback(async () => {
@@ -60,7 +68,7 @@ export default function HabitDetailScreen() {
       const { habits, occurrences: settled, restDates } = await syncAndSettleHabitOccurrences(today);
       setHabit(habits.find(item => item.id === id) ?? null);
       setOccurrences(settled.filter(item => item.habitId === id));
-      setRestDay(restDates.has(today));
+      setRestDates(restDates);
     } catch {
       setError('Could not load this habit.');
     } finally {
@@ -84,27 +92,44 @@ export default function HabitDetailScreen() {
   }
 
   async function changeToday(change: 'skip' | { moveTo: string }) {
-    const occurrence = occurrences.find(item => item.scheduledFor === today);
-    if (!occurrence) return;
+    if (!todayOccurrence || schedulePending.current) return;
+    schedulePending.current = true;
+    setScheduleBusy(true);
     setSaveError(null);
     try {
-      const changes = await changePlannedActions([occurrence.id], change);
-      if (changes.length) setScheduleUndo({ message: change === 'skip' ? 'Action skipped.' : 'Action moved to tomorrow.', changes });
+      const changes = await changePlannedActions([todayOccurrence.id], change, { todayOnly: today });
+      if (changes.length) {
+        const message = change === 'skip' ? 'Action skipped.' : `Action moved to ${friendlyDate(change.moveTo)}.`;
+        setScheduleUndo({ message, changes });
+        setMoveDate(null);
+        notifyActivityChanged();
+      } else {
+        setSaveError('This check-in is no longer available to change.');
+      }
       await load();
-    } catch {
-      setSaveError('Could not update the schedule. Try again.');
+    } catch (caught) {
+      setSaveError(caught instanceof ActionScheduleError ? caught.message : 'Could not update the schedule. Try again.');
+    } finally {
+      schedulePending.current = false;
+      setScheduleBusy(false);
     }
   }
 
   async function undoSchedule() {
-    if (!scheduleUndo) return;
+    if (!scheduleUndo || schedulePending.current) return;
+    schedulePending.current = true;
+    setScheduleBusy(true);
     setSaveError(null);
     try {
-      if (!await undoPlannedActions(scheduleUndo.changes)) setSaveError('This action already changed.');
+      if (await undoPlannedActions(scheduleUndo.changes)) notifyActivityChanged();
+      else setSaveError('This action already changed.');
       setScheduleUndo(current => current === scheduleUndo ? null : current);
       await load();
     } catch {
       setSaveError('Could not undo the schedule change. Try again.');
+    } finally {
+      schedulePending.current = false;
+      setScheduleBusy(false);
     }
   }
 
@@ -144,7 +169,18 @@ export default function HabitDetailScreen() {
     return { full, tiny, excused, completed: full + tiny, planned };
   }, [last7Days, occurrences]);
   const recentEditable = useMemo(() => [subtractDays(today, 2), subtractDays(today, 1), today], [today]);
-  const completedToday = occurrences.some(item => item.scheduledFor === today && item.status === 'completed');
+  const todayOccurrence = occurrences.find(item => item.scheduledFor === today);
+  const canChangeToday = habit?.status === 'active' && (todayOccurrence?.status === 'expected' || todayOccurrence?.status === 'unknown');
+  const completedToday = todayOccurrence?.status === 'completed';
+  const moveDestination = moveDate?.trim() ?? '';
+  const validMoveDate = Boolean(parseLocalDate(moveDestination) && moveDestination > today);
+  const existingDestination = validMoveDate ? occurrences.find(item => item.scheduledFor === moveDestination) : undefined;
+  const moveConflict = !validMoveDate ? 'Enter a future date in YYYY-MM-DD format.'
+    : restDates.has(moveDestination) ? 'This date is a rest day.'
+    : habit && isActionInactiveOn(habit, moveDestination) ? 'This action is inactive on that date.'
+    : existingDestination && existingDestination.status !== 'expected' ? 'There is already a recorded check-in on that date.' : null;
+  const nextMovedCheckIn = occurrences.filter(item => item.reason === 'parked' && item.rescheduledTo && item.rescheduledTo >= today)
+    .map(item => item.rescheduledTo!).sort()[0];
   const lastCompleted = occurrences
     .filter(item => item.status === 'completed')
     .map(item => item.scheduledFor)
@@ -179,15 +215,31 @@ export default function HabitDetailScreen() {
         ) : null}
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10 }}>{scheduleLabel(habit)}</Text>
+      {nextMovedCheckIn ? <Text style={planningStyles.muted}>Moved check-in · {friendlyDate(nextMovedCheckIn)}</Text> : null}
       {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
       {scheduleUndo ? <View style={{ gap: 8 }}>
         <Text accessibilityLiveRegion="polite" style={{ color: COLORS.text }}>{scheduleUndo.message}</Text>
-        <Button label="Undo schedule change" secondary onPress={() => void undoSchedule()} />
+        <Button label="Undo schedule change" secondary disabled={scheduleBusy} onPress={() => void undoSchedule()} />
       </View> : null}
-      {habit.status === 'active' && occurrences.some(item => item.scheduledFor === today && (item.status === 'expected' || item.status === 'unknown')) ? (
+      {canChangeToday ? (
         <View style={{ gap: 8, marginTop: 12 }}>
-          <Button label="Move today's action to tomorrow" secondary onPress={() => void changeToday({ moveTo: addDays(today, 1) })} />
-          <Button label="Skip today's action" secondary onPress={() => void changeToday('skip')} />
+          {moveDate === null ? <>
+            <Button label="Move today's action to tomorrow" secondary disabled={scheduleBusy} onPress={() => void changeToday({ moveTo: addDays(today, 1) })} />
+            <Button label="Choose another date" secondary disabled={scheduleBusy} onPress={() => {
+              setSaveError(null);
+              setMoveDate(addDays(today, 2));
+            }} />
+            <Button label="Skip today's action" secondary disabled={scheduleBusy} onPress={() => void changeToday('skip')} />
+          </> : <View style={planningStyles.card}>
+            <PlanningField label="New check-in date (YYYY-MM-DD)" value={moveDate} maxLength={10} autoCorrect={false} editable={!scheduleBusy} onChangeText={setMoveDate} />
+            <Text accessibilityLiveRegion="polite" style={planningStyles.muted}>
+              {moveConflict ?? ((existingDestination || isActionDue(habit, moveDestination))
+                ? `Use the check-in already planned for ${friendlyDate(moveDestination)}.`
+                : `Move this check-in to ${friendlyDate(moveDestination)}.`)}
+            </Text>
+            <Button label="Move this check-in" disabled={scheduleBusy || Boolean(moveConflict)} onPress={() => void changeToday({ moveTo: moveDestination })} />
+            <Button label="Cancel move" secondary disabled={scheduleBusy} onPress={() => { setMoveDate(null); setSaveError(null); }} />
+          </View>}
         </View>
       ) : null}
       {habit.cue ? <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 15, marginTop: 10 }}>Cue · {habit.cue}</Text> : null}
@@ -264,13 +316,15 @@ export default function HabitDetailScreen() {
             const status = occurrence?.status ?? 'none';
             const done = status === 'completed';
             const isRest = status === 'excused';
-            const excusedLabel = occurrence?.reason === 'action_inactive' ? 'Paused' : 'Excused';
+            const editable = done || status === 'expected' || status === 'unknown';
+            const excusedLabel = occurrence?.reason === 'action_inactive' ? 'Paused' : occurrence?.reason === 'parked' ? 'Moved' : 'Excused';
+            const statusLabel = isRest ? excusedLabel : STATUS_LABELS[status] ?? 'No entry';
             const label = date === today ? 'Today' : date === subtractDays(today, 1) ? 'Yesterday' : friendlyDate(date).split(',')[0] ?? '2d ago';
             return (
               <Pressable
                 key={date}
-                disabled={isRest}
-                accessibilityLabel={`${friendlyDate(date)}: ${isRest ? excusedLabel : STATUS_LABELS[status] ?? 'no entry'}. ${isRest ? '' : done ? 'Tap to mark incomplete.' : 'Tap to mark done.'}`}
+                disabled={!editable}
+                accessibilityLabel={`${friendlyDate(date)}. ${statusLabel}.${editable ? done ? ' Tap to mark incomplete.' : ' Tap to mark done.' : ''}`}
                 onPress={() => void toggleDay(date)}
                 style={{
                   flex: 1,
@@ -282,12 +336,12 @@ export default function HabitDetailScreen() {
                   alignItems: 'center',
                   justifyContent: 'center',
                   paddingHorizontal: 8,
-                  opacity: isRest ? 0.6 : 1,
+                  opacity: editable ? 1 : 0.6,
                 }}
               >
                 <Text style={{ color: done ? COLORS.accent : COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 13 }}>{label}</Text>
                 <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>
-                  {isRest ? excusedLabel : done ? 'Done' : 'Tap'}
+                  {editable ? done ? 'Done' : 'Tap' : statusLabel}
                 </Text>
               </Pressable>
             );
@@ -298,7 +352,7 @@ export default function HabitDetailScreen() {
         <Button label="Edit habit" onPress={() => router.push({ pathname: '/habit-create', params: { id: habit.id } })} />
         {habit.status === 'active' ? (
           <>
-            {restDay ? (
+            {restDates.has(today) ? (
               <Text style={{ color: COLORS.muted, textAlign: 'center' }}>Today is a rest day. You can pick up again tomorrow.</Text>
             ) : completedToday ? (
               <Text style={{ color: COLORS.muted, textAlign: 'center' }}>Already completed today.</Text>

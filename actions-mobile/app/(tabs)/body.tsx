@@ -1032,17 +1032,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
     <Screen transitionKey={tab} scrollRef={scrollRef}>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-        {(['Train', 'Fuel', 'Records'] as const).map(section => (
-          <Pressable key={section} accessibilityRole="tab" accessibilityLabel={section}
-            accessibilityState={{ selected: tab === section }}
-            onPress={() => setBodySection(section)}
-            style={{ flexGrow: 1, minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, backgroundColor: tab === section ? COLORS.selectedSurface : COLORS.surface, borderRadius: RADII.row }}
-          ><Text style={{ color: COLORS.text }}>{section}</Text></Pressable>
-        ))}
-      </View>
-      <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
-        {tab === 'Train' ? 'Train.' : tab === 'Fuel' ? 'Fuel.' : 'Records.'}
+      <Text accessibilityRole="header" style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
+        {tab}.
       </Text>
 
       {tab !== 'Records' ? (
@@ -1060,8 +1051,8 @@ function BodyContent({ tab }: { tab: BodySection }) {
           </View>
           {date !== localDateStr() ? (
             <View style={{ alignItems: 'center', marginTop: 8 }}>
-              <Pressable accessibilityLabel="Jump to today" hitSlop={2} onPress={() => setDate(localDateStr())} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, justifyContent: 'center' }}>
-                <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>Back to Today</Text>
+              <Pressable hitSlop={2} onPress={() => setDate(localDateStr())} style={{ minHeight: 44, paddingHorizontal: 16, borderRadius: 22, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, justifyContent: 'center' }}>
+                <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 12 }}>Jump to today’s date</Text>
               </Pressable>
             </View>
           ) : null}

@@ -30,7 +30,7 @@ import {
 } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { groupRoutineActions, Routine, routinesRepository } from '../../src/db/routinePlanning';
-import { changePlannedActions, setActionRestDay, undoPlannedActions, type PlannedActionChange } from '../../src/db/actionSchedule';
+import { ActionScheduleError, changePlannedActions, setActionRestDay, undoPlannedActions, type PlannedActionChange } from '../../src/db/actionSchedule';
 import { isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { selectionHaptic, successHaptic } from '../../src/native/haptics';
@@ -228,6 +228,9 @@ export default function TodayScreen() {
     id: number; message: string; change: CheckInChange | PlannedActionChange[];
   } | null>(null);
   const [startedRoutine, setStartedRoutine] = useState<{ id: string; day: string } | null>(null);
+  const [planOptionsId, setPlanOptionsId] = useState<string | null>(null);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const schedulePending = useRef(false);
   const [checkInError, setCheckInError] = useState<string | null>(null);
   const checkInsPending = useRef(new Set<string>());
   const listRef = useRef<FlashListRef<TodayItem>>(null);
@@ -236,7 +239,7 @@ export default function TodayScreen() {
   const [lifetimeCompleted, setLifetimeCompleted] = useState(0);
   const [weekDots, setWeekDots] = useState<WeekDot[]>([]);
   const [arrivalNotice, setArrivalNotice] = useState<string | null>(null);
-  const [welcomeBack, setWelcomeBack] = useState(false);
+  const [welcomeBackDay, setWelcomeBackDay] = useState<string | null>(null);
   const [restDay, setRestDay] = useState(false);
   const [restReason, setRestReason] = useState<string | null>(null);
   const [seedingDemo, setSeedingDemo] = useState(false);
@@ -268,6 +271,10 @@ export default function TodayScreen() {
         routinesRepository.getAll(),
       ]);
       if (request !== loadRequest.current) return;
+      const returning = typeof lastActive?.value === 'string'
+        && parseLocalDate(lastActive.value) !== null
+        && daysBetween(lastActive.value, today) > 1;
+      setWelcomeBackDay(current => returning || current === today ? today : null);
       await settingsRepository.create({ id: 'lastActiveDate', key: 'lastActiveDate', value: today });
       if (request !== loadRequest.current) return;
       setRoutines(savedRoutines);
@@ -278,7 +285,6 @@ export default function TodayScreen() {
       setRestReason(typeof reasonRecord?.value === 'string' ? reasonRecord.value : null);
       setInDemoDb(isUsingDemoDatabase());
       setRestDay(restDates.has(today));
-      setWelcomeBack(typeof lastActive?.value === 'string' && parseLocalDate(lastActive.value) !== null && daysBetween(lastActive.value, today) > 1);
       setLifetimeCompleted(refreshed.filter(item => item.status === 'completed').length);
       const ribbon: WeekDot[] = [];
       for (let i = 6; i >= 0; i -= 1) {
@@ -324,6 +330,7 @@ export default function TodayScreen() {
       day = current;
       setPendingProof(null);
       setUndo(null);
+      setPlanOptionsId(null);
       void load();
     };
     const unsubscribe = subscribeToActivityChanges(() => { void load(); });
@@ -336,7 +343,7 @@ export default function TodayScreen() {
       resume.remove();
       unsubscribe();
     };
-  }, [load, setPendingProof, setUndo]));
+  }, [load, setPendingProof, setPlanOptionsId, setUndo]));
 
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -440,20 +447,24 @@ export default function TodayScreen() {
   }
 
   async function undoCompletion() {
-    if (!undo) return;
+    if (!undo || schedulePending.current) return;
+    schedulePending.current = true;
+    setScheduleBusy(true);
     try {
       const result = Array.isArray(undo.change)
         ? await undoPlannedActions(undo.change)
         : await undoHabitCheckIn(undo.change);
       if (!result) setCheckInError('This action already changed.');
+      void logFunnelEvent('undo_tapped');
+      recordUndoSignal('today_toast_undo');
+      setUndo(current => current?.id === undo.id ? null : current);
+      await load();
     } catch {
       setCheckInError('Could not undo the change. Try again.');
-      return;
+    } finally {
+      schedulePending.current = false;
+      setScheduleBusy(false);
     }
-    void logFunnelEvent('undo_tapped');
-    recordUndoSignal('today_toast_undo');
-    setUndo(current => current?.id === undo.id ? null : current);
-    await load();
   }
 
   async function completeRecent(entry: { habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }) {
@@ -526,18 +537,27 @@ export default function TodayScreen() {
     await load();
   }
 
-  async function parkOpenForTomorrow() {
-    const ids = rows.flatMap(row => row.occurrence ? [row.occurrence.id] : []);
+  async function changeTodayPlan(ids: readonly string[], change: 'skip' | { moveTo: string }, message: string) {
+    if (schedulePending.current) return;
+    schedulePending.current = true;
+    setScheduleBusy(true);
+    setCheckInError(null);
     try {
-      const changes = await changePlannedActions(ids, { moveTo: addDays(localDateStr(), 1) });
-      if (!changes.length) return;
-      setUndo({ id: nextUndoId++, message: COPY.todayCopy.parkedNotice, change: changes });
-    } catch {
-      setCheckInError('Could not move these actions to tomorrow.');
-      return;
+      const changes = await changePlannedActions(ids, change, { todayOnly: todayStr });
+      if (changes.length > 0) {
+        setUndo({ id: nextUndoId++, message, change: changes });
+        setPlanOptionsId(null);
+        void selectionHaptic();
+      } else {
+        setCheckInError('This check-in is no longer available to change.');
+      }
+      await load();
+    } catch (caught) {
+      setCheckInError(caught instanceof ActionScheduleError ? caught.message : 'Could not update the plan. Try again.');
+    } finally {
+      schedulePending.current = false;
+      setScheduleBusy(false);
     }
-    await selectionHaptic();
-    await load();
   }
 
   const todayStr = localDateStr();
@@ -557,6 +577,8 @@ export default function TodayScreen() {
   });
   const nextRoutineAction = openRoutineActions?.find(row => !selectedGroup?.routine.optionalActionIds?.includes(row.id)) ?? openRoutineActions?.[0];
   const nextHabit = restDay ? undefined : nextRoutineAction ?? nextScheduled;
+  const nextOccurrence = nextHabit?.occurrence;
+  const planOptionsOpen = nextOccurrence?.id === planOptionsId;
   const hour = new Date().getHours();
   const isEvening = hour >= 18;
   const greeting = hour < 5 ? 'Late night.' : hour < 12 ? 'Good morning.' : hour < 18 ? 'Good afternoon.' : 'Good evening.';
@@ -620,7 +642,41 @@ export default function TodayScreen() {
         </View>
         <Text numberOfLines={1} adjustsFontSizeToFit style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginTop: 10 }}>{greeting}</Text>
       </Animated.View>
-      {!loading && !error && nextHabit ? <HabitRow row={nextHabit} onComplete={complete} onUncomplete={uncomplete} featured /> : null}
+      {!loading && !error && nextHabit && nextOccurrence ? (
+        <>
+          <HabitRow row={nextHabit} onComplete={complete} onUncomplete={uncomplete} featured />
+          <View style={{ gap: SPACE.xs, marginBottom: SPACE.sm }}>
+            <Pressable
+              accessibilityLabel={`${planOptionsOpen ? 'Hide plan options' : 'Change plan'} for ${nextHabit.name}`}
+              accessibilityState={{ expanded: planOptionsOpen }}
+              disabled={scheduleBusy}
+              onPress={() => setPlanOptionsId(planOptionsOpen ? null : nextOccurrence.id)}
+              style={{ minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }}
+            >
+              <Text style={{ ...TYPOGRAPHY.body, color: COLORS.text }}>{planOptionsOpen ? 'Hide plan options' : 'Change plan'}</Text>
+            </Pressable>
+            {planOptionsOpen ? (
+              <>
+                <Button label="Move to tomorrow" secondary disabled={scheduleBusy} onPress={() => {
+                  void changeTodayPlan([nextOccurrence.id], { moveTo: addDays(todayStr, 1) }, 'Check-in moved to tomorrow.');
+                }} />
+                <Button label="Skip today" secondary disabled={scheduleBusy} onPress={() => {
+                  void changeTodayPlan([nextOccurrence.id], 'skip', 'Check-in skipped.');
+                }} />
+                <Button label="Choose another date" secondary disabled={scheduleBusy} onPress={() => {
+                  setPlanOptionsId(null);
+                  router.push({ pathname: '/habit/[id]', params: { id: nextHabit.id, move: 'date' } });
+                }} />
+              </>
+            ) : null}
+          </View>
+        </>
+      ) : null}
+      {!loading && !error && !restDay && !allDone && !nextHabit && todayOccurrences.length > 0 ? (
+        <Text accessibilityLiveRegion="polite" style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginBottom: SPACE.sm }}>
+          No open check-ins today.
+        </Text>
+      ) : null}
       {selectedGroup && !restDay ? <View style={{ gap: SPACE.xs }}>
         <Text style={{ ...TYPOGRAPHY.body, color: COLORS.muted }}>
           {nextRoutineAction ? selectedGroup.routine.title : 'No open steps in ' + selectedGroup.routine.title}
@@ -636,10 +692,10 @@ export default function TodayScreen() {
           </Pressable>
         </View>
       ) : null}
-      {!loading && welcomeBack ? (
+      {!loading && !error && welcomeBackDay === todayStr && nextHabit ? (
         <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, padding: 14, marginBottom: 12 }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold' }}>Welcome back.</Text>
-          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 4 }}>No catch-up needed. Choose one small action and begin again.</Text>
+          <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginTop: 4 }}>Start with the check-in above. Earlier days can stay as they are.</Text>
         </View>
       ) : null}
       {!loading && restDay ? (
@@ -721,8 +777,10 @@ export default function TodayScreen() {
             ) : <View />}
             {!restDay && !allDone ? (
               <View style={{ flexDirection: 'row', gap: 6 }}>
-                {isEvening ? (
-                  <Pressable accessibilityLabel="Park open habits for tomorrow" hitSlop={4} onPress={() => void parkOpenForTomorrow()} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
+                {isEvening && openScheduled.length > 0 ? (
+                  <Pressable accessibilityLabel="Move remaining check-ins to tomorrow" disabled={scheduleBusy} hitSlop={4} onPress={() => {
+                    void changeTodayPlan(openScheduled.map(row => row.occurrence.id), { moveTo: addDays(todayStr, 1) }, COPY.todayCopy.parkedNotice);
+                  }} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADII.pill, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface }}>
                     <Text style={{ color: COLORS.cream, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>Close day</Text>
                   </Pressable>
                 ) : null}

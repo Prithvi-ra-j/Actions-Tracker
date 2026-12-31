@@ -7,6 +7,7 @@ import {
   isHabitDue,
   isActionDue,
   isWithinGraceWindow,
+  previewRecurringDates,
   settlePastOccurrences,
   summarizeHabitWindow,
   summarizeToday,
@@ -18,6 +19,12 @@ describe('occurrenceEngine', () => {
   it('only schedules weekly habits on configured weekdays', () => {
     expect(isHabitDue({ type: 'weekly', days: [1, 3, 5] }, 3)).toBe(true);
     expect(isHabitDue({ type: 'weekly', days: [1, 3, 5] }, 2)).toBe(false);
+  });
+
+  it('previews the next three dates from the selected local start date', () => {
+    expect(previewRecurringDates({ type: 'daily' }, '2026-12-31')).toEqual(['2026-12-31', '2027-01-01', '2027-01-02']);
+    expect(previewRecurringDates({ type: 'weekly', days: [5] }, '2026-12-26')).toEqual(['2027-01-01', '2027-01-08', '2027-01-15']);
+    expect(previewRecurringDates({ type: 'weekly', days: [] }, '2026-12-31')).toEqual([]);
   });
 
   it('keeps gaps neutral for one and two days', () => {

@@ -32,9 +32,7 @@ export function computeTodayMetrics(
 
   const actionable = scheduledPairs.filter(item => item.occurrence.status !== 'excused');
   const completedCount = scheduledPairs.filter(item => item.occurrence.status === 'completed').length;
-  const scheduledCount = actionable.length > 0 || completedCount > 0
-    ? actionable.length
-    : scheduledPairs.length;
+  const scheduledCount = restDay && actionable.length === 0 ? scheduledPairs.length : actionable.length;
   const allDone = !restDay && actionable.length > 0 && completedCount === actionable.length;
 
   const openScheduled = scheduledPairs

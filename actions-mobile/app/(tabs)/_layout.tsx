@@ -1,15 +1,16 @@
-import { ComponentProps, useEffect, useState } from 'react';
+import { ComponentProps, useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Href, Tabs, router, usePathname } from 'expo-router';
-import Animated, { FadeIn, FadeInDown, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeOut, FadeOutLeft, FadeOutRight, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../../src/theme/colors';
 import { DURATION, MOTION_EASING, SPRING } from '../../src/theme/motion';
 import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { RADII } from '../../src/theme/radii';
+import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
-import { setBodySection, useBodySection } from '../../src/ui/bodySection';
+import { setBodySection, useBodySection, type BodySection } from '../../src/ui/bodySection';
 import { Pressable } from '../../src/ui/Pressable';
 import { logAppOpenedToday, logFunnelEvent } from '../../src/db/funnelLog';
 import { trackScreenFocus } from '../../src/core/flightRecorder';
@@ -26,6 +27,11 @@ const rootItems: NavItem[] = [
   { key: 'goals', title: 'Goals', icon: 'chapters' },
   { key: 'body', title: 'Vitality', icon: 'body' },
   { key: 'more', title: 'More', icon: 'more' },
+];
+const vitalityItems: (NavItem & { key: BodySection })[] = [
+  { key: 'Train', title: 'Train', icon: 'body' },
+  { key: 'Fuel', title: 'Fuel', icon: 'meal' },
+  { key: 'Records', title: 'Records', icon: 'bars' },
 ];
 const moreItems: { name: string; title: string; icon: PrototypeIconName; href: Href }[] = [
   { name: 'habits', title: 'Habits', icon: 'habit', href: '/(tabs)/habits' },
@@ -55,24 +61,28 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   const reduceMotion = osReduced || liteMotion;
   const bodySection = useBodySection();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
-  const [itemsWidth, setItemsWidth] = useState(0);
+  const [itemsWidths, setItemsWidths] = useState({ root: 0, vitality: 0 });
   const active = state.routes[state.index]?.name;
-  const items = rootItems;
+  const inVitality = active === 'body';
+  const dockMode = inVitality ? 'vitality' : 'root';
+  const items = inVitality ? vitalityItems : rootItems;
   const dockScaleX = useSharedValue(1);
   const pillPosition = useSharedValue(0);
-  const pillWidth = useSharedValue(0);
-  const pillOpacity = useSharedValue(0);
-  const quickSize = compact ? 52 : 56;
+  const previousPillMode = useRef<boolean | null>(null);
+  const orbSize = compact ? 52 : 56;
   const dockHeight = fontScale >= 1.35 ? 76 : compact ? 58 : 62;
   const dockInset = 5;
 
   useEffect(() => {
-    if (reduceMotion) return;
+    if (reduceMotion) {
+      dockScaleX.set(1);
+      return;
+    }
     dockScaleX.set(withSequence(
       withTiming(0.96, { duration: DURATION.press, easing: MOTION_EASING }),
       withSpring(1, SPRING.snap),
     ));
-  }, [dockScaleX, active, reduceMotion]);
+  }, [dockScaleX, inVitality, reduceMotion]);
 
   const dockPulseStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: dockScaleX.get() }] }));
 
@@ -108,30 +118,22 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
     };
   }, [setMenuOpen]);
 
-  const selectedRoute = menuOpen || (active && moreRoutes.includes(active))
+  const rootSelection = menuOpen || (active && moreRoutes.includes(active))
     ? 'more'
     : active === 'learn' ? 'goals' : active;
+  const selectedRoute = inVitality ? bodySection : rootSelection;
   const activeIndex = items.findIndex(item => item.key === selectedRoute);
-  const itemWidth = itemsWidth / items.length;
+  const itemWidth = itemsWidths[dockMode] / items.length;
 
   useEffect(() => {
-    const visible = activeIndex >= 0 && itemWidth > 0;
-    if (reduceMotion) {
-      pillOpacity.set(visible ? 1 : 0);
-      if (visible) {
-        pillPosition.set(activeIndex * itemWidth);
-        pillWidth.set(itemWidth);
-      }
-      return;
-    }
-    pillOpacity.set(withTiming(visible ? 1 : 0, { duration: DURATION.state, easing: MOTION_EASING }));
-    if (!visible) return;
+    if (activeIndex < 0 || !itemWidth) return;
     const x = activeIndex * itemWidth;
-    pillPosition.set(withSpring(x, SPRING.snap));
-    pillWidth.set(withTiming(itemWidth, { duration: DURATION.navSwap, easing: MOTION_EASING }));
-  }, [activeIndex, itemWidth, pillOpacity, pillPosition, pillWidth, reduceMotion]);
+    const changedMode = previousPillMode.current !== inVitality;
+    previousPillMode.current = inVitality;
+    pillPosition.set(reduceMotion || changedMode ? x : withSpring(x, SPRING.snap));
+  }, [activeIndex, inVitality, itemWidth, pillPosition, reduceMotion]);
 
-  const pillStyle = useAnimatedStyle(() => ({ opacity: pillOpacity.get(), width: pillWidth.get(), transform: [{ translateX: pillPosition.get() }] }));
+  const pillStyle = useAnimatedStyle(() => ({ transform: [{ translateX: pillPosition.get() }] }));
 
   function navigate(name: string) {
     const route = state.routes.find(item => item.name === name);
@@ -144,7 +146,10 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   }
 
   function press(item: NavItem) {
-    if (item.key === 'more') {
+    const vitalitySection = vitalityItems.find(section => section.key === item.key);
+    if (vitalitySection) {
+      setBodySection(vitalitySection.key);
+    } else if (item.key === 'more') {
       setMenuOpen(!menuOpen);
     } else {
       setMenuOpen(false);
@@ -182,6 +187,37 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
           backgroundColor: 'transparent',
         }}
       >
+        {inVitality ? (
+          <Animated.View
+            entering={reduceMotion ? FadeIn.duration(DURATION.navFade) : FadeInLeft.duration(DURATION.navSwap).easing(MOTION_EASING)}
+            exiting={reduceMotion ? undefined : FadeOutLeft.duration(DURATION.navSwap).easing(MOTION_EASING)}
+          >
+            <Pressable
+              accessibilityLabel="Go to Today"
+              trackId="dock.body.exit_today"
+              haptic="selection"
+              pressSize="icon"
+              onPress={() => navigate('today')}
+              style={{
+                width: orbSize,
+                height: orbSize,
+                borderRadius: orbSize / 2,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: COLORS.surface2,
+                borderWidth: 1,
+                borderColor: COLORS.border,
+                shadowColor: COLORS.shadow,
+                shadowOffset: { width: 0, height: 12 },
+                shadowOpacity: 0.45,
+                shadowRadius: 16,
+                elevation: 12,
+              }}
+            >
+              <PrototypeIcon name="dashboard" size={21} color={COLORS.cream} />
+            </Pressable>
+          </Animated.View>
+        ) : null}
         <Animated.View
           style={[
             dockPulseStyle,
@@ -201,7 +237,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
             },
           ]}
         >
-          <Animated.View
+          {activeIndex >= 0 && itemWidth > 0 ? <Animated.View
             pointerEvents="none"
             style={[
               {
@@ -209,6 +245,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                 top: dockInset,
                 bottom: dockInset,
                 left: dockInset,
+                width: itemWidth,
                 borderRadius: (dockHeight - dockInset * 2) / 2,
                 backgroundColor: COLORS.selectedSurface,
                 borderWidth: 1,
@@ -216,9 +253,15 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
               },
               pillStyle,
             ]}
-          />
+          /> : null}
           <Animated.View
-            onLayout={event => setItemsWidth(event.nativeEvent.layout.width)}
+            key={dockMode}
+            entering={reduceMotion ? FadeIn.duration(DURATION.navFade) : (inVitality ? FadeInRight : FadeInLeft).duration(DURATION.navSwap).easing(MOTION_EASING)}
+            exiting={reduceMotion ? undefined : (inVitality ? FadeOutLeft : FadeOutRight).duration(DURATION.navSwap).easing(MOTION_EASING)}
+            onLayout={event => {
+              const width = event.nativeEvent.layout.width;
+              setItemsWidths(current => current[dockMode] === width ? current : { ...current, [dockMode]: width });
+            }}
             style={{ position: 'absolute', top: dockInset, bottom: dockInset, left: dockInset, right: dockInset, flexDirection: 'row' }}
           >
             {items.map((item, index) => {
@@ -254,7 +297,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                     <Text
                       numberOfLines={fontScale >= 1.35 ? 2 : 1}
                       maxFontSizeMultiplier={1.6}
-                      style={{ color: selected ? COLORS.cream : COLORS.disabledText, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 12, textAlign: 'center' }}
+                      style={{ ...TYPOGRAPHY.caption, color: selected ? COLORS.cream : COLORS.disabledText, fontFamily: selected ? 'Geist_600SemiBold' : TYPOGRAPHY.caption.fontFamily, textAlign: 'center' }}
                     >
                       {label}
                     </Text>
@@ -270,9 +313,9 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
           pressSize="icon"
           onPress={() => { setMenuOpen(false); setQuickLogOpen(true); }}
           style={{
-            width: quickSize,
-            height: dockHeight,
-            borderRadius: dockHeight / 2,
+            width: orbSize,
+            height: orbSize,
+            borderRadius: orbSize / 2,
             alignItems: 'center',
             justifyContent: 'center',
             backgroundColor: COLORS.cream,

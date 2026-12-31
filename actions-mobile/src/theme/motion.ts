@@ -2,6 +2,7 @@ import { Easing } from 'react-native-reanimated';
 
 export const DURATION = {
   press: 100,
+  navFade: 120,
   navSwap: 180,
   state: 220,
   enter: 280,

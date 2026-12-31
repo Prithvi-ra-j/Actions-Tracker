@@ -1,5 +1,5 @@
 import { localDateStr, parseLocalDate } from '../core/dateHelpers';
-import { createOccurrenceRecord } from '../core/occurrenceEngine';
+import { createOccurrenceRecord, isActionInactiveOn } from '../core/occurrenceEngine';
 import { habitsRepository, occurrencesRepository, settingsRepository } from './launchRepositories';
 import type { HabitRecord, OccurrenceRecord } from './launchRepositories';
 import { getDatabase, markSnapshotDirty } from './sqlite';
@@ -9,6 +9,8 @@ export type PlannedActionChange = {
   after: OccurrenceRecord;
   createdDestination?: OccurrenceRecord;
 };
+
+export class ActionScheduleError extends Error {}
 
 type ActionStatusState = Pick<HabitRecord, 'status' | 'inactivePeriods'>;
 export type ActionStatusChange = { id: string; before: ActionStatusState; after: ActionStatusState };
@@ -69,27 +71,46 @@ export async function deleteAction(id: string) {
   markSnapshotDirty(db);
 }
 
-export async function changePlannedActions(ids: readonly string[], change: 'skip' | { moveTo: string }) {
+export async function changePlannedActions(
+  ids: readonly string[],
+  change: 'skip' | { moveTo: string },
+  { todayOnly }: { todayOnly?: string } = {},
+) {
   const nextDay = change === 'skip' ? null : change.moveTo;
   if (nextDay !== null && (!parseLocalDate(nextDay) || nextDay <= localDateStr())) {
-    throw new Error('Choose a future date.');
+    throw new ActionScheduleError('Choose a future date.');
   }
   const db = await getDatabase();
   const changes: PlannedActionChange[] = [];
   await db.withExclusiveTransactionAsync(async transaction => {
-    const restDay = nextDay ? await settingsRepository.read(transaction, 'restDay:' + nextDay) : null;
-    if (restDay?.value === true) throw new Error('Choose a day without planned rest.');
+    if (todayOnly && todayOnly !== localDateStr()) {
+      throw new ActionScheduleError('The date changed. Open Today again to see the current plan.');
+    }
+    if (nextDay) {
+      const restDay = await settingsRepository.read(transaction, `restDay:${nextDay}`);
+      const latestRestDay = await settingsRepository.read(transaction, 'restDay');
+      if (restDay?.value === true || restDay?.value === 'true' || latestRestDay?.value === nextDay) {
+        throw new ActionScheduleError('Choose a day without planned rest.');
+      }
+    }
     for (const id of ids) {
       const current = await occurrencesRepository.read(transaction, id);
       if (!current || (current.status !== 'expected' && current.status !== 'unknown')) continue;
+      if (todayOnly && current.scheduledFor.slice(0, 10) !== todayOnly) continue;
+      const action = await habitsRepository.read(transaction, current.habitId);
+      if (!action || isActionInactiveOn(action, current.scheduledFor.slice(0, 10))) continue;
+      if (todayOnly && action.status !== 'active') continue;
       let createdDestination: OccurrenceRecord | undefined;
       if (nextDay) {
+        if (action.status !== 'active' || isActionInactiveOn(action, nextDay)) {
+          throw new ActionScheduleError('Choose a day when this action is active.');
+        }
         const existing = await transaction.getFirstAsync<{ data: string }>(
           'SELECT data FROM habitOccurrences WHERE habitId = ? AND scheduledFor = ?',
           current.habitId, nextDay,
         );
         if (existing && (JSON.parse(existing.data) as OccurrenceRecord).status !== 'expected') {
-          throw new Error('There is already a recorded check-in on that day.');
+          throw new ActionScheduleError('There is already a recorded check-in on that day.');
         }
         if (!existing) {
           createdDestination = createOccurrenceRecord({

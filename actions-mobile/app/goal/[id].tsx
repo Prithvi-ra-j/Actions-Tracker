@@ -50,6 +50,7 @@ export default function GoalDetail() {
   const [observations, setObservations] = useState<GoalObservation[]>([]);
   const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof loadPlanReview>> | null>(null);
   const [linking, setLinking] = useState(false);
+  const [actionSearch, setActionSearch] = useState('');
   const [actionName, setActionName] = useState('');
   const [repeat, setRepeat] = useState(false);
   const [observation, setObservation] = useState('');
@@ -145,6 +146,9 @@ export default function GoalDetail() {
   if (!loaded && !error) return <Screen><Skeleton height={160} /></Screen>;
   const metric = goal?.outcomeMetric;
   const { value: latestValue, change: outcomeChange } = summarizeOutcome(metric, observations);
+  const actionQuery = actionSearch.trim().toLocaleLowerCase();
+  const matchingActions = actions.filter(action => (action.status !== 'archived' || links.has(action.id)) &&
+    action.name.toLocaleLowerCase().includes(actionQuery));
 
   return (
     <Screen>
@@ -225,10 +229,22 @@ export default function GoalDetail() {
                 {actions.filter(action => links.has(action.id)).map(action => (
                   <Button key={action.id} label={action.name} secondary onPress={() => router.push({ pathname: '/habit/[id]', params: { id: action.id } })} />
                 ))}
-                <Button label={linking ? 'Done choosing actions' : 'Add or link actions'} secondary onPress={() => setLinking(current => !current)} />
+                <Button label={linking ? 'Done choosing actions' : 'Add or link actions'} secondary onPress={() => {
+                  if (linking) setActionSearch('');
+                  setLinking(current => !current);
+                }} />
                 {linking ? (
                   <View style={styles.stack}>
-                    {actions.filter(action => action.status !== 'archived' || links.has(action.id)).map(action => (
+                    <PlanningField label="Search existing actions" value={actionSearch} onChangeText={setActionSearch} returnKeyType="search" />
+                    {!matchingActions.length ? (
+                      <>
+                        <Text accessibilityLiveRegion="polite" style={styles.muted}>
+                          {actionQuery ? 'No actions match your search.' : 'No existing actions to link.'}
+                        </Text>
+                        {actionQuery ? <Button label="Clear search" secondary onPress={() => setActionSearch('')} /> : null}
+                      </>
+                    ) : null}
+                    {matchingActions.map(action => (
                       <Button
                         key={action.id}
                         label={(links.has(action.id) ? 'Unlink ' : 'Link ') + action.name}

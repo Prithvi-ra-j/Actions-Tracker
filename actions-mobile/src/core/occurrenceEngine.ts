@@ -52,6 +52,16 @@ export function isActionDue(action: {
   return isHabitDue(revision?.frequency ?? action.frequency, day.getDay());
 }
 
+export function previewRecurringDates(frequency: HabitFrequency, from: string) {
+  const dates: string[] = [];
+  // Three weeks contain three hits for any nonempty weekday rule.
+  for (let offset = 0; offset < 21 && dates.length < 3; offset++) {
+    const date = addDays(from, offset);
+    if (isActionDue({ frequency }, date)) dates.push(date);
+  }
+  return dates;
+}
+
 export function isActionInactiveOn(action: { inactivePeriods?: InactivePeriod[] }, date: string): boolean {
   return action.inactivePeriods?.some(period => period.from <= date && (!period.until || date < period.until)) ?? false;
 }

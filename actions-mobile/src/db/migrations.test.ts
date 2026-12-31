@@ -352,6 +352,76 @@ describe('planning commands with SQLite', () => {
     expect(await occurrencesRepository.read(db, source.id)).toMatchObject({ reason: 'parked' });
   });
 
+  it('skips only the current open check-in and restores it on Undo', async () => {
+    const { db } = await openCurrentDatabase();
+    const today = localDateStr();
+    const yesterday = addDays(today, -1);
+    const prior = createOccurrenceRecord({ habitId: action.id, scheduledFor: yesterday, status: 'unknown' });
+    const current = createOccurrenceRecord({ habitId: action.id, scheduledFor: today, status: 'expected' });
+    await habitsRepository.write(db, action);
+    await occurrencesRepository.write(db, prior);
+    await occurrencesRepository.write(db, current);
+
+    await expect(changePlannedActions([current.id], 'skip', { todayOnly: yesterday })).rejects.toThrow('The date changed');
+    const changes = await changePlannedActions([prior.id, current.id, current.id], 'skip', { todayOnly: today });
+    expect(changes).toHaveLength(1);
+    expect(await occurrencesRepository.read(db, prior.id)).toEqual(prior);
+    expect(await occurrencesRepository.read(db, current.id)).toMatchObject({ status: 'missed', reason: 'skipped' });
+    expect(await completeHabitCheckIn(action, current.id, 'full')).toBeNull();
+    expect(await undoPlannedActions(changes)).toBe(true);
+    expect(await occurrencesRepository.read(db, current.id)).toEqual(current);
+  });
+
+  it('keeps the entire Today plan when moving a group conflicts with a recorded destination', async () => {
+    const { db } = await openCurrentDatabase();
+    const today = localDateStr();
+    const tomorrow = addDays(today, 1);
+    const second = { ...action, id: 'second-action' };
+    const firstSource = createOccurrenceRecord({ habitId: action.id, scheduledFor: today, status: 'expected' });
+    const secondSource = createOccurrenceRecord({ habitId: second.id, scheduledFor: today, status: 'expected' });
+    const firstDestination = createOccurrenceRecord({ habitId: action.id, scheduledFor: tomorrow, status: 'expected' });
+    const conflict = createOccurrenceRecord({ habitId: second.id, scheduledFor: tomorrow, status: 'completed' });
+    await habitsRepository.write(db, action);
+    await habitsRepository.write(db, second);
+    await occurrencesRepository.write(db, firstSource);
+    await occurrencesRepository.write(db, secondSource);
+    await occurrencesRepository.write(db, conflict);
+
+    await expect(changePlannedActions([firstSource.id, secondSource.id], { moveTo: tomorrow }, { todayOnly: today }))
+      .rejects.toThrow('already a recorded check-in');
+    expect(await occurrencesRepository.read(db, firstSource.id)).toEqual(firstSource);
+    expect(await occurrencesRepository.read(db, secondSource.id)).toEqual(secondSource);
+    expect(await occurrencesRepository.read(db, firstDestination.id)).toBeNull();
+    expect(await occurrencesRepository.read(db, conflict.id)).toEqual(conflict);
+  });
+
+  it('moves a one-off check-in to a chosen date while honoring both legacy rest settings', async () => {
+    const { db } = await openCurrentDatabase();
+    const today = localDateStr();
+    const future = addDays(today, 9);
+    const oneOff = { ...action, oneOffDate: today };
+    const source = createOccurrenceRecord({ habitId: action.id, scheduledFor: today, status: 'expected' });
+    const moved = createOccurrenceRecord({ habitId: action.id, scheduledFor: future, status: 'expected', reason: 'rescheduled' });
+    await habitsRepository.write(db, oneOff);
+    await occurrencesRepository.write(db, source);
+    const move = () => changePlannedActions([source.id], { moveTo: future });
+
+    await expect(changePlannedActions([source.id], { moveTo: today })).rejects.toThrow('Choose a future date');
+    await settingsRepository.write(db, { id: 'restDay', key: 'restDay', value: future });
+    await expect(move()).rejects.toThrow('Choose a day without planned rest');
+    await settingsRepository.remove(db, 'restDay');
+    await settingsRepository.write(db, { id: `restDay:${future}`, key: `restDay:${future}`, value: 'true' });
+    await expect(move()).rejects.toThrow('Choose a day without planned rest');
+    await settingsRepository.remove(db, `restDay:${future}`);
+    expect(await occurrencesRepository.readAll(db)).toEqual([source]);
+
+    const change = await move();
+    expect(await habitsRepository.read(db, action.id)).toEqual(oneOff);
+    expect((await syncAndSettleHabitOccurrences(future)).occurrences.filter(item => item.scheduledFor === future)).toEqual([moved]);
+    expect(await undoPlannedActions(change)).toBe(true);
+    expect(await occurrencesRepository.readAll(db)).toEqual([source]);
+  });
+
   it('reviews unopened days from the saved local creation date and prospective revisions', async () => {
     const { db } = await openCurrentDatabase();
     await habitsRepository.write(db, {

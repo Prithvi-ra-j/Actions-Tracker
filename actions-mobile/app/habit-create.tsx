@@ -3,7 +3,7 @@ import { BackHandler, Switch, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { addDays, localDateStr, parseLocalDate } from '../src/core/dateHelpers';
 import { dimensionIdsFor } from '../src/core/dimensions';
-import { HabitFrequency } from '../src/core/occurrenceEngine';
+import { actionCreatedDate, previewRecurringDates, type HabitFrequency } from '../src/core/occurrenceEngine';
 import { habitsRepository, settingsRepository, HabitRecord } from '../src/db/launchRepositories';
 import { loadDimensions, newPlanningId, type Dimension } from '../src/db/goalPlanning';
 import { syncHabitReminders } from '../src/native/notifications';
@@ -59,6 +59,12 @@ export default function HabitCreateScreen() {
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const today = localDateStr();
+  const frequency: HabitFrequency = scheduleMode === 'weekly' ? { type: 'weekly', days: selectedDays } : { type: 'daily' };
+  const scheduleStart = existing ? addDays(today, 1) : today;
+  const datePreview = scheduleMode === 'once'
+    ? parseLocalDate(oneOffDate) && oneOffDate >= today ? [oneOffDate] : []
+    : !existing || existing.status === 'active' ? previewRecurringDates(frequency, scheduleStart) : [];
 
   function dismiss() {
     if (router.canGoBack()) router.back();
@@ -124,7 +130,7 @@ export default function HabitCreateScreen() {
     const clean = name.trim();
     if (!clean) return;
     if (scheduleMode === 'weekly' && selectedDays.length === 0) return;
-    if (scheduleMode === 'once' && (!parseLocalDate(oneOffDate) || oneOffDate < localDateStr())) {
+    if (scheduleMode === 'once' && !datePreview.length) {
       setSaveError('Enter today or a future date in YYYY-MM-DD format.');
       return;
     }
@@ -137,20 +143,16 @@ export default function HabitCreateScreen() {
     setSaveError('');
     setReminderTimeError(null);
     try {
-      const frequency: HabitFrequency = scheduleMode === 'weekly'
-        ? { type: 'weekly', days: [...selectedDays].sort() }
-        : { type: 'daily' };
       const scheduleChanged = existing && !existing.oneOffDate && !sameFrequency(existing.frequency, frequency);
-      const effectiveOn = addDays(localDateStr(), 1);
-      const knownStart = existing?.scheduleChangedAt ||
-        (existing?.createdAt && Number.isFinite(Date.parse(existing.createdAt)) ? localDateStr(new Date(existing.createdAt)) : localDateStr());
+      const effectiveOn = scheduleStart;
+      const knownStart = existing?.scheduleChangedAt || (existing && actionCreatedDate(existing)) || today;
       const revisions = existing?.scheduleRevisions ?? [{ effectiveOn: knownStart, frequency: existing?.frequency ?? { type: 'daily' as const } }];
       const record: HabitRecord = {
         ...(existing ?? {}),
         id: existing?.id ?? newPlanningId('habit'),
         name: clean,
         createdAt: existing?.createdAt ?? new Date().toISOString(),
-        createdLocalDate: existing ? existing.createdLocalDate : localDateStr(),
+        createdLocalDate: existing ? existing.createdLocalDate : today,
         cue: cue.trim(),
         tinyVersion: tinyVersion.trim(),
         domain: existing?.domain ?? '',
@@ -312,6 +314,13 @@ export default function HabitCreateScreen() {
             </Text>
           ) : null}
         </View>
+      ) : null}
+      {!loading && datePreview.length ? (
+        <Text accessibilityLiveRegion="polite" style={{ ...TYPOGRAPHY.body, color: COLORS.muted, marginTop: 8 }}>
+          {scheduleMode === 'once' ? 'Planned date' : 'Next scheduled dates'} · {datePreview.map(date => (
+            parseLocalDate(date)!.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+          )).join(' · ')}
+        </Text>
       ) : null}
       {scheduleMode !== 'once' ? <>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, paddingHorizontal: 14, paddingVertical: 12, marginTop: 16, marginBottom: 12 }}>

@@ -38,4 +38,16 @@ describe('computeTodayMetrics', () => {
     expect(metrics.completedCount).toBe(3);
     expect(metrics.scheduledCount).toBe(3);
   });
+
+  it('shows no pending work after moving the only check-in and restores the next action on its new day', () => {
+    const moved = [
+      { ...occurrences[0], status: 'excused', reason: 'parked', rescheduledTo: '2026-12-24' },
+      { ...occurrences[0], id: 'new-lift', scheduledFor: '2026-12-24', reason: 'rescheduled' },
+    ] satisfies OccurrenceRecord[];
+
+    expect(computeTodayMetrics(habits, moved, '2026-12-23')).toMatchObject({
+      scheduledCount: 0, completedCount: 0, allDone: false, openScheduled: [], nextHabit: undefined,
+    });
+    expect(computeTodayMetrics(habits, moved, '2026-12-24').nextHabit?.occurrence.id).toBe('new-lift');
+  });
 });

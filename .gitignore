@@ -53,9 +53,6 @@ keystore_b64.txt
 
 
 # Planning docs, reference notes, screenshots and local tooling
-ACTIONS-TRACKER-2.0-MASTER-BLUEPRINT.md
-MASTER_PLAN.md
-TESTING-IMPLEMENTATION-PLAN.md
 references/
 impeccable-skills/
 /agent-skills/
@@ -63,40 +60,17 @@ impeccable-skills/
 live images/
 
 # Local analysis and one-off patch artifacts
-/exploring.md
 /fixes.patch
 /patch.js
 /implementation_plan_go thorugh ti once thorughly using claude
 /screens/
-/SCREENS.md
-Actions-Tracker-2.0-MASTER-BLUEPRINT.md
 Actions Design System.html
 Actions_ motion prototype.html
 /files.zip
 /Actions-Tracker-Complete-Product-and-Engineering-Pack.zip
 /Feedback_*.pdf
-/actions-ui-ux-audit-report.md
-/kuvera-nav-and-actions-design-report.md
 
-# Local documentation edits
-# Start with docs/local/ACTIONS-PACK-PROGRESS.md for the pack handoff if present.
+# Markdown is local by default. Existing tracked Markdown stays tracked.
+# The extracted Actions Pack and its audit live in docs/local/actions-pack/.
+*.[mM][dD]
 /docs/local/
-/docs/ACTIONS-PACK-EXECUTION.md
-/docs/actions-mobile/PRIVACY.md
-/actions-mobile/DECISIONS.md
-/docs/ActionsTracker_Calibration_Design.md
-/docs/INVENTORY.md
-/docs/MIGRATION_ROADMAP.md
-/docs/NEXT_RELEASE.md
-/docs/PROJECT_CONTEXT.md
-/docs/ROADMAP_POLISH.md
-/docs/SCREENS.md
-/docs/actions-mobile/DECISIONS.md
-/docs/actions-mobile/PROGRESS.md
-/docs/exploring.md
-/docs/PRODUCT_8_OF_10_PLAN.md
-/docs/LAUNCH_KIT.md
-/docs/STORE_LISTING.md
-/docs/FORENSIC_AUDIT_PROMPT.md
-/docs/PLAY_STORE_CHECKLIST.md
-/docs/PRIVACY_POLICY.md

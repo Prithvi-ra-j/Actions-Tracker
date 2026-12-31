@@ -104,7 +104,8 @@ export default function SettingsScreen() {
           return occurrences.some(o => o.scheduledFor === day && o.status === 'completed');
         });
         setWidgetData({
-          habitName: metrics.nextHabit?.name ?? (metrics.allDone ? 'All done' : 'Add a habit'),
+          habitName: metrics.nextHabit?.name
+            ?? (metrics.allDone ? 'All done' : habits.some(habit => habit.status === 'active') ? 'No open check-ins today' : 'Add a habit'),
           completedToday: metrics.completedCount,
           scheduledToday: metrics.scheduledCount,
           weekCompleted,
