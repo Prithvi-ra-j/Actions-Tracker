@@ -12,6 +12,7 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import {
+  appMetaRepository,
   settingsRepository,
 } from '../../src/db/launchRepositories';
 import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, syncHabitReminders } from '../../src/native/notifications';
@@ -34,6 +35,13 @@ import {
 } from '../../src/db/snapshots';
 import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
+import {
+  QA_PERSONA_KEY,
+  QA_PERSONAS,
+  resetDemoToOnboarding,
+  seedQaPersona,
+  type QaPersonaId,
+} from '../../src/db/qaPersonas';
 import { summarizeFunnelLog } from '../../src/db/funnelLog';
 import { summarizeFlightLog } from '../../src/core/flightRecorder';
 import { shareDiagnosticBundle, wipeFlightLog } from '../../src/db/flightRecorderStorage';
@@ -63,6 +71,7 @@ export default function SettingsScreen() {
   const erasePending = useRef(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
+  const [activePersona, setActivePersona] = useState<QaPersonaId | null>(null);
   const inDemoDb = useSyncExternalStore(subscribeToDatabaseChanges, isUsingDemoDatabase);
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
@@ -75,7 +84,14 @@ export default function SettingsScreen() {
   useFocusEffect(useCallback(() => {
     setFlightStats(summarizeFlightLog());
     setSeedMessage(null);
-  }, []));
+    if (__DEV__ && inDemoDb) {
+      void appMetaRepository.getById(QA_PERSONA_KEY)
+        .then(record => setActivePersona(typeof record?.value === 'string' ? record.value as QaPersonaId : null))
+        .catch(() => setActivePersona(null));
+    } else {
+      setActivePersona(null);
+    }
+  }, [inDemoDb]));
 
   useEffect(() => subscribeToDatabaseChanges(() => {
     setEraseArmed(false);
@@ -205,9 +221,47 @@ export default function SettingsScreen() {
     setSeeding(true);
     try {
       await setActiveDatabase(MAIN_DB_NAME);
+      setActivePersona(null);
       setSeedMessage('Returned to your real database.');
     } catch {
       setSeedMessage('Could not open your real database. Try again.');
+    } finally {
+      setSeeding(false);
+    }
+  }
+
+  async function launchOnboardingInDemo() {
+    if (!__DEV__ || seeding || backupBusy) return;
+    setSeeding(true);
+    setSeedMessage(null);
+    try {
+      await resetDemoToOnboarding();
+      setActivePersona('fresh');
+      router.replace('/onboarding');
+    } catch {
+      setSeedMessage('Could not reset demo database for onboarding.');
+    } finally {
+      setSeeding(false);
+    }
+  }
+
+  async function loadQaPersona(personaId: QaPersonaId, label: string) {
+    if (!__DEV__ || seeding || backupBusy) return;
+    setSeeding(true);
+    setSeedMessage(null);
+    try {
+      await seedQaPersona(personaId);
+      setActivePersona(personaId);
+      if (personaId === 'fresh') {
+        router.replace('/onboarding');
+        return;
+      }
+      setWidgetData(await readTodayWidgetSnapshot(new Date()).catch(() => ({
+        dateLabel: '', status: 'Could not load today’s plan', progress: '',
+      })));
+      setSeedMessage(`Loaded QA persona: ${label}.`);
+    } catch {
+      setSeedMessage('Could not load QA persona. Please try again.');
     } finally {
       setSeeding(false);
     }
@@ -514,6 +568,45 @@ export default function SettingsScreen() {
               <Button label="Return to real data" onPress={() => void exitDemoDatabase()} disabled={seeding || backupBusy} />
             </View>
           ) : null}
+          <View style={{ marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border }}>
+            <Text variant="itemTitle" style={{ color: COLORS.text }}>Onboarding & QA personas</Text>
+            <Text variant="caption" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 10 }}>
+              Switching personas replaces only the demo database.
+            </Text>
+            <Button label={seeding ? 'Preparing…' : 'Replay onboarding (demo DB)'} secondary onPress={() => void launchOnboardingInDemo()} disabled={seeding || backupBusy} />
+            <View style={{ gap: 8, marginTop: 12 }}>
+              {QA_PERSONAS.filter(persona => persona.id !== 'fresh').map(persona => {
+                const selected = inDemoDb && activePersona === persona.id;
+                return (
+                  <Pressable
+                    key={persona.id}
+                    accessibilityLabel={`Load QA persona ${persona.label}`}
+                    accessibilityState={{ selected }}
+                    disabled={seeding || backupBusy}
+                    haptic="selection"
+                    onPress={() => void loadQaPersona(persona.id, persona.label)}
+                    style={{
+                      minHeight: 54,
+                      borderRadius: 14,
+                      borderWidth: 1,
+                      borderColor: selected ? COLORS.accentBorder : COLORS.border,
+                      backgroundColor: selected ? COLORS.selectedSurface : COLORS.surface2,
+                      paddingHorizontal: 12,
+                      paddingVertical: 10,
+                      opacity: seeding || backupBusy ? 0.6 : 1,
+                    }}
+                  >
+                    <Text variant="itemTitle" style={{ color: selected ? COLORS.accent : COLORS.text }}>
+                      {persona.label}{selected ? ' · Active' : ''}
+                    </Text>
+                    <Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>
+                      {persona.summary}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
           {seedMessage ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10 }}>{seedMessage}</Text> : null}
         </View>
       ) : null}
