@@ -73,4 +73,5 @@ Actions_ motion prototype.html
 # Markdown is local by default. Existing tracked Markdown stays tracked.
 # The extracted Actions Pack and its audit live in docs/local/actions-pack/.
 *.[mM][dD]
+AGENTS.md
 /docs/local/

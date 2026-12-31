@@ -64,12 +64,12 @@ function MiniDotMark({ inkColor }: { inkColor: string }) {
 }
 
 /**
- * Pure React Native share-card preview for Expo Go (no native view-shot install required yet).
- * Renders both the dark monograph weekly poster and the inverted cream edition card with
+ * Renders both the dark recap poster and the inverted cream edition card with
  * true alpha-transparent SVG notch cutouts.
  */
 export function RecapShareCard({
   variant = 'poster',
+  periodTitle,
   periodLabel,
   headline,
   completed,
@@ -77,6 +77,7 @@ export function RecapShareCard({
   restDays,
 }: {
   variant?: 'poster' | 'edition';
+  periodTitle: string;
   periodLabel: string;
   headline: string;
   completed: number;
@@ -95,7 +96,7 @@ export function RecapShareCard({
   return (
     <View
       accessible
-      accessibilityLabel={`${isEdition ? 'Cream edition' : 'Dark poster'} recap card for ${periodLabel}: ${completed} completions, ${activeDays} active days, ${restDays} rest days`}
+      accessibilityLabel={`${periodTitle} for ${periodLabel}: ${completed} ${completed === 1 ? 'completion' : 'completions'}, ${activeDays} active ${activeDays === 1 ? 'day' : 'days'}, ${restDays} rest ${restDays === 1 ? 'day' : 'days'}`}
       onLayout={event => {
         const { width, height } = event.nativeEvent.layout;
         if (width !== size.width || height !== size.height) setSize({ width, height });
@@ -123,7 +124,7 @@ export function RecapShareCard({
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <MiniDotMark inkColor={fg} />
             <Text style={{ ...TYPOGRAPHY.label, color: sub }}>
-              {isEdition ? 'Actions · Edition' : 'A week in your records'}
+              {periodTitle}
             </Text>
           </View>
           <PrototypeIcon name={isEdition ? 'milestone' : 'ticket'} size={16} color={sub} />
@@ -160,7 +161,7 @@ export function RecapShareCard({
           ].map(item => (
             <View key={item.label} style={{ flex: 1, alignItems: 'center' }}>
               <NumberRoll value={item.value} style={{ color: fg, fontSize: 38, textAlign: 'center' }} />
-              <Text numberOfLines={1} style={{ color: sub, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 2, textAlign: 'center' }}>
+              <Text style={{ color: sub, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 2, textAlign: 'center' }}>
                 {item.label}
               </Text>
             </View>
@@ -195,7 +196,7 @@ export function HomeWidgetPreview({
   return (
     <View
       accessible
-      accessibilityLabel={`Home screen widget preview: ${habitName}, ${completedToday} of ${scheduledToday} done today`}
+      accessibilityLabel={`Home screen widget preview: ${habitName}${scheduledToday > 0 ? `, ${completedToday} of ${scheduledToday} done today` : ''}`}
       style={{
         borderRadius: RADII.card,
         backgroundColor: COLORS.surface2,
@@ -207,15 +208,15 @@ export function HomeWidgetPreview({
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <MiniDotMark inkColor={COLORS.text} />
-          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>{completed ? 'All done' : 'Next up'}</Text>
+          <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Today</Text>
         </View>
-        <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+        {scheduledToday > 0 ? <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
           {completedToday}<Text style={{ color: COLORS.muted }}> / {scheduledToday}</Text>
-        </Text>
+        </Text> : null}
       </View>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginTop: 12 }}>
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 25, lineHeight: 30 }}>
+          <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 25, lineHeight: 30 }}>
             {habitName}
           </Text>
           <View style={{ flexDirection: 'row', gap: 5, marginTop: 8 }}>
@@ -232,20 +233,20 @@ export function HomeWidgetPreview({
             ))}
           </View>
         </View>
-        <View
+        {completed ? <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
           style={{
             width: 44,
             height: 44,
             borderRadius: 22,
-            backgroundColor: completed ? COLORS.cream : 'transparent',
-            borderWidth: completed ? 0 : 1.5,
-            borderColor: COLORS.cream,
+            backgroundColor: COLORS.cream,
             alignItems: 'center',
             justifyContent: 'center',
           }}
         >
-          {completed ? <PrototypeIcon name="check" size={18} color={COLORS.ink} /> : null}
-        </View>
+          <PrototypeIcon name="check" size={18} color={COLORS.ink} />
+        </View> : null}
       </View>
     </View>
   );

@@ -3,7 +3,6 @@ import { View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSpring, withTiming } from 'react-native-reanimated';
 import { COLORS } from '../../theme/colors';
 import { CEREMONY_DURATION, DURATION, MOTION_EASING, SPRING } from '../../theme/motion';
-import { useMotionPreference } from '../../theme/MotionPreference';
 
 const LOGO_ROWS = [
   '01000',
@@ -82,9 +81,7 @@ function MatrixDot({ active, accent, delay, reduceMotion, size }: { active: bool
  * Ember apex dot lands last so the mark reads with quiet craft.
  */
 export function DotMatrixMark({ size = 7, gap = 5 }: { size?: number; gap?: number }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
 
   return (
     <View

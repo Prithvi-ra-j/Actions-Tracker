@@ -16,6 +16,16 @@ export const TYPOGRAPHY = {
     fontFamily: 'Geist_600SemiBold',
     fontSize: 23,
   },
+  recordHeading: {
+    fontFamily: 'InstrumentSerif_400Regular',
+    fontSize: 27,
+    lineHeight: 38,
+  },
+  recordTitle: {
+    fontFamily: 'Geist_600SemiBold',
+    fontSize: 17,
+    lineHeight: 24,
+  },
   body: {
     fontFamily: 'Geist_400Regular',
     fontSize: 15,

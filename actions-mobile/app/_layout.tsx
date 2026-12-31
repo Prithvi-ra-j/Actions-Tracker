@@ -9,16 +9,18 @@ import { InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic } from '@
 import { AppState, View } from 'react-native';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
+import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 import { COLORS } from '../src/theme/colors';
-import { MotionPreferenceProvider } from '../src/theme/MotionPreference';
 import { ErrorBoundary } from '../src/ui/ErrorBoundary';
 import { completeReminderHabit, snoozeHabitReminder, syncHabitReminders } from '../src/native/notifications';
 import { getDatabase } from '../src/db/sqlite';
 import { flushDatabaseSnapshot } from '../src/db/snapshots';
 import { flushFlightLog, initFlightLog } from '../src/db/flightRecorderStorage';
 import { recordFlightEvent } from '../src/core/flightRecorder';
+import { keepTodayWidgetUpdated } from '../src/native/todayWidget';
 
 export default function RootLayout() {
+  useEffect(keepTodayWidgetUpdated, []);
   const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_600SemiBold, GeistMono_400Regular, GeistMono_500Medium, InstrumentSerif_400Regular, InstrumentSerif_400Regular_Italic });
   useEffect(() => {
     if (!fontsLoaded && !fontError) return;
@@ -71,7 +73,7 @@ export default function RootLayout() {
     <ErrorBoundary>
       <GestureHandlerRootView style={{ flex: 1, backgroundColor: COLORS.bg }}>
         <SafeAreaProvider style={{ backgroundColor: COLORS.bg }}>
-          <MotionPreferenceProvider><BottomSheetModalProvider>
+          <ReducedMotionConfig mode={ReduceMotion.System} /><BottomSheetModalProvider>
             <StatusBar style="light" />
             <Stack
               screenOptions={{
@@ -87,7 +89,7 @@ export default function RootLayout() {
               <Stack.Screen name="debug" />
               <Stack.Screen name="habit-create" options={{ presentation: 'modal', contentStyle: { backgroundColor: COLORS.bg } }} />
             </Stack>
-          </BottomSheetModalProvider></MotionPreferenceProvider>
+          </BottomSheetModalProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </ErrorBoundary>

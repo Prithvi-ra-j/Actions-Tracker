@@ -36,4 +36,9 @@ describe('parseQuickLog', () => {
     expect(items[1]).toMatchObject({ kind: 'water', value: 500, unit: 'ml' });
     expect(items[2]).toMatchObject({ kind: 'sleep', value: 7, unit: 'h' });
   });
+
+  it('leaves the unit unset for a bare run or walk number', () => {
+    expect(parseQuickLog('ran 20')).toMatchObject({ kind: 'run', value: 20, unit: null, needsUnit: true });
+    expect(parseQuickLogMany('walked 20 and drank 500 ml water')[0]).toMatchObject({ kind: 'walk', unit: null, needsUnit: true });
+  });
 });

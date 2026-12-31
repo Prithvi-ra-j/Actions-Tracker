@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../../src/theme/colors';
 import { DURATION, MOTION_EASING } from '../../src/theme/motion';
-import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { RADII } from '../../src/theme/radii';
 import { SPACE } from '../../src/theme/spacing';
 import { TYPOGRAPHY } from '../../src/theme/typography';
@@ -314,9 +313,7 @@ function BodyContent({ tab }: { tab: BodySection }) {
   const foodFormY = useRef<number | null>(null);
   const pendingScrollToFood = useRef(false);
   const insets = useSafeAreaInsets();
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
 
   const scrollToWorkoutForm = useCallback(() => {
     if (workoutFormY.current !== null) {

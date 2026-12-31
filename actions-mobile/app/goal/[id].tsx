@@ -7,8 +7,8 @@ import { dimensionIdsFor } from '../../src/core/dimensions';
 import { summarizeOutcome } from '../../src/core/planReview';
 import { loadPlanReview } from '../../src/db/planReview';
 import {
-  createGoalAction, linkedActions, linkedTargets, loadDimensions,
-  newPlanningId, observationsRepository, recentGoalWorkouts, setGoalAction, setGoalWorkout,
+  activeObservations, createGoalAction, linkedActions, linkedTargets, loadDimensions,
+  newPlanningId, observationSourceLabel, observationsRepository, recentGoalWorkouts, setGoalAction, setGoalWorkout,
 } from '../../src/db/goalPlanning';
 import type { Dimension, GoalObservation } from '../../src/db/goalPlanning';
 import {
@@ -18,10 +18,16 @@ import type { GoalRecord, HabitRecord } from '../../src/db/launchRepositories';
 import { AppText as Text } from '../../src/ui/AppText';
 import { Button } from '../../src/ui/Button';
 import { DimensionPicker } from '../../src/ui/DimensionPicker';
+import { GoalLinkRow } from '../../src/ui/GoalLinkRow';
+import { ItemActionMenu } from '../../src/ui/ItemActionMenu';
 import { Pressable } from '../../src/ui/Pressable';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
+import { COLORS } from '../../src/theme/colors';
+import { SPACE } from '../../src/theme/spacing';
+import { friendlyDate } from '../../src/core/habitPresentation';
 import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
-import { PlanningField, planningStyles as styles } from '../../src/ui/PlanningForm';
+import { PlanningField, PlanningItemOptions, planningStyles as styles } from '../../src/ui/PlanningForm';
 
 export default function GoalDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -32,6 +38,7 @@ export default function GoalDetail() {
   const [busy, setBusy] = useState(false);
   const [goal, setGoal] = useState<GoalRecord | null>(null);
   const [loaded, setLoaded] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [editing, setEditing] = useState(isNew);
   const [details, setDetails] = useState(false);
   const [title, setTitle] = useState('');
@@ -47,6 +54,7 @@ export default function GoalDetail() {
   const [workouts, setWorkouts] = useState<Awaited<ReturnType<typeof recentGoalWorkouts>>>([]);
   const [workoutLinks, setWorkoutLinks] = useState(new Set<string>());
   const [showWorkouts, setShowWorkouts] = useState(false);
+  const [expandedWorkout, setExpandedWorkout] = useState<string | null>(null);
   const [observations, setObservations] = useState<GoalObservation[]>([]);
   const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof loadPlanReview>> | null>(null);
   const [linking, setLinking] = useState(false);
@@ -55,6 +63,8 @@ export default function GoalDetail() {
   const [repeat, setRepeat] = useState(false);
   const [observation, setObservation] = useState('');
   const [observedValue, setObservedValue] = useState('');
+  const [editingObservation, setEditingObservation] = useState<GoalObservation | null>(null);
+  const [observationMenu, setObservationMenu] = useState<GoalObservation | null>(null);
   const [milestone, setMilestone] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -145,7 +155,8 @@ export default function GoalDetail() {
 
   if (!loaded && !error) return <Screen><Skeleton height={160} /></Screen>;
   const metric = goal?.outcomeMetric;
-  const { value: latestValue, change: outcomeChange } = summarizeOutcome(metric, observations);
+  const visibleObservations = activeObservations(observations);
+  const { value: latestValue, change: outcomeChange } = summarizeOutcome(metric, visibleObservations);
   const actionQuery = actionSearch.trim().toLocaleLowerCase();
   const matchingActions = actions.filter(action => (action.status !== 'archived' || links.has(action.id)) &&
     action.name.toLocaleLowerCase().includes(actionQuery));
@@ -164,10 +175,17 @@ export default function GoalDetail() {
                 <View style={styles.stack}>
                   <PlanningField label="Why it matters (optional)" value={why} onChangeText={setWhy} maxLength={500} multiline />
                   <PlanningField label="Desired outcome (optional)" value={outcome} onChangeText={setOutcome} maxLength={500} multiline />
-                  <PlanningField label="Measurement unit (optional)" value={unit} onChangeText={setUnit} maxLength={32} />
+                  <PlanningField label="Measurement unit (optional)" value={unit} onChangeText={value => {
+                    const savedUnit = goal?.outcomeMetric?.unit.trim().toLocaleLowerCase();
+                    if (savedUnit && unit.trim().toLocaleLowerCase() === savedUnit && value.trim().toLocaleLowerCase() !== savedUnit) {
+                      setBaseline('');
+                      setTargetValue('');
+                    }
+                    setUnit(value);
+                  }} maxLength={32} />
                   {unit.trim() ? <>
-                    <PlanningField label="Baseline (optional)" value={baseline} onChangeText={setBaseline} keyboardType="numbers-and-punctuation" maxLength={20} />
-                    <PlanningField label="Target value (optional)" value={targetValue} onChangeText={setTargetValue} keyboardType="numbers-and-punctuation" maxLength={20} />
+                    <PlanningField label={`Baseline in ${unit.trim()} (optional)`} value={baseline} onChangeText={setBaseline} keyboardType="numbers-and-punctuation" maxLength={20} />
+                    <PlanningField label={`Target in ${unit.trim()} (optional)`} value={targetValue} onChangeText={setTargetValue} keyboardType="numbers-and-punctuation" maxLength={20} />
                   </> : null}
                   <DimensionPicker items={dimensions} selectedIds={labels} onToggle={value => {
                     setLabels(current => current.includes(value) ? current.filter(id => id !== value) : [...current, value]);
@@ -179,13 +197,55 @@ export default function GoalDetail() {
             </View>
           ) : goal ? (
             <View style={styles.stack}>
-              <Text accessibilityRole="header" style={styles.display}>{goal.title}</Text>
+              <View style={styles.itemHeader}>
+                <Text accessibilityRole="header" style={[{ fontFamily: 'InstrumentSerif_400Regular', fontSize: 30, lineHeight: 36, letterSpacing: -0.3, color: COLORS.text }, styles.itemText]}>{goal.title}</Text>
+                <PlanningItemOptions name={goal.title} expanded={optionsOpen} disabled={busy} onPress={() => setOptionsOpen(open => !open)} />
+              </View>
               <Text style={styles.label}>{goal.status}</Text>
               {goal.why ? <Text style={styles.text}>{goal.why}</Text> : null}
-              <Button label="Edit goal" secondary onPress={() => startEditing(goal)} />
+              <ItemActionMenu
+                open={optionsOpen}
+                title={goal.title}
+                subtitle={`${goal.status.charAt(0).toUpperCase()}${goal.status.slice(1)} goal`}
+                onClose={() => setOptionsOpen(false)}
+                actions={[
+                  {
+                    label: 'Edit goal',
+                    description: 'Update title, why, or target',
+                    icon: 'note',
+                    onPress: () => startEditing(goal),
+                  },
+                  ...(goal.status !== 'archived' ? [{
+                    label: goal.status === 'active' ? 'Pause goal' : 'Resume goal',
+                    description: goal.status === 'active' ? 'Set aside without losing progress' : 'Bring this goal back into focus',
+                    icon: goal.status === 'active' ? 'pause' as const : 'play' as const,
+                    onPress: () => {
+                      void perform(async () => {
+                        const updated: GoalRecord = { ...goal, status: goal.status === 'active' ? 'paused' : 'active' };
+                        await goalsRepository.update(updated);
+                        setGoal(updated);
+                      });
+                    },
+                  }] : []),
+                  {
+                    label: goal.status === 'archived' ? 'Restore goal' : 'Archive goal',
+                    description: goal.status === 'archived' ? 'Return to your active goals list' : 'Hide from active list and keep history',
+                    icon: goal.status === 'archived' ? 'restore' : 'archive',
+                    onPress: () => {
+                      void perform(async () => {
+                        const updated: GoalRecord = goal.status === 'archived'
+                          ? { ...goal, status: goal.statusBeforeArchive ?? 'active', statusBeforeArchive: undefined }
+                          : { ...goal, status: 'archived', statusBeforeArchive: goal.status };
+                        await goalsRepository.update(updated);
+                        setGoal(updated);
+                      });
+                    },
+                  },
+                ]}
+              />
               <View style={styles.card}>
                 <Text accessibilityRole="header" style={styles.heading}>Desired outcome</Text>
-                <Text style={styles.muted}>{goal.desiredOutcome || 'Add an outcome if you want to track a change.'}</Text>
+                <Text style={styles.muted}>{goal.desiredOutcome || 'Add a target outcome to track progress over time.'}</Text>
                 {metric ? <View style={styles.stack}>
                     {metric.baseline !== undefined ? <Text style={styles.muted}>Baseline · {metric.baseline} {metric.unit}</Text> : null}
                     {metric.target !== undefined ? <Text style={styles.muted}>Target · {metric.target} {metric.unit}</Text> : null}
@@ -193,43 +253,119 @@ export default function GoalDetail() {
                     {outcomeChange !== null ? <Text style={styles.muted}>Change from baseline · {outcomeChange.toLocaleString()} {metric.unit}</Text> : null}
                   </View> : null}
                 <Text accessibilityRole="header" style={styles.heading}>Observations</Text>
-                {observations.length ? observations.map(item => (
-                  <View key={item.id}>
-                    <Text style={styles.label}>{item.localDate} · Self-reported</Text>
-                    {item.value !== undefined ? <Text style={styles.text}>{item.value} {item.unit}</Text> : null}
-                    {item.text ? <Text style={styles.text}>{item.text}</Text> : null}
+                {visibleObservations.length ? visibleObservations.map(item => (
+                  <View key={item.id} style={styles.itemHeader}>
+                    <View style={styles.itemText}>
+                      <Text style={styles.label}>{item.localDate} · {observationSourceLabel(item)}</Text>
+                      {item.value !== undefined ? <Text style={styles.text}>{item.value} {item.unit}</Text> : null}
+                      {item.text ? <Text style={styles.text}>{item.text}</Text> : null}
+                    </View>
+                    <PlanningItemOptions
+                      name={`observation from ${item.localDate}`}
+                      expanded={observationMenu?.id === item.id}
+                      disabled={busy}
+                      onPress={() => setObservationMenu(item)}
+                    />
                   </View>
-                )) : <Text style={styles.muted}>No outcome observations yet.</Text>}
-                <PlanningField label="What changed?" value={observation} onChangeText={setObservation} maxLength={500} multiline />
+                )) : <Text style={styles.muted}>No observations logged yet.</Text>}
+                <ItemActionMenu
+                  open={observationMenu !== null}
+                  title={observationMenu ? `${observationMenu.localDate} observation` : 'Observation'}
+                  subtitle={observationMenu ? observationSourceLabel(observationMenu) : undefined}
+                  onClose={() => setObservationMenu(null)}
+                  actions={observationMenu ? [
+                    {
+                      label: 'Edit observation',
+                      description: 'Save a corrected entry and keep history',
+                      icon: 'note',
+                      onPress: () => {
+                        setEditingObservation(observationMenu);
+                        setObservation(observationMenu.text);
+                        setObservedValue(observationMenu.value !== undefined ? String(observationMenu.value) : '');
+                      },
+                    },
+                    {
+                      label: 'Remove observation',
+                      description: 'Hide from history and progress summary',
+                      icon: 'trash',
+                      onPress: () => {
+                        const target = observationMenu;
+                        void perform(async () => {
+                          const updated: GoalObservation = { ...target, retracted: true, editedAt: new Date().toISOString() };
+                          await observationsRepository.update(updated);
+                          setObservations(current => current.map(entry => (entry.id === target.id ? updated : entry)));
+                          if (editingObservation?.id === target.id) {
+                            setEditingObservation(null);
+                            setObservation('');
+                            setObservedValue('');
+                          }
+                        });
+                      },
+                    },
+                  ] : []}
+                />
+                <PlanningField label={editingObservation ? 'Edit observation note' : 'What changed?'} value={observation} onChangeText={setObservation} maxLength={500} multiline />
                 {goal.outcomeMetric ? <PlanningField label={'Observed value in ' + goal.outcomeMetric.unit} value={observedValue} onChangeText={setObservedValue} maxLength={20} keyboardType="numbers-and-punctuation" /> : null}
-                <Button label="Record observation" secondary disabled={busy || (!observation.trim() && !(goal.outcomeMetric && observedValue.trim()))} onPress={() => {
-                  const value = goal.outcomeMetric && observedValue.trim() ? Number(observedValue) : undefined;
-                  if (value !== undefined && !Number.isFinite(value)) {
-                    setError('Enter a valid number for the observation.');
-                    return;
-                  }
-                  void perform(async () => {
-                    const record = {
-                      id: newPlanningId('observation'), goalId: goal.id,
-                      localDate: localDateStr(), recordedAt: new Date().toISOString(), text: observation.trim(),
-                      ...(value !== undefined ? { unit: goal.outcomeMetric?.unit, value } : {}),
-                    };
-                    await observationsRepository.create(record);
-                    setObservation('');
-                    setObservedValue('');
-                    setObservations(current => [record, ...current]);
-                  });
-                }} />
+                <Button
+                  label={editingObservation ? 'Save correction' : 'Record observation'}
+                  secondary
+                  disabled={busy || (!observation.trim() && !(goal.outcomeMetric && observedValue.trim()))}
+                  onPress={() => {
+                    const value = goal.outcomeMetric && observedValue.trim() ? Number(observedValue) : undefined;
+                    if (value !== undefined && !Number.isFinite(value)) {
+                      setError('Enter a valid number for the observation.');
+                      return;
+                    }
+                    void perform(async () => {
+                      const now = new Date().toISOString();
+                      const record: GoalObservation = {
+                        id: newPlanningId('observation'),
+                        goalId: goal.id,
+                        localDate: editingObservation?.localDate ?? localDateStr(),
+                        recordedAt: now,
+                        text: observation.trim(),
+                        source: editingObservation?.source ?? 'self_reported',
+                        ...(editingObservation ? { correctionOf: editingObservation.id, editedAt: now } : {}),
+                        ...(value !== undefined ? { unit: goal.outcomeMetric?.unit, value } : {}),
+                      };
+                      await observationsRepository.create(record);
+                      setEditingObservation(null);
+                      setObservation('');
+                      setObservedValue('');
+                      setObservations(current => [record, ...current]);
+                    });
+                  }}
+                />
+                {editingObservation ? (
+                  <Button
+                    label="Cancel edit"
+                    secondary
+                    disabled={busy}
+                    onPress={() => {
+                      setEditingObservation(null);
+                      setObservation('');
+                      setObservedValue('');
+                    }}
+                  />
+                ) : null}
               </View>
               <View style={styles.card}>
                 <Text accessibilityRole="header" style={styles.heading}>Linked actions</Text>
                 <Text style={styles.muted}>{snapshot?.planned
-                  ? snapshot.completed + ' of ' + snapshot.planned + ' recorded complete · ' + snapshot.unrecorded + ' unrecorded · Last 7 days'
-                  : 'No planned opportunities recorded in the last 7 days.'}</Text>
-                {actions.filter(action => links.has(action.id)).map(action => (
-                  <Button key={action.id} label={action.name} secondary onPress={() => router.push({ pathname: '/habit/[id]', params: { id: action.id } })} />
-                ))}
-                <Button label={linking ? 'Done choosing actions' : 'Add or link actions'} secondary onPress={() => {
+                  ? `${snapshot.completed} of ${snapshot.planned} complete · ${snapshot.unrecorded} unrecorded · Last 7 days`
+                  : 'No linked check-ins in the last 7 days.'}</Text>
+                <View>
+                  {actions.filter(action => links.has(action.id)).map((action, idx, list) => (
+                    <GoalLinkRow
+                      key={action.id}
+                      title={action.name}
+                      status={action.status}
+                      last={idx === list.length - 1}
+                      onPress={() => router.push({ pathname: '/habit/[id]', params: { id: action.id } })}
+                    />
+                  ))}
+                </View>
+                <Button label={linking ? 'Done linking' : 'Link actions'} secondary onPress={() => {
                   if (linking) setActionSearch('');
                   setLinking(current => !current);
                 }} />
@@ -268,12 +404,33 @@ export default function GoalDetail() {
               </View>
               {workouts.length ? <View style={styles.card}>
                 <Text accessibilityRole="header" style={styles.heading}>Vitality records</Text>
-                {workouts.filter(({ record }) => workoutLinks.has(record.id)).map(({ record, source }) => (
-                  <View key={record.id}>
-                    <Text style={styles.text}>{String(record.title ?? 'Workout')}</Text>
-                    <Text style={styles.muted}>{String(record.date ?? '')} · {source}</Text>
-                  </View>
-                ))}
+                {workouts.filter(({ record }) => workoutLinks.has(record.id)).map(({ record, source }) => {
+                  const open = expandedWorkout === record.id;
+                  const name = String(record.title ?? 'Workout');
+                  const date = typeof record.date === 'string' ? friendlyDate(record.date) : '';
+                  const duration = record.durationMinutes ?? record.minutes;
+                  const exercises = Array.isArray(record.exercises) ? record.exercises.flatMap(item =>
+                    item && typeof item.name === 'string' ? [item.name] : [],
+                  ) : [];
+                  const details = [typeof duration === 'number' && duration > 0 ? `${duration} min` : '', ...exercises].filter(Boolean);
+                  return (
+                    <View key={record.id}>
+                      <Pressable accessibilityLabel={`${name}, ${date ? `${date}, ` : ''}${source}`} accessibilityState={{ expanded: open }}
+                        onPress={() => setExpandedWorkout(open ? null : record.id)} style={styles.itemHeader}>
+                        <View style={[styles.itemText, styles.row]}>
+                          <Text style={styles.text}>{name}</Text>
+                          <Text style={styles.muted}>{date ? `${date} · ` : ''}{source}</Text>
+                        </View>
+                        <PrototypeIcon name={open ? 'up' : 'down'} size={18} color={COLORS.muted} />
+                      </Pressable>
+                      {open ? <View style={{ gap: SPACE.xxs, paddingVertical: SPACE.xs }}>
+                        {details.length ? <Text style={styles.text}>{details.join(' · ')}</Text> : null}
+                        {typeof record.notes === 'string' && record.notes.trim() ? <Text style={styles.muted}>{record.notes}</Text> : null}
+                        {!details.length && !(typeof record.notes === 'string' && record.notes.trim()) ? <Text style={styles.muted}>No additional workout details.</Text> : null}
+                      </View> : null}
+                    </View>
+                  );
+                })}
                 <Button label={showWorkouts ? 'Done choosing records' : 'Link a recorded workout'} secondary onPress={() => setShowWorkouts(current => !current)} />
                 {showWorkouts ? workouts.map(({ record: item }) => {
                   const linked = workoutLinks.has(item.id);
@@ -314,20 +471,9 @@ export default function GoalDetail() {
                   setMilestone('');
                 })} />
               </View>
-              {goal.status !== 'archived' ? <Button label={goal.status === 'active' ? 'Pause goal' : 'Resume goal'} secondary disabled={busy} onPress={() => void perform(async () => {
-                const updated: GoalRecord = { ...goal, status: goal.status === 'active' ? 'paused' : 'active' };
-                await goalsRepository.update(updated);
-                setGoal(updated);
-              })} /> : null}
-              <Button label={goal.status === 'archived' ? 'Restore goal' : 'Archive goal'} secondary disabled={busy} onPress={() => void perform(async () => {
-                const updated: GoalRecord = goal.status === 'archived'
-                  ? { ...goal, status: goal.statusBeforeArchive ?? 'active', statusBeforeArchive: undefined }
-                  : { ...goal, status: 'archived', statusBeforeArchive: goal.status };
-                await goalsRepository.update(updated);
-                setGoal(updated);
-              })} />
+
             </View>
-          ) : <Text style={styles.muted}>This goal is no longer available.</Text>}
+          ) : <Text style={styles.muted}>This goal couldn’t be found.</Text>}
       </View>
     </Screen>
   );

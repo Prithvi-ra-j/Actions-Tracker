@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../theme/colors';
 import { MOTION_EASING, SCREEN_TRANSITION_DURATION } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { SPACE } from '../theme/spacing';
 
 export type ScreenScrollRef = ComponentRef<typeof ScrollView>;
@@ -37,9 +36,7 @@ export function Screen({ children, scroll = true, transitionKey = '', scrollRef 
   const route = pathname.split('/').filter(Boolean).pop() ?? 'today';
   const bottomClearance = scroll && route in SCREEN_ORDER ? SPACE.contentBottom : SPACE.xl;
   const focusedScreen = `${route}:${transitionKey}`;
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const opacity = useSharedValue(1);
   const translateX = useSharedValue(0);
 

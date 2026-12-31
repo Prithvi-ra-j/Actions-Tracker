@@ -33,6 +33,7 @@ export type OccurrenceRecord = DocumentRecord & {
   completionVersionText?: string | null;
   reason?: string | null;
   rescheduledTo?: string;
+  scheduleUndo?: { changedAt: number; before: OccurrenceRecord; createdDestination?: OccurrenceRecord };
   reopenedAt?: number;
   proof?: HabitProof | null;
   dimensionIds?: string[];

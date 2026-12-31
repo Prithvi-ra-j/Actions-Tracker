@@ -5,7 +5,6 @@ import Svg, { Circle, Defs, Line, LinearGradient, Polygon, Stop } from 'react-na
 import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../data/growthAreas';
 import { AXIS_COLORS, COLORS } from '../theme/colors';
 import { SPRING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { AppText as Text } from './AppText';
 import { Pressable } from './Pressable';
 
@@ -37,9 +36,7 @@ export function AxisRadarChart({
   selectedKey: GrowthAreaKey;
   onSelect: (key: GrowthAreaKey) => void;
 }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
 
   const areas = ACTIVE_GROWTH_AREAS;
   const totalAxes = areas.length;

@@ -2,7 +2,6 @@ import { ReactNode, useMemo } from 'react';
 import { StyleProp, View, ViewStyle } from 'react-native';
 import Animated, { FadeInDown, ZoomIn, useReducedMotion } from 'react-native-reanimated';
 import { CONTENT_STAGGER, CONTENT_STAGGER_CAP, DURATION, MOTION_EASING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 
 export function MotionItem({
   children,
@@ -15,9 +14,7 @@ export function MotionItem({
   variant?: 'rise' | 'pop';
   style?: StyleProp<ViewStyle>;
 }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
 
   const entering = useMemo(() => {
     const builder = variant === 'pop' ? ZoomIn : FadeInDown;

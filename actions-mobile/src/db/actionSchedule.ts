@@ -12,6 +12,15 @@ export type PlannedActionChange = {
 
 export class ActionScheduleError extends Error {}
 
+export function latestScheduleUndo(occurrences: readonly OccurrenceRecord[], day: string): PlannedActionChange[] {
+  const candidates = occurrences.filter(item => item.scheduledFor === day && item.scheduleUndo);
+  const latest = Math.max(...candidates.map(item => item.scheduleUndo!.changedAt));
+  return candidates.filter(item => item.scheduleUndo!.changedAt === latest).map(after => ({
+    after, before: after.scheduleUndo!.before,
+    createdDestination: after.scheduleUndo!.createdDestination,
+  }));
+}
+
 type ActionStatusState = Pick<HabitRecord, 'status' | 'inactivePeriods'>;
 export type ActionStatusChange = { id: string; before: ActionStatusState; after: ActionStatusState };
 
@@ -82,6 +91,7 @@ export async function changePlannedActions(
   }
   const db = await getDatabase();
   const changes: PlannedActionChange[] = [];
+  const changedAt = Date.now();
   await db.withExclusiveTransactionAsync(async transaction => {
     if (todayOnly && todayOnly !== localDateStr()) {
       throw new ActionScheduleError('The date changed. Open Today again to see the current plan.');
@@ -123,6 +133,7 @@ export async function changePlannedActions(
         ...current, status: nextDay ? 'excused' : 'missed',
         reason: nextDay ? 'parked' : 'skipped',
         ...(nextDay ? { rescheduledTo: nextDay } : {}),
+        scheduleUndo: { changedAt, before: current, createdDestination },
       };
       await occurrencesRepository.write(transaction, after);
       changes.push({ before: current, after, createdDestination });

@@ -78,7 +78,7 @@ export default function OnboardingScreen() {
   return (
     <Screen>
       <View style={styles.stack}>
-        <Text accessibilityRole="header" style={styles.display}>Make progress on what matters to you.</Text>
+        <Text accessibilityRole="header" style={styles.display}>Set up Today.</Text>
         {error ? <Text accessibilityRole="alert" style={styles.muted}>{error}</Text> : null}
         {draft ? (
           <>
@@ -88,7 +88,6 @@ export default function OnboardingScreen() {
             ) : (
               <>
                 <PlanningField label="What would you like to work toward?" value={draft.goal} onChangeText={goal => update({ goal })} maxLength={120} editable={!busy} />
-                {draft.goal.trim() ? <PlanningField label="Why it matters (optional)" value={draft.why} onChangeText={why => update({ why })} maxLength={500} editable={!busy} /> : null}
               </>
             )}
             <PlanningField label="Your first action (optional)" value={draft.action} onChangeText={action => update({ action })} maxLength={120} editable={!busy} />

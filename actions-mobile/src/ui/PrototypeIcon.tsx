@@ -7,6 +7,13 @@ export type PrototypeIconName =
   | 'chapters'
   | 'body'
   | 'more'
+  | 'grip'
+  | 'calendar'
+  | 'archive'
+  | 'pause'
+  | 'copy'
+  | 'restore'
+  | 'play'
   | 'add'
   | 'learning'
   | 'recaps'
@@ -86,6 +93,13 @@ export function PrototypeIcon({
           <Circle cx={18} cy={12} r={1.3} />
         </>
       ) : null}
+      {name === 'grip' ? <Path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" strokeWidth={2.8} /> : null}
+      {name === 'calendar' ? <Path d="M5 6h14v14H5zM5 10h14M9 4v4m6-4v4" /> : null}
+      {name === 'archive' ? <Path d="M4 5h16v4H4zM6 9v10h12V9m-8 4h4" /> : null}
+      {name === 'pause' ? <Path d="M9 6v12m6-12v12" /> : null}
+      {name === 'copy' ? <Path d="M9 9h10v11H9zM15 9V4H5v12h4" /> : null}
+      {name === 'restore' ? <Path d="M8 10H4V6m.5 3.5a7 7 0 1 1 .5 7" /> : null}
+      {name === 'play' ? <Path d="M8 5l11 7-11 7z" /> : null}
       {name === 'add' ? <Path d="M12 5v14M5 12h14" /> : null}
       {name === 'close' ? <Path d="M6 6l12 12M18 6L6 18" /> : null}
       {name === 'learning' ? <Path d="M7 4h10v17l-5-4-5 4z" fill={active ? accentColor : 'none'} fillOpacity={active ? 0.2 : 0} /> : null}

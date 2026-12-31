@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { ExerciseGuide } from '../data/exerciseLibrary';
 import { COLORS } from '../theme/colors';
 import { DURATION, MOTION_EASING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
 import { TYPOGRAPHY } from '../theme/typography';
@@ -29,9 +28,7 @@ export function ExerciseInfoModal({
   onClose: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const [levelState, setLevelState] = useState<{ guideName: string; level: LevelKey }>({ guideName: '', level: 'beginner' });
 
   if (!guide) return null;

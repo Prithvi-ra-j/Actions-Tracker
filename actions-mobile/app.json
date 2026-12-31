@@ -9,7 +9,25 @@
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0d0d0c",
     "icon": "./assets/icon.png",
-    "plugins": ["./plugins/with-local-data-backup-rules"],
+    "plugins": [
+      "./plugins/with-local-data-backup-rules",
+      ["expo-widgets", {
+        "enableAndroid": true,
+        "widgets": [{
+          "name": "ActionsToday",
+          "displayName": "Actions Today",
+          "description": "Your next habit and daily completion count",
+          "ios": null,
+          "android": {
+            "minWidth": 150,
+            "minHeight": 100,
+            "targetCellWidth": 3,
+            "targetCellHeight": 2,
+            "resizeMode": "horizontal"
+          }
+        }]
+      }]
+    ],
     "ios": {
       "supportsTablet": false,
       "infoPlist": {

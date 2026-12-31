@@ -3,7 +3,6 @@ import Animated, { FadeInDown, FadeOutDown, useReducedMotion } from 'react-nativ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS } from '../theme/colors';
 import { DURATION, EXIT_EASING, MOTION_EASING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
 import { TYPOGRAPHY } from '../theme/typography';
@@ -26,9 +25,7 @@ export function Toast({
   toastKey?: string | number;
 }) {
   const insets = useSafeAreaInsets();
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const dismissRef = useRef(onDismiss);
   useEffect(() => {
     dismissRef.current = onDismiss;

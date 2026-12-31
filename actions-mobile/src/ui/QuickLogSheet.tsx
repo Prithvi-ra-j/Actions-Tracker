@@ -16,9 +16,9 @@ import type { BodySection } from './bodySection';
 import { GrowthAreaPicker } from './GrowthAreaPicker';
 import { COLORS } from '../theme/colors';
 import { DURATION, MOTION_EASING, SPRING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 import { SPACE } from '../theme/spacing';
+import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { AppTextInput as TextInput } from './AppTextInput';
 import { Button } from './Button';
@@ -90,14 +90,13 @@ export function QuickLogSheet({
   bodySection?: BodySection;
 }) {
   const insets = useSafeAreaInsets();
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const [input, setInput] = useState('');
   const [selectedKind, setSelectedKind] = useState<QuickLogKind | null>(null);
   const kind = selectedKind ?? (visible ? initialKind : null);
   const [text, setText] = useState('');
   const [value, setValue] = useState('');
+  const [reviewUnit, setReviewUnit] = useState<string | null>(null);
   const [axis, setAxis] = useState('body');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -111,6 +110,10 @@ export function QuickLogSheet({
   const parsed = parseQuickLog(input);
   const multiParsed = parseQuickLogMany(input);
   const hasMulti = multiParsed.length > 1;
+  const hasNegative = /(?:^|[\s(])-\d+(?:\.\d+)?/.test(input);
+  const batchNeedsUnit = hasMulti && multiParsed.some(item => item.needsUnit);
+  const captureDisabled = !input.trim() || saving || hasNegative || batchNeedsUnit;
+  const isCardio = kind === 'run' || kind === 'walk';
   const matchedHabitsForReview = useMemo(() => {
     if (!kind || !text.trim()) return [];
     return findMatchingHabitsForQuickLog(habits, occurrences, kind, text, today);
@@ -180,6 +183,7 @@ export function QuickLogSheet({
     setSelectedKind(null);
     setText('');
     setValue('');
+    setReviewUnit(null);
     setError('');
     setSkipHabitLinkIds([]);
     translateY.set(0);
@@ -219,8 +223,13 @@ export function QuickLogSheet({
     const carriedText = useParsed ? parsed.raw : input.trim();
     if (carriedText) setText(carriedText);
     else if (!text) setText('');
-    if (useParsed && parsed.value !== null) setValue(String(parsed.value));
-    else if (!useParsed && selected !== kind) setValue('');
+    if (useParsed && parsed.value !== null) {
+      setValue(String(parsed.value));
+      setReviewUnit(parsed.unit);
+    } else if (selected !== kind) {
+      setValue('');
+      setReviewUnit(null);
+    }
     setError('');
   }
 
@@ -244,13 +253,13 @@ export function QuickLogSheet({
   }
 
   async function save() {
-    if (!kind || !text.trim() || savingRef.current) return;
+    if (!kind || !text.trim() || savingRef.current || (isCardio && value.trim() && !reviewUnit)) return;
     const numeric = value.trim() ? Number(value) : null;
     if (numeric !== null && (!Number.isFinite(numeric) || numeric < 0)) {
       setError('Enter a non-negative number.');
       return;
     }
-    const unit = kind === 'water' ? 'ml' : kind === 'sleep' ? 'h' : kind === 'workout' ? 'min' : kind === 'reading' ? 'pages' : kind === 'run' || kind === 'walk' ? 'km' : null;
+    const unit = reviewUnit ?? (kind === 'water' ? 'ml' : kind === 'sleep' ? 'h' : kind === 'workout' ? 'min' : kind === 'reading' ? 'pages' : kind === 'run' || kind === 'walk' ? 'km' : null);
     savingRef.current = true;
     setSaving(true);
     setError('');
@@ -278,7 +287,7 @@ export function QuickLogSheet({
   }
 
   async function saveAll() {
-    if (!hasMulti || savingRef.current) return;
+    if (!hasMulti || batchNeedsUnit || hasNegative || savingRef.current) return;
     savingRef.current = true;
     setSaving(true);
     setError('');
@@ -375,9 +384,9 @@ export function QuickLogSheet({
             ]}
           >
             <GestureDetector gesture={dragDismiss}>
-              <View style={{ paddingBottom: SPACE.xs }}>
-                <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 10 }} />
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-start', minHeight: 28, marginBottom: 6 }}>
+              <View style={{ paddingBottom: SPACE.sm, paddingTop: SPACE.xxs }}>
+                <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: COLORS.border, alignSelf: 'center', marginBottom: 12 }} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', minHeight: 28 }}>
                   <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', letterSpacing: 0.8 }}>
                     {kind ? `Capture · ${kind === 'reading' ? 'learning' : kind}` : 'Capture'}
                   </Text>
@@ -447,17 +456,17 @@ export function QuickLogSheet({
                       value={input}
                       onChangeText={setInput}
                       accessibilityLabel="Quick log text"
-                      placeholder="e.g. walked 30m or 500 ml water"
+                      placeholder="e.g. walked 30 min or drank 500 ml"
                       placeholderTextColor={COLORS.muted}
                       returnKeyType="go"
-                      onSubmitEditing={() => { if (input.trim()) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}
+                      onSubmitEditing={() => { if (!captureDisabled) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}
                       style={{ flex: 1, minHeight: 50, color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}
                     />
                     <Pressable
                       accessibilityLabel={hasMulti ? `Save ${multiParsed.length} items` : 'Capture entry'}
-                      disabled={!input.trim() || saving}
+                      disabled={captureDisabled}
                       onPress={() => { if (hasMulti) void saveAll(); else review(parsed.kind, true); }}
-                      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: input.trim() ? 1 : 0.45 }}
+                      style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: COLORS.cream, alignItems: 'center', justifyContent: 'center', opacity: captureDisabled ? 0.45 : 1 }}
                     >
                       <PrototypeIcon name={hasMulti ? 'check' : 'up'} color={COLORS.ink} size={20} />
                     </Pressable>
@@ -499,7 +508,7 @@ export function QuickLogSheet({
                       Reads as · {parsed.summary}
                     </Text>
                   )}
-                  {(/(?:^|[\s(])-\d+(?:\.\d+)?/.test(input)) ? (
+                  {hasNegative ? (
                     <Text accessibilityRole="alert" style={{ color: COLORS.danger, fontSize: 12, marginTop: 4 }}>
                       Negative values are ignored — enter a positive amount.
                     </Text>
@@ -520,7 +529,7 @@ export function QuickLogSheet({
                           accessibilityLabel={`Category ${option.label}`}
                           accessibilityState={{ selected }}
                           hitSlop={2}
-                          onPress={() => setSelectedKind(option.kind)}
+                          onPress={() => { if (option.kind !== kind) { setSelectedKind(option.kind); setValue(''); setReviewUnit(null); } }}
                           style={{
                             minHeight: 44,
                             paddingHorizontal: 14,
@@ -569,14 +578,14 @@ export function QuickLogSheet({
                   {!['meal', 'note'].includes(kind) ? (
                     <>
                       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>
-                        {amountLabel(kind)}
+                        {isCardio ? 'Amount' : reviewUnit ? `Amount (${reviewUnit})` : amountLabel(kind)}
                       </Text>
                       <TextInput
                         value={value}
                         onChangeText={setValue}
-                        accessibilityLabel={amountLabel(kind)}
+                        accessibilityLabel={isCardio ? 'Amount' : amountLabel(kind)}
                         keyboardType="decimal-pad"
-                        placeholder={amountPlaceholder(kind)}
+                        placeholder={isCardio ? 'Optional' : amountPlaceholder(kind)}
                         placeholderTextColor={COLORS.muted}
                         style={{
                           minHeight: 50,
@@ -593,6 +602,17 @@ export function QuickLogSheet({
                       />
                     </>
                   ) : null}
+                  {isCardio ? <View style={{ marginBottom: SPACE.sm, gap: SPACE.xs }}>
+                    <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>Unit for this amount</Text>
+                    <View style={{ flexDirection: 'row', gap: SPACE.xs }}>
+                      {(['km', 'min'] as const).map(unit => (
+                        <Pressable key={unit} accessibilityLabel={unit === 'km' ? 'Kilometers' : 'Minutes'} accessibilityState={{ selected: reviewUnit === unit }}
+                          onPress={() => setReviewUnit(unit)} style={{ flex: 1, minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: RADII.control, backgroundColor: reviewUnit === unit ? COLORS.cream : COLORS.surface2 }}>
+                          <Text style={{ ...TYPOGRAPHY.button, color: reviewUnit === unit ? COLORS.ink : COLORS.text }}>{unit}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View> : null}
                   {kind === 'note' ? (
                     <GrowthAreaPicker label="Growth area" selected={axis} onSelect={setAxis} style={{ marginBottom: 12 }} />
                   ) : null}
@@ -635,7 +655,7 @@ export function QuickLogSheet({
                       <Button label={initialKind ? 'Cancel' : 'Back'} secondary disabled={saving} onPress={handleBack} />
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Button label={saving ? 'Saving…' : 'Save'} disabled={saving || !text.trim()} onPress={() => void save()} />
+                      <Button label={saving ? 'Saving…' : 'Save'} disabled={saving || !text.trim() || (isCardio && Boolean(value.trim()) && !reviewUnit)} onPress={() => void save()} />
                     </View>
                   </View>
                 </>

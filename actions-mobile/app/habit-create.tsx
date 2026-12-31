@@ -18,6 +18,9 @@ import { RADII } from '../src/theme/radii';
 import { TYPOGRAPHY } from '../src/theme/typography';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppTextInput as TextInput } from '../src/ui/AppTextInput';
+import { SelectField } from '../src/ui/SelectField';
+import { SPACE } from '../src/theme/spacing';
+import { TimeWheelField } from '../src/ui/TimeWheelField';
 
 const WEEKDAYS = [
   { day: 0, short: 'S', full: 'Sunday' },
@@ -135,7 +138,7 @@ export default function HabitCreateScreen() {
       return;
     }
     if (scheduleMode !== 'once' && reminderEnabled && !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminderTime)) {
-      setReminderTimeError('Enter a valid 24-hour time, such as 08:00.');
+      setReminderTimeError('Choose a valid reminder time.');
       return;
     }
     if (id && !existing) return;
@@ -238,39 +241,18 @@ export default function HabitCreateScreen() {
           setSelectedDimensions(current => current.includes(value) ? current.filter(id => id !== value) : [...current, value]);
         }} />
       ) : <Skeleton height={48} />}
-      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginTop: 18, marginBottom: 8 }}>{existing?.oneOffDate ? 'One-off action' : existing ? 'Schedule changes start tomorrow' : 'Schedule'}</Text>
+      {existing?.oneOffDate ? (
+        <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginTop: 18, marginBottom: 8 }}>One-off action</Text>
+      ) : null}
       {!existing?.oneOffDate ? <>
-      <View style={{ flexDirection: 'row', gap: 8, marginBottom: scheduleMode === 'weekly' ? 12 : 4 }}>
-        {([
-          { key: 'daily', label: 'Every day' },
-          { key: 'weekly', label: 'Chosen days' },
-          { key: 'once', label: 'Once' },
-        ] as const).filter(option => !existing || option.key !== 'once').map(option => {
-          const selected = scheduleMode === option.key;
-          return (
-            <Pressable
-              key={option.key}
-              accessibilityLabel={option.label}
-              accessibilityState={{ selected }}
-              haptic="selection"
-              onPress={() => setScheduleMode(option.key)}
-              style={{
-                flex: 1,
-                minHeight: 44,
-                borderRadius: RADII.pill,
-                borderWidth: 1,
-                borderColor: selected ? COLORS.cream : COLORS.border,
-                backgroundColor: selected ? COLORS.cream : COLORS.surface,
-                alignItems: 'center',
-                justifyContent: 'center',
-              }}
-            >
-              <Text style={{ color: selected ? COLORS.ink : COLORS.text, fontFamily: selected ? 'Geist_600SemiBold' : 'Geist_400Regular', fontSize: 13 }}>
-                {option.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View style={{ marginTop: 18, marginBottom: SPACE.xs }}>
+        <SelectField label="Schedule" value={scheduleMode} onChange={setScheduleMode} disabled={loading || saving}
+          options={([
+            { value: 'daily', label: 'Every day' },
+            { value: 'weekly', label: 'Chosen days' },
+            { value: 'once', label: 'Once' },
+          ] as const).filter(option => !existing || option.value !== 'once')} />
+        {existing ? <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted, marginTop: SPACE.xs }}>Schedule changes start tomorrow</Text> : null}
       </View>
       {scheduleMode === 'once' ? (
         <TextInput accessibilityLabel="Action date in YYYY-MM-DD format" value={oneOffDate} onChangeText={setOneOffDate} maxLength={10}
@@ -327,21 +309,14 @@ export default function HabitCreateScreen() {
         <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Reminder for this habit</Text>
-            <Text style={{ color: COLORS.muted, fontSize: 12, marginTop: 3 }}>Choose a local 24-hour time</Text>
           </View>
           <Switch accessibilityLabel="Enable reminder for this habit" value={reminderEnabled} onValueChange={setReminderEnabled} trackColor={{ false: COLORS.border, true: COLORS.accent }} thumbColor={reminderEnabled ? COLORS.cream : COLORS.disabledText} />
         </View>
         {reminderEnabled ? (
-          <TextInput
-            value={reminderTime}
-            onChangeText={value => setReminderTime(value.slice(0, 5))}
-            placeholder="08:00"
-            placeholderTextColor={COLORS.muted}
-            keyboardType="numbers-and-punctuation"
-            maxLength={5}
-            accessibilityLabel="Habit reminder time in 24-hour format"
-            style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginTop: 10 }}
-          />
+          <TimeWheelField label="Reminder time" value={reminderTime} disabled={saving} onChange={value => {
+            setReminderTime(value);
+            setReminderTimeError(null);
+          }} />
         ) : null}
       </View>
       {reminderEnabled && globalRemindersOn === false ? (

@@ -17,9 +17,11 @@ import { recordInvariantCheck } from '../../src/core/flightRecorder';
 import { selectionHaptic } from '../../src/native/haptics';
 import { AppText as Text } from '../../src/ui/AppText';
 import { Button } from '../../src/ui/Button';
-import { MotionItem } from '../../src/ui/MotionItem';
+import { AccordionBody } from '../../src/ui/AccordionBody';
+import { GoalLinkRow } from '../../src/ui/GoalLinkRow';
 import { MotionProgress } from '../../src/ui/MotionProgress';
 import { NumberRoll } from '../../src/ui/NumberRoll';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
@@ -62,7 +64,7 @@ export default function StatsScreen() {
   const [workoutCount, setWorkoutCount] = useState(0);
   const [dimensions, setDimensions] = useState<Awaited<ReturnType<typeof loadReviewDimensions>>>([]);
   const [showHistory, setShowHistory] = useState(false);
-  const [selectedArea, setSelectedArea] = useState<GrowthAreaKey>('body');
+  const [selectedArea, setSelectedArea] = useState<GrowthAreaKey | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [gridSize, setGridSize] = useState({ width: 0, height: 0 });
 
@@ -137,21 +139,6 @@ export default function StatsScreen() {
   return (
     <Screen>
       <Text style={{ ...TYPOGRAPHY.display, color: COLORS.text, marginBottom: SPACE.md }}>Progress.</Text>
-      {plan ? <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
-        <Text accessibilityRole="header" style={planningStyles.heading}>Plan follow-through</Text>
-        <Text style={planningStyles.label}>Last 7 days</Text>
-        <Text style={planningStyles.text}>{plan.planned ? `${plan.completed} of ${plan.planned} complete` : 'No planned actions in this window.'}</Text>
-        {plan.unrecorded ? <Text style={planningStyles.muted}>{plan.unrecorded} unrecorded</Text> : null}
-        {plan.missed ? <Text style={planningStyles.muted}>{plan.missed} skipped</Text> : null}
-        {plan.partial ? <Text style={planningStyles.muted}>{plan.partial} partial</Text> : null}
-        {plan.excused ? <Text style={planningStyles.muted}>{plan.excused} excused or moved</Text> : null}
-        <Button label="Review goal outcomes" secondary onPress={() => router.push('/(tabs)/goals')} />
-      </View> : null}
-      {workoutCount > 0 ? <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
-        <Text accessibilityRole="header" style={planningStyles.heading}>Vitality records</Text>
-        <Text style={planningStyles.text}>{workoutCount} {workoutCount === 1 ? 'workout' : 'workouts'} recorded in the last 7 days</Text>
-      </View> : null}
-
       {error ? (
         <View style={{ marginBottom: SPACE.lg }}>
           <Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: SPACE.xs }}>
@@ -275,7 +262,7 @@ export default function StatsScreen() {
                           opacity: day.count > 0 ? heatOpacity(day.count) : 1,
                         }}
                       >
-                        <View />
+                        {day.rest ? <View pointerEvents="none" style={{ position: 'absolute', top: 5, right: 5, width: 8, height: 8, borderRadius: 4, borderWidth: 2, borderColor: day.count > 0 ? COLORS.ink : COLORS.cream }} /> : null}
                       </Pressable>
                     );
                   })}
@@ -321,7 +308,7 @@ export default function StatsScreen() {
                 <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>More</Text>
               </View>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xxs }}>
-                <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: COLORS.surface2, borderWidth: 1, borderColor: COLORS.creamMuted }} />
+                <View style={{ width: 8, height: 8, borderRadius: 4, borderWidth: 2, borderColor: COLORS.cream }} />
                 <Text style={{ color: COLORS.muted, fontSize: 12, fontFamily: 'GeistMono_400Regular' }}>Rest</Text>
               </View>
             </View>
@@ -329,20 +316,59 @@ export default function StatsScreen() {
         </View>
       ) : null}
 
+      {plan ? <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
+        <Text accessibilityRole="header" style={planningStyles.heading}>Plan follow-through</Text>
+        <Text style={planningStyles.label}>Last 7 days</Text>
+        <Text style={planningStyles.text}>{plan.planned ? `${plan.completed} of ${plan.planned} complete` : 'No planned actions in this window.'}</Text>
+        {plan.unrecorded ? <Text style={planningStyles.muted}>{plan.unrecorded} unrecorded</Text> : null}
+        {plan.missed ? <Text style={planningStyles.muted}>{plan.missed} skipped</Text> : null}
+        {plan.partial ? <Text style={planningStyles.muted}>{plan.partial} partial</Text> : null}
+        {plan.excused ? <Text style={planningStyles.muted}>{plan.excused} excused or moved</Text> : null}
+        <Button label="Review goal outcomes" secondary onPress={() => router.push('/(tabs)/goals')} />
+      </View> : null}
+      {workoutCount > 0 ? <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
+        <Text accessibilityRole="header" style={planningStyles.heading}>Vitality records</Text>
+        <Text style={planningStyles.text}>{workoutCount} {workoutCount === 1 ? 'workout' : 'workouts'} recorded in the last 7 days</Text>
+      </View> : null}
+
       {dimensions.some(dimension => dimension.goals.length || dimension.actions.length) ? (
         <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
           <Text accessibilityRole="header" style={planningStyles.heading}>Your dimensions</Text>
-          {dimensions.filter(dimension => dimension.goals.length || dimension.actions.length).map(dimension => (
-            <View key={dimension.id} style={planningStyles.stack}>
-              <Text style={planningStyles.label}>{dimension.label}</Text>
-              {dimension.goals.map(goal => (
-                <Button key={`goal:${goal.id}`} label={goal.title} accessibilityLabel={`Goal: ${goal.title}`} secondary onPress={() => router.push({ pathname: '/goal/[id]', params: { id: goal.id } })} />
-              ))}
-              {dimension.actions.map(action => (
-                <Button key={`action:${action.id}`} label={action.name} accessibilityLabel={`Action: ${action.name}`} secondary onPress={() => router.push({ pathname: '/habit/[id]', params: { id: action.id } })} />
-              ))}
-            </View>
-          ))}
+          {dimensions.filter(dimension => dimension.goals.length || dimension.actions.length).map((dimension, dimIdx) => {
+            const entries = [
+              ...dimension.goals.map(goal => ({
+                key: `goal:${goal.id}`,
+                title: goal.title,
+                detail: 'Goal',
+                status: goal.status,
+                onPress: () => router.push({ pathname: '/goal/[id]', params: { id: goal.id } }),
+              })),
+              ...dimension.actions.map(action => ({
+                key: `action:${action.id}`,
+                title: action.name,
+                detail: 'Action',
+                status: action.status,
+                onPress: () => router.push({ pathname: '/habit/[id]', params: { id: action.id } }),
+              })),
+            ];
+            return (
+              <View key={dimension.id} style={{ marginTop: dimIdx > 0 ? SPACE.sm : 0 }}>
+                <Text style={[planningStyles.label, { marginBottom: SPACE.xxs }]}>{dimension.label}</Text>
+                <View>
+                  {entries.map((entry, idx) => (
+                    <GoalLinkRow
+                      key={entry.key}
+                      title={entry.title}
+                      detail={entry.detail}
+                      status={entry.status}
+                      last={idx === entries.length - 1}
+                      onPress={entry.onPress}
+                    />
+                  ))}
+                </View>
+              </View>
+            );
+          })}
         </View>
       ) : null}
       {overview ? <Button label={showHistory ? 'Hide legacy area history' : 'Show legacy area history'} secondary onPress={() => setShowHistory(value => !value)} /> : null}
@@ -397,175 +423,120 @@ export default function StatsScreen() {
               : null}
           </View>
 
-          {/* Accessible monochrome pill tabs that scale naturally with Dynamic Type */}
-          <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: SPACE.xs }}>
+          <View style={{ gap: SPACE.xs }}>
             {areaRows.map(({ area, count, unselectedTone }) => {
-              const isSelected = area.key === selectedArea;
-              const pct = totalAreaCount > 0 ? Math.round((count / totalAreaCount) * 100) : 0;
+              const expanded = area.key === selectedArea;
               return (
-                <Pressable
-                  key={`tab-${area.key}`}
-                  accessibilityRole="tab"
-                  accessibilityLabel={`${area.label}, ${count} recorded${totalAreaCount > 0 ? `, ${pct} percent` : ''}`}
-                  accessibilityState={{ selected: isSelected }}
-                  haptic="selection"
-                  pressSize="control"
-                  onPress={() => setSelectedArea(area.key)}
-                  style={{
-                    flex: 1,
-                    flexShrink: 1,
-                    minHeight: 54,
-                    paddingVertical: SPACE.xs,
-                    paddingHorizontal: SPACE.xs,
-                    borderRadius: RADII.chip,
-                    backgroundColor: isSelected ? COLORS.selectedSurface : COLORS.surface2,
-                    borderWidth: isSelected ? 1.5 : 1,
-                    borderColor: isSelected ? COLORS.cream : COLORS.border,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: SPACE.xxs,
-                  }}
-                >
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: SPACE.xxs }}>
-                    <View
-                      style={{
-                        width: 7,
-                        height: 7,
-                        borderRadius: 3.5,
-                        backgroundColor: isSelected ? COLORS.cream : unselectedTone,
-                        opacity: isSelected ? 1 : 0.85,
-                      }}
-                    />
-                    <Text
-                      numberOfLines={2}
-                      style={{
-                        color: isSelected ? COLORS.cream : COLORS.text,
-                        fontFamily: isSelected ? 'Geist_600SemiBold' : 'Geist_400Regular',
-                        fontSize: 13,
-                        textAlign: 'center',
-                        flexShrink: 1,
-                      }}
-                    >
-                      {area.label}
-                    </Text>
-                  </View>
-                  <Text
-                    style={{
-                      color: isSelected ? COLORS.cream : COLORS.muted,
-                      fontFamily: 'GeistMono_500Medium',
-                      fontSize: 12,
-                      textAlign: 'center',
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {totalAreaCount > 0 ? `${count} · ${pct}%` : `${count}`}
-                  </Text>
-                </Pressable>
+                <View key={area.key} style={{ borderRadius: RADII.chip, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2 }}>
+                  <Pressable accessibilityLabel={area.label + ', ' + activityLabel(count)} accessibilityState={{ expanded }}
+                    onPress={() => setSelectedArea(expanded ? null : area.key)} haptic="selection"
+                    style={{ minHeight: 48, padding: SPACE.sm, alignItems: 'center', flexDirection: 'row', gap: SPACE.xs }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: unselectedTone }} />
+                    <Text style={{ ...TYPOGRAPHY.body, flex: 1, color: COLORS.text }}>{area.label}</Text>
+                    <Text style={{ ...TYPOGRAPHY.label, color: COLORS.muted }}>{count}</Text>
+                    <PrototypeIcon name={expanded ? 'up' : 'down'} size={17} color={COLORS.muted} />
+                  </Pressable>
+                  <AccordionBody open={expanded}>
+                    {expanded ? <View style={{ paddingHorizontal: SPACE.sm, paddingBottom: SPACE.sm }}>
+                      <View style={{ flexDirection: 'row', marginBottom: SPACE.xxs }}>
+                        <View
+                          style={{
+                            paddingHorizontal: SPACE.sm,
+                            paddingVertical: SPACE.xxs,
+                            borderRadius: RADII.pill,
+                            backgroundColor: COLORS.surface2,
+                            borderWidth: 1,
+                            borderColor: COLORS.border,
+                          }}
+                        >
+                          <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                            {activeAttribute
+                              ? momentumLabel(activeAttribute.momentum, activeAttribute.status, activeAttribute.paused)
+                              : 'Calibrating'}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {activeAttribute ? (() => {
+                        const otherNotesAndEntries = Math.max(0, activeAttribute.recorded - activeAttribute.completed - activeAttribute.milestones);
+                        const cleanMix = evidenceMix({
+                          completed: activeAttribute.completed,
+                          notes: otherNotesAndEntries,
+                          milestones: activeAttribute.milestones,
+                        });
+                        recordInvariantCheck(
+                          `triad_sum:${activeAreaMeta.key}`,
+                          cleanMix.total === activeAttribute.recorded,
+                          `expected=${activeAttribute.recorded} actual=${cleanMix.total}`,
+                        );
+                        const visibleSegments = cleanMix.segments.filter(segment => segment.value > 0);
+                        const recentWeek = evidenceMovedThisWeek(activeAttribute.recentItems, today);
+                        return (
+                          <View style={{ marginTop: SPACE.xs }}>
+                            <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginBottom: SPACE.xxs }}>
+                              {activityLabel(activeAttribute.recorded)}
+                            </Text>
+                            <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
+                              {momentumDescription(activeAttribute.momentum, activeAttribute.status, activeAttribute.activeDays, activeAttribute.activeWeeks)}
+                            </Text>
+                            {activeAttribute.status !== 'Calibrated' ? (
+                              <View style={{ marginTop: SPACE.sm }}>
+                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: SPACE.xs }}>
+                                  <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
+                                    Rhythm baseline
+                                  </Text>
+                                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
+                                    Day {Math.min(5, activeAttribute.activeDays)} of 5
+                                  </Text>
+                                </View>
+                                <MotionProgress progress={Math.min(1, activeAttribute.activeDays / 5)} color={COLORS.text} />
+                              </View>
+                            ) : null}
+                            {cleanMix.total > 0 ? (
+                              <>
+                                <Text style={{ ...kicker, marginTop: SPACE.md, marginBottom: SPACE.xs }}>Activity breakdown</Text>
+                                <View
+                                  accessibilityLabel={`Activity breakdown: ${visibleSegments.map(item => `${item.label} ${item.value}`).join(', ')}`}
+                                  style={{ height: 8, flexDirection: 'row', overflow: 'hidden', borderRadius: RADII.pill, backgroundColor: COLORS.border }}
+                                >
+                                  {visibleSegments.map(segment => segment.share > 0 ? (
+                                    <View
+                                      key={segment.key}
+                                      style={{ width: `${segment.share * 100}%`, height: '100%', backgroundColor: COLORS.text, opacity: activityOpacity(segment.key) }}
+                                    />
+                                  ) : null)}
+                                </View>
+                                {visibleSegments.map(segment => (
+                                  <View key={segment.key} style={{ flexDirection: 'row', alignItems: 'center', marginTop: SPACE.xs }}>
+                                    <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: SPACE.xs, backgroundColor: COLORS.text, opacity: activityOpacity(segment.key) }} />
+                                    <Text style={{ flex: 1, color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{segment.label}</Text>
+                                    <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{segment.value}</Text>
+                                  </View>
+                                ))}
+                              </>
+                            ) : null}
+                            <Text style={{ ...kicker, marginTop: SPACE.lg, marginBottom: SPACE.xs }}>This week</Text>
+                            {recentWeek.length ? recentWeek.map((item, itemIndex) => (
+                              <View key={`${item.date}-${item.name}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: SPACE.xxs }}>
+                                <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1, marginRight: SPACE.sm }}>{item.name}</Text>
+                                <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{friendlyDate(item.date)}</Text>
+                              </View>
+                            )) : (
+                              <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>
+                                {activeAttribute.recorded === 0
+                                  ? 'No records yet.'
+                                  : 'Nothing recorded in the last seven days. Your earlier history is still here.'}
+                              </Text>
+                            )}
+                          </View>
+                        );
+                      })() : null}
+                    </View> : null}
+                  </AccordionBody>
+                </View>
               );
             })}
           </View>
-
-          <View style={{ height: 1, backgroundColor: COLORS.border, marginVertical: SPACE.md }} />
-
-          {/* Selected area detail panel */}
-          <MotionItem key={activeAreaMeta.key} variant="rise">
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: SPACE.xs }}>
-              <Text style={{ color: COLORS.text, fontFamily: 'InstrumentSerif_400Regular', fontSize: 28, lineHeight: 34, flexShrink: 1 }}>
-                {activeAreaMeta.label}
-              </Text>
-              <View
-                style={{
-                  paddingHorizontal: SPACE.sm,
-                  paddingVertical: SPACE.xxs,
-                  borderRadius: RADII.pill,
-                  backgroundColor: COLORS.surface2,
-                  borderWidth: 1,
-                  borderColor: COLORS.border,
-                }}
-              >
-                <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
-                  {activeAttribute
-                    ? momentumLabel(activeAttribute.momentum, activeAttribute.status, activeAttribute.paused)
-                    : 'Calibrating'}
-                </Text>
-              </View>
-            </View>
-
-            {activeAttribute ? (() => {
-              const otherNotesAndEntries = Math.max(0, activeAttribute.recorded - activeAttribute.completed - activeAttribute.milestones);
-              const cleanMix = evidenceMix({
-                completed: activeAttribute.completed,
-                notes: otherNotesAndEntries,
-                milestones: activeAttribute.milestones,
-              });
-              recordInvariantCheck(
-                `triad_sum:${activeAreaMeta.key}`,
-                cleanMix.total === activeAttribute.recorded,
-                `expected=${activeAttribute.recorded} actual=${cleanMix.total}`,
-              );
-              const visibleSegments = cleanMix.segments.filter(segment => segment.value > 0);
-              const recentWeek = evidenceMovedThisWeek(activeAttribute.recentItems, today);
-              return (
-                <View style={{ marginTop: SPACE.xs }}>
-                  <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginBottom: SPACE.xxs }}>
-                    {activityLabel(activeAttribute.recorded)}
-                  </Text>
-                  <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20 }}>
-                    {momentumDescription(activeAttribute.momentum, activeAttribute.status, activeAttribute.activeDays, activeAttribute.activeWeeks)}
-                  </Text>
-                  {activeAttribute.status !== 'Calibrated' ? (
-                    <View style={{ marginTop: SPACE.sm }}>
-                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: SPACE.xs }}>
-                        <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
-                          Rhythm baseline
-                        </Text>
-                        <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_500Medium', fontSize: 12 }}>
-                          Day {Math.min(5, activeAttribute.activeDays)} of 5
-                        </Text>
-                      </View>
-                      <MotionProgress progress={Math.min(1, activeAttribute.activeDays / 5)} color={COLORS.text} />
-                    </View>
-                  ) : null}
-                  {cleanMix.total > 0 ? (
-                    <>
-                      <Text style={{ ...kicker, marginTop: SPACE.md, marginBottom: SPACE.xs }}>Activity breakdown</Text>
-                      <View
-                        accessibilityLabel={`Activity breakdown: ${visibleSegments.map(item => `${item.label} ${item.value}`).join(', ')}`}
-                        style={{ height: 8, flexDirection: 'row', overflow: 'hidden', borderRadius: RADII.pill, backgroundColor: COLORS.border }}
-                      >
-                        {visibleSegments.map(segment => segment.share > 0 ? (
-                          <View
-                            key={segment.key}
-                            style={{ width: `${segment.share * 100}%`, height: '100%', backgroundColor: COLORS.text, opacity: activityOpacity(segment.key) }}
-                          />
-                        ) : null)}
-                      </View>
-                      {visibleSegments.map(segment => (
-                        <View key={segment.key} style={{ flexDirection: 'row', alignItems: 'center', marginTop: SPACE.xs }}>
-                          <View style={{ width: 8, height: 8, borderRadius: 4, marginRight: SPACE.xs, backgroundColor: COLORS.text, opacity: activityOpacity(segment.key) }} />
-                          <Text style={{ flex: 1, color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 13 }}>{segment.label}</Text>
-                          <Text style={{ color: COLORS.text, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{segment.value}</Text>
-                        </View>
-                      ))}
-                    </>
-                  ) : null}
-                  <Text style={{ ...kicker, marginTop: SPACE.lg, marginBottom: SPACE.xs }}>This week</Text>
-                  {recentWeek.length ? recentWeek.map((item, itemIndex) => (
-                    <View key={`${item.date}-${item.name}-${itemIndex}`} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: SPACE.xxs }}>
-                      <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', flex: 1, marginRight: SPACE.sm }}>{item.name}</Text>
-                      <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>{friendlyDate(item.date)}</Text>
-                    </View>
-                  )) : (
-                    <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular' }}>
-                      {activeAttribute.recorded === 0
-                        ? 'No records yet.'
-                        : 'Nothing recorded in the last seven days. Your earlier history is still here.'}
-                    </Text>
-                  )}
-                </View>
-              );
-            })() : null}
-          </MotionItem>
         </View>
       ) : null}
 

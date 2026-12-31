@@ -1,9 +1,10 @@
-import { TextStyle, ViewStyle } from 'react-native';
+import { TextStyle, View, ViewStyle } from 'react-native';
 import { COLORS } from '../theme/colors';
 import { RADII } from '../theme/radii';
 import { TYPOGRAPHY } from '../theme/typography';
 import { AppText as Text } from './AppText';
 import { Pressable } from './Pressable';
+import { DotLoader } from './DotLoader';
 
 export function Button({
   label,
@@ -12,6 +13,7 @@ export function Button({
   secondary = false,
   dark = false,
   disabled = false,
+  busy = false,
   style,
   textStyle,
 }: {
@@ -21,10 +23,11 @@ export function Button({
   secondary?: boolean;
   dark?: boolean;
   disabled?: boolean;
+  busy?: boolean;
   style?: ViewStyle;
   textStyle?: TextStyle;
 }) {
-  const backgroundColor = disabled
+  const backgroundColor = disabled || busy
     ? secondary
       ? COLORS.surface
       : COLORS.surface2
@@ -46,7 +49,8 @@ export function Button({
   return (
     <Pressable
       accessibilityLabel={accessibilityLabel ?? label}
-      disabled={disabled}
+      disabled={disabled || busy}
+      accessibilityState={{ busy }}
       onPress={onPress}
       style={[{
         minHeight: 48,
@@ -57,10 +61,13 @@ export function Button({
         borderWidth,
         borderColor,
         paddingHorizontal: 20,
-        opacity: disabled ? 0.45 : 1,
+        opacity: disabled && !busy ? 0.45 : 1,
       }, style]}
     >
-      <Text style={[{ ...TYPOGRAPHY.button, color: textColor }, textStyle]}>{label}</Text>
+      {busy ? <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <DotLoader color={COLORS.text} />
+        <Text style={[{ ...TYPOGRAPHY.button, color: COLORS.text, flexShrink: 1 }, textStyle]}>{label}</Text>
+      </View> : <Text style={[{ ...TYPOGRAPHY.button, color: textColor }, textStyle]}>{label}</Text>}
     </Pressable>
   );
 }

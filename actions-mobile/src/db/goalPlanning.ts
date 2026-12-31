@@ -6,6 +6,7 @@ import type { DocumentRecord } from './repositories';
 import { getDatabase, markSnapshotDirty, SQLiteRepository } from './sqlite';
 
 export type Dimension = DocumentRecord & { label: string; archived?: boolean };
+export type GoalObservationSource = 'self_reported' | 'workout_link';
 export type GoalObservation = DocumentRecord & {
   goalId: string;
   localDate: string;
@@ -13,7 +14,21 @@ export type GoalObservation = DocumentRecord & {
   text: string;
   value?: number;
   unit?: string;
+  source?: GoalObservationSource;
+  correctionOf?: string;
+  editedAt?: string;
+  retracted?: boolean;
 };
+
+export function activeObservations(list: readonly GoalObservation[]): GoalObservation[] {
+  const superseded = new Set(list.flatMap(item => (item.correctionOf && !item.retracted ? [item.correctionOf] : [])));
+  return list.filter(item => !item.retracted && !superseded.has(item.id));
+}
+
+export function observationSourceLabel(item: Pick<GoalObservation, 'source' | 'correctionOf' | 'editedAt'>): string {
+  const base = item.source === 'workout_link' ? 'Workout link' : 'Self-reported';
+  return item.correctionOf || item.editedAt ? `${base} · Edited` : base;
+}
 
 export const dimensionsRepository = new SQLiteRepository<Dimension>('dimensions');
 export const observationsRepository = new SQLiteRepository<GoalObservation>('goalObservations', 'id', [

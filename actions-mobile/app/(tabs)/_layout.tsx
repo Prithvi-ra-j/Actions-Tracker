@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../../src/theme/colors';
 import { DURATION, MOTION_EASING, SPRING } from '../../src/theme/motion';
-import { useMotionPreference } from '../../src/theme/MotionPreference';
 import { RADII } from '../../src/theme/radii';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
@@ -56,9 +55,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
   const insets = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const compact = width < 360;
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const bodySection = useBodySection();
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [itemsWidths, setItemsWidths] = useState({ root: 0, vitality: 0 });
@@ -266,7 +263,7 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
           >
             {items.map((item, index) => {
               const selected = index === activeIndex;
-              const label = (compact || fontScale >= 1.35) && item.key === 'stats' ? 'Stats' : item.title;
+              const label = item.key === 'stats' && (width < 430 || fontScale >= 1.2) ? 'Stats' : item.title;
               return (
                 <View key={item.key} style={{ flex: 1, minWidth: 0 }}>
                   <Pressable
@@ -289,10 +286,10 @@ function FloatingTabBar({ state, emitter, navigateToTab, menuOpen, setMenuOpen, 
                   >
                     {item.key === 'more' && !reduceMotion ? (
                       <Animated.View style={moreRotateStyle}>
-                        <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.disabledText} />
+                        <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.disabledText} />
                       </Animated.View>
                     ) : (
-                      <PrototypeIcon name={item.icon} size={19} active={selected} color={selected ? COLORS.cream : COLORS.disabledText} />
+                      <PrototypeIcon name={item.icon} size={19} color={selected ? COLORS.cream : COLORS.disabledText} />
                     )}
                     <Text
                       numberOfLines={fontScale >= 1.35 ? 2 : 1}
@@ -341,9 +338,7 @@ export default function TabLayout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
   const [barHeight, setBarHeight] = useState(0);
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const overlayOpen = menuOpen || quickLogOpen;
   const depthStyle = useAnimatedStyle(() => ({
     transform: [{ scale: reduceMotion ? 1 : withSpring(overlayOpen ? 0.968 : 1, SPRING.sheet) }],
@@ -404,9 +399,7 @@ function MoreMenu({ visible, bottom, onClose }: { visible: boolean; bottom: numb
   const pathname = usePathname();
   const { height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   if (!visible) return null;
   const bottomPadding = Math.max(bottom, 76) + 10;
   return (

@@ -2,7 +2,6 @@ import { useEffect } from 'react';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { COLORS } from '../theme/colors';
 import { SPRING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { Pressable } from './Pressable';
 
 /**
@@ -20,9 +19,7 @@ export function Toggle({
   disabled?: boolean;
   accessibilityLabel: string;
 }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const knobX = useSharedValue(value ? 20 : 0);
 
   useEffect(() => {

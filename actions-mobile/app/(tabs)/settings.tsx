@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Modal, Platform, ScrollView, Share, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -13,19 +13,19 @@ import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import {
-  habitsRepository,
-  occurrencesRepository,
   settingsRepository,
 } from '../../src/db/launchRepositories';
+import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, syncHabitReminders } from '../../src/native/notifications';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
 import { Pressable } from '../../src/ui/Pressable';
+import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
+import { TimeWheelField } from '../../src/ui/TimeWheelField';
 import { Toggle } from '../../src/ui/Toggle';
 import { LAST_CRASH_KEY } from '../../src/ui/ErrorBoundary';
-import { useMotionPreference } from '../../src/theme/MotionPreference';
-import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
+import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase, subscribeToDatabaseChanges } from '../../src/db/sqlite';
 import {
   captureDatabaseSnapshot,
   createDatabaseBackup,
@@ -42,6 +42,7 @@ import { summarizeFunnelLog } from '../../src/db/funnelLog';
 import { summarizeFlightLog } from '../../src/core/flightRecorder';
 import { shareDiagnosticBundle, wipeFlightLog } from '../../src/db/flightRecorderStorage';
 import { HomeWidgetPreview } from '../../src/ui/ShareCardPreview';
+import { supportsTodayWidget } from '../../src/native/todayWidget';
 
 export default function SettingsScreen() {
   const [haptics, setHaptics] = useState(true);
@@ -66,26 +67,37 @@ export default function SettingsScreen() {
   const erasePending = useRef(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
-  const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
-  const { liteMotion, setLiteMotion } = useMotionPreference();
+  const inDemoDb = useSyncExternalStore(subscribeToDatabaseChanges, isUsingDemoDatabase);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
   const buildNumber = Constants.expoConfig?.android?.versionCode ?? Constants.expoConfig?.ios?.buildNumber ?? 'dev';
   const [widgetData, setWidgetData] = useState({
-    habitName: 'Morning walk',
+    habitName: 'Loading today’s plan…',
     completedToday: 0,
-    scheduledToday: 1,
+    scheduledToday: 0,
     weekCompleted: [false, false, false, false, false, false, false],
   });
   const insets = useSafeAreaInsets();
 
   useFocusEffect(useCallback(() => {
     setFlightStats(summarizeFlightLog());
+    setSeedMessage(null);
   }, []));
 
+  useEffect(() => subscribeToDatabaseChanges(() => {
+    setEraseArmed(false);
+    setImportOpen(false);
+    setPendingImport(null);
+    setImportText('');
+    setBackupMessage(null);
+  }), []);
+
   useEffect(() => {
-    settingsRepository.getById('hapticsEnabled').then(record => setHaptics(record?.value !== false));
-    Promise.all([settingsRepository.getById('remindersEnabled'), getScheduledHabitReminders(), settingsRepository.getById('quietHours'), listDatabaseSnapshots(), settingsRepository.getById(LAST_CRASH_KEY)])
-      .then(([record, scheduled, quiet, snapshots, crash]) => {
+    let active = true;
+    Promise.all([settingsRepository.getById('remindersEnabled'), getScheduledHabitReminders(), settingsRepository.getById('quietHours'), inDemoDb ? [] : listDatabaseSnapshots(), settingsRepository.getById(LAST_CRASH_KEY), settingsRepository.getById('hapticsEnabled')])
+      .then(([record, scheduled, quiet, snapshots, crash, hapticsRecord]) => {
+        if (!active) return;
+        setHaptics(hapticsRecord?.value !== false);
         setReminders(record ? record.value === true : scheduled.length > 0);
         const hours = quiet?.value && typeof quiet.value === 'object' ? quiet.value as { start?: string; end?: string } : {};
         setQuietStart(hours.start ?? '22:00');
@@ -94,25 +106,40 @@ export default function SettingsScreen() {
         setSnapshotFiles(snapshots);
         setLastCrash(crash?.value && typeof crash.value === 'object' ? crash.value as Record<string, unknown> : null);
       })
-      .catch(() => setReminderError('Could not load reminder settings.'));
-    Promise.all([habitsRepository.getAll(), occurrencesRepository.getAll()])
-      .then(([habits, occurrences]) => {
-        const today = localDateStr();
-        const metrics = computeTodayMetrics(habits, occurrences, today);
+      .catch(() => { if (active) setReminderError('Could not load reminder settings.'); });
+    return () => { active = false; };
+  }, [inDemoDb]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    const today = localDateStr();
+    void syncAndSettleHabitOccurrences(today)
+      .then(({ habits, occurrences, restDates }) => {
+        if (!active || inDemoDb !== isUsingDemoDatabase()) return;
+        const restDay = restDates.has(today);
+        const metrics = computeTodayMetrics(habits, occurrences, today, restDay);
         const weekCompleted = Array.from({ length: 7 }, (_, i) => {
           const day = subtractDays(today, 6 - i);
           return occurrences.some(o => o.scheduledFor === day && o.status === 'completed');
         });
         setWidgetData({
-          habitName: metrics.nextHabit?.name
+          habitName: restDay ? 'Rest day' : metrics.nextHabit?.name
             ?? (metrics.allDone ? 'All done' : habits.some(habit => habit.status === 'active') ? 'No open check-ins today' : 'Add a habit'),
           completedToday: metrics.completedCount,
           scheduledToday: metrics.scheduledCount,
           weekCompleted,
         });
       })
-      .catch(() => undefined);
-  }, []);
+      .catch(() => {
+        if (active) setWidgetData({
+          habitName: 'Could not load today’s plan',
+          completedToday: 0,
+          scheduledToday: 0,
+          weekCompleted: [false, false, false, false, false, false, false],
+        });
+      });
+    return () => { active = false; };
+  }, [inDemoDb]));
 
   async function toggleHaptics(value: boolean) {
     setHaptics(value);
@@ -150,7 +177,7 @@ export default function SettingsScreen() {
 
   async function saveQuietHours(start = quietStart, end = quietEnd) {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(start) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(end)) {
-      setQuietError('Use 24-hour times such as 22:00.');
+      setQuietError('Choose a valid start and end time.');
       return;
     }
     try {
@@ -166,10 +193,11 @@ export default function SettingsScreen() {
   }
 
   async function backupNow() {
+    if (backupBusy || isUsingDemoDatabase()) return;
     setBackupBusy(true);
     setBackupMessage(null);
     try {
-      await createDatabaseBackup(await getDatabase());
+      await createDatabaseBackup(await getDatabase(MAIN_DB_NAME));
       const snapshots = await listDatabaseSnapshots();
       setBackupCount(snapshots.length);
       setSnapshotFiles(snapshots);
@@ -186,9 +214,8 @@ export default function SettingsScreen() {
     setSeeding(true);
     setSeedMessage(null);
     try {
-      const result = await seedThirtyDaySampleData();
-      setInDemoDb(true);
-      setSeedMessage(`Opened isolated demo DB (${result.days} days: ${result.habits} habits, ${result.workouts} workouts, ${result.meals} meals). Real data and backups are untouched.`);
+      await seedThirtyDaySampleData();
+      setSeedMessage('Opened your demo database.');
     } catch {
       setSeedMessage('Could not load sample data. Please try again.');
     } finally {
@@ -198,13 +225,19 @@ export default function SettingsScreen() {
 
   async function exitDemoDatabase() {
     if (!__DEV__ || seeding || backupBusy) return;
-    await setActiveDatabase(MAIN_DB_NAME);
-    setInDemoDb(false);
-    notifyActivityChanged();
-    setSeedMessage('Returned to your real database.');
+    setSeeding(true);
+    try {
+      await setActiveDatabase(MAIN_DB_NAME);
+      setSeedMessage('Returned to your real database.');
+    } catch {
+      setSeedMessage('Could not open your real database. Try again.');
+    } finally {
+      setSeeding(false);
+    }
   }
 
   function previewImportFromText() {
+    if (isUsingDemoDatabase()) return;
     setImportError(null);
     try {
       const snapshot = parseBackupPayload(importText);
@@ -215,8 +248,10 @@ export default function SettingsScreen() {
   }
 
   async function previewImportFromSnapshot(uri: string) {
+    if (isUsingDemoDatabase()) return;
     setImportError(null);
     const snapshot = await readDatabaseSnapshot(uri);
+    if (isUsingDemoDatabase()) return;
     if (!snapshot) {
       setImportError('That saved snapshot could not be read.');
       return;
@@ -225,14 +260,12 @@ export default function SettingsScreen() {
   }
 
   async function confirmImport() {
-    if (!pendingImport || backupBusy) return;
+    if (!pendingImport || backupBusy || isUsingDemoDatabase()) return;
     setBackupBusy(true);
     setImportError(null);
     setBackupMessage(null);
     try {
-      await setActiveDatabase(MAIN_DB_NAME);
-      setInDemoDb(false);
-      await importBackupPayload(await getDatabase(), pendingImport.snapshot);
+      await importBackupPayload(await getDatabase(MAIN_DB_NAME), pendingImport.snapshot);
       await syncHabitReminders().catch(() => undefined);
       notifyActivityChanged();
       const snapshots = await listDatabaseSnapshots();
@@ -250,13 +283,13 @@ export default function SettingsScreen() {
   }
 
   async function eraseEverything() {
-    if (erasePending.current || backupBusy || exporting || inDemoDb) return;
+    if (erasePending.current || backupBusy || exporting || isUsingDemoDatabase()) return;
     erasePending.current = true;
     setBackupBusy(true);
     setBackupMessage(null);
     try {
       await wipeFlightLog();
-      await eraseSavedData(await getDatabase());
+      await eraseSavedData(await getDatabase(MAIN_DB_NAME));
       await cancelHabitReminders();
       notifyActivityChanged();
       setBackupCount(0);
@@ -274,10 +307,11 @@ export default function SettingsScreen() {
   }
 
   async function exportData() {
+    const isDemoExport = isUsingDemoDatabase();
     setExporting(true);
     try {
       const payload = await captureDatabaseSnapshot(await getDatabase());
-      const uri = `${FileSystem.documentDirectory}actions-tracker-export.json`;
+      const uri = `${FileSystem.documentDirectory}${isDemoExport ? 'actions-demo-export.json' : 'actions-tracker-export.json'}`;
       await FileSystem.writeAsStringAsync(uri, JSON.stringify(payload, null, 2));
       await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Export Actions data' });
     } catch {
@@ -385,15 +419,9 @@ export default function SettingsScreen() {
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 16 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Quiet hours</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, lineHeight: 18, marginTop: 4, marginBottom: 10 }}>Reminders inside this window stay silent.</Text>
-        <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>Start</Text>
-            <TextInput value={quietStart} onChangeText={value => { setQuietStart(value); if (quietError) setQuietError(null); }} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours start time" placeholder="22:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: quietError ? COLORS.danger : COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 6 }}>End</Text>
-            <TextInput value={quietEnd} onChangeText={value => { setQuietEnd(value); if (quietError) setQuietError(null); }} maxLength={5} keyboardType="numbers-and-punctuation" accessibilityLabel="Quiet hours end time" placeholder="07:00" placeholderTextColor={COLORS.muted} style={{ minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: quietError ? COLORS.danger : COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 12 }} />
-          </View>
+        <View style={{ flexDirection: 'row', gap: SPACE.xs }}>
+          <TimeWheelField label="Start" title="Quiet hours start" value={quietStart} style={{ flex: 1, minWidth: 0 }} onChange={value => { setQuietStart(value); setQuietError(null); }} />
+          <TimeWheelField label="End" title="Quiet hours end" value={quietEnd} style={{ flex: 1, minWidth: 0 }} onChange={value => { setQuietEnd(value); setQuietError(null); }} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 }}>
           {([
@@ -434,34 +462,28 @@ export default function SettingsScreen() {
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Feel</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, paddingHorizontal: 14, marginBottom: 16 }}>
-        <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
+        <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <View style={{ flex: 1, paddingRight: 10 }}>
             <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Haptics</Text>
             <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>Subtle ticks on taps and wins</Text>
           </View>
           <Toggle accessibilityLabel="Haptics" value={haptics} onValueChange={toggleHaptics} />
         </View>
-        <View style={{ minHeight: 64, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular', fontSize: 15 }}>Lite motion</Text>
-            <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 2 }}>Reduces springs & transitions inside Actions</Text>
-          </View>
-          <Toggle accessibilityLabel="Lite motion" value={liteMotion} onValueChange={setLiteMotion} />
-        </View>
       </View>
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_500Medium', fontSize: 12, textTransform: 'uppercase', marginBottom: 8 }}>Data</Text>
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 10 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>On-device backup</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12 }}>{inDemoDb ? 'Disabled in demo mode. Switch back to your real database to back up.' : backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this\u00A0device`}</Text>
-        <Button label={backupBusy ? 'Working…' : 'Back up now'} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
-        <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy} /></View>
+        <Button label={backupBusy ? 'Working…' : 'Back up now'} busy={backupBusy && !importOpen && !eraseArmed} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
+        <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy || inDemoDb || seeding} /></View>
         {backupMessage ? <Text accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10, lineHeight: 19 }}>{backupMessage}</Text> : null}
       </View>
-      <Button label={exporting ? 'Preparing export...' : 'Export my data'} onPress={exportData} disabled={exporting || backupBusy} />
+      <Button label={exporting ? 'Preparing export…' : inDemoDb ? 'Export demo data' : 'Export my data'} busy={exporting} onPress={exportData} disabled={exporting || backupBusy || seeding} />
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
-        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Widget preview</Text>
+        <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Home screen widget preview</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
-          {inDemoDb ? 'Preview rendered from the active demo database.' : 'Preview rendered from your local Today records.'}
+          {supportsTodayWidget() ? 'Long-press your home screen, choose Widgets, then add Actions Today.' : 'The Android home screen widget is available in a native Actions build.'}
+          {inDemoDb ? ' This preview uses demo data.' : ''}
         </Text>
         <HomeWidgetPreview {...widgetData} />
       </View>
@@ -474,7 +496,12 @@ export default function SettingsScreen() {
         <View style={{ marginTop: 8 }}>
           <Button label="Report a bug / feedback" secondary onPress={() => void sendBugReport()} />
         </View>
-        <View style={{ borderTopWidth: 1, borderTopColor: COLORS.border, marginTop: 14, paddingTop: 12 }}>
+        <Pressable accessibilityLabel="Diagnostics" accessibilityState={{ expanded: diagnosticsOpen }} onPress={() => setDiagnosticsOpen(open => !open)}
+          style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACE.xs }}>
+          <Text style={{ ...TYPOGRAPHY.body, color: COLORS.text }}>Diagnostics</Text>
+          <PrototypeIcon name={diagnosticsOpen ? 'up' : 'down'} size={18} color={COLORS.muted} />
+        </Pressable>
+        {diagnosticsOpen ? <View style={{ gap: SPACE.xs }}>
           <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 14 }}>Diagnostic flight recorder (local)</Text>
           <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 4, marginBottom: 10, fontVariant: ['tabular-nums'] }}>
             {flightStats.totalEvents} events · {flightStats.rageTaps.length} rage taps · {flightStats.failedBackendOps} backend fails · {flightStats.invariantsFailed.length} invariant warns
@@ -485,7 +512,6 @@ export default function SettingsScreen() {
             </View>
             <Button label="Clear" secondary onPress={() => void clearDiagnosticLog()} />
           </View>
-        </View>
         {lastCrash ? (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
             <View style={{ flex: 1 }}>
@@ -494,6 +520,8 @@ export default function SettingsScreen() {
             <Button label="Clear" secondary onPress={() => void clearLastCrash()} />
           </View>
         ) : null}
+        {__DEV__ ? <Button label="Open repository diagnostics" onPress={() => router.push('/debug')} secondary /> : null}
+        </View> : null}
       </View>
       {__DEV__ ? (
         <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
@@ -501,7 +529,7 @@ export default function SettingsScreen() {
           <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 4, marginBottom: 12, lineHeight: 20 }}>
             Runs in a separate demo database so your real data and 7-day backups are never touched.
           </Text>
-          <Button label={seeding ? 'Loading sample data…' : inDemoDb ? 'Reseed demo database' : 'Open demo database'} secondary onPress={() => void loadSampleData()} disabled={seeding || backupBusy} />
+          {!inDemoDb ? <Button label={seeding ? 'Opening demo…' : 'Open demo database'} busy={seeding} secondary onPress={() => void loadSampleData()} disabled={seeding || backupBusy} /> : null}
           {inDemoDb ? (
             <View style={{ marginTop: 8 }}>
               <Button label="Return to real data" onPress={() => void exitDemoDatabase()} disabled={seeding || backupBusy} />
@@ -513,7 +541,7 @@ export default function SettingsScreen() {
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Erase everything</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginVertical: 8, lineHeight: 20 }}>This permanently removes records and snapshots stored by Actions. Copies you already saved or shared are kept by their destination.</Text>
-        {eraseArmed ? (
+        {eraseArmed && !inDemoDb ? (
           <View style={{ gap: 8 }}>
             <HoldToConfirm label="Hold to erase all data" destructive onConfirm={() => void eraseEverything()} />
             <Button label="Cancel" secondary disabled={backupBusy} onPress={() => setEraseArmed(false)} />
@@ -523,20 +551,15 @@ export default function SettingsScreen() {
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text style={{ color: COLORS.text, fontFamily: 'Geist_600SemiBold', fontSize: 16 }}>Privacy & food data licenses</Text>
         <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', marginTop: 6, lineHeight: 20 }}>
-          Your habits, workouts, and notes stay in SQLite on this device with no account or analytics server. Only optional online food search in Body → Fuel contacts Open Food Facts (ODbL open-data license) to fetch verified per-100\u00A0g nutrition values. Built-in Hinglish suggestions are name-only and never invent numbers.
+          Your habits, workouts, and notes stay on this device. Optional online food search in Vitality → Fuel uses Open Food Facts (ODbL open-data license) for per-100\u00A0g nutrition values. Built-in Hinglish suggestions provide food names.
         </Text>
       </View>
-      {__DEV__ ? (
-        <View style={{ marginTop: 12 }}>
-          <Button label="Open diagnostics" onPress={() => router.push('/debug')} secondary />
-        </View>
-      ) : null}
       <View style={{ marginTop: 16, alignItems: 'center' }}>
         <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12 }}>
           Actions {appVersion} (build {buildNumber})
         </Text>
       </View>
-      <Modal visible={importOpen} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!backupBusy) { setImportOpen(false); setPendingImport(null); } }}>
+      <Modal visible={importOpen && !inDemoDb} transparent animationType="fade" statusBarTranslucent onRequestClose={() => { if (!backupBusy) { setImportOpen(false); setPendingImport(null); } }}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: COLORS.overlay }}>
           <View accessibilityViewIsModal style={{ backgroundColor: COLORS.surface, borderTopLeftRadius: RADII.sheet, borderTopRightRadius: RADII.sheet, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: SPACE.lg, paddingTop: SPACE.lg, paddingBottom: Math.max(insets.bottom, SPACE.lg), maxHeight: '85%' }}>
             <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -559,7 +582,7 @@ export default function SettingsScreen() {
                   </View>
                   {importError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>{importError}</Text> : null}
                   <View style={{ gap: SPACE.sm }}>
-                    <Button label={backupBusy ? 'Importing…' : 'Import & replace'} disabled={backupBusy} onPress={() => void confirmImport()} />
+                    <Button label={backupBusy ? 'Importing…' : 'Import & replace'} busy={backupBusy} disabled={backupBusy} onPress={() => void confirmImport()} />
                     <Button label="Back" secondary disabled={backupBusy} onPress={() => setPendingImport(null)} />
                   </View>
                 </>

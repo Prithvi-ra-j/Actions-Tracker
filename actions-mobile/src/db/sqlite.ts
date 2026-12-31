@@ -5,31 +5,53 @@ import { migrateDatabase } from './migrations';
 export const MAIN_DB_NAME = 'actions-tracker.db';
 export const DEMO_DB_NAME = 'actions-demo.db';
 
-let activeDbName = MAIN_DB_NAME;
-let databasePromise: Promise<SQLite.SQLiteDatabase> | null = null;
+type DatabaseName = typeof MAIN_DB_NAME | typeof DEMO_DB_NAME;
+let activeDbName: DatabaseName = MAIN_DB_NAME;
+const databases = new Map<DatabaseName, Promise<SQLite.SQLiteDatabase>>();
+const databaseListeners = new Set<() => void>();
+const mainWriteListeners = new Set<() => void>();
+let switchQueue: Promise<unknown> = Promise.resolve();
 
 export function isUsingDemoDatabase(): boolean {
   return activeDbName === DEMO_DB_NAME;
 }
 
-export async function setActiveDatabase(name: typeof MAIN_DB_NAME | typeof DEMO_DB_NAME): Promise<SQLite.SQLiteDatabase> {
-  if (activeDbName !== name) {
-    activeDbName = name;
-    databasePromise = null;
-  }
-  return getDatabase();
+export function subscribeToDatabaseChanges(listener: () => void) {
+  databaseListeners.add(listener);
+  return () => { databaseListeners.delete(listener); };
+}
+
+export function subscribeToMainDatabaseWrites(listener: () => void) {
+  mainWriteListeners.add(listener);
+  return () => { mainWriteListeners.delete(listener); };
+}
+
+export function setActiveDatabase(name: DatabaseName, prepare?: (db: SQLite.SQLiteDatabase) => Promise<void>) {
+  const switching = switchQueue.then(async () => {
+    const db = await getDatabase(name);
+    await prepare?.(db);
+    if (activeDbName !== name) {
+      activeDbName = name;
+      databaseListeners.forEach(listener => listener());
+    }
+    return db;
+  });
+  switchQueue = switching.catch(() => undefined);
+  return switching;
 }
 
 export function markSnapshotDirty(db: SQLite.SQLiteDatabase) {
   if (db.databasePath.split(/[\\/]/).at(-1) !== MAIN_DB_NAME) return;
+  mainWriteListeners.forEach(listener => listener());
   void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty()).catch(() => undefined);
 }
 
-export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
+export async function getDatabase(dbName: DatabaseName = activeDbName): Promise<SQLite.SQLiteDatabase> {
+  let databasePromise = databases.get(dbName);
   if (!databasePromise) {
-    const dbName = activeDbName;
     const opening = SQLite.openDatabaseAsync(dbName).then(async db => {
       try {
+        await db.execAsync('PRAGMA busy_timeout = 5000;');
         if (dbName === MAIN_DB_NAME) {
           const { preserveLegacyDatabase } = await import('./snapshots');
           await migrateDatabase(db, () => preserveLegacyDatabase(db));
@@ -42,9 +64,10 @@ export async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
         throw error;
       }
     });
+    databases.set(dbName, opening);
     databasePromise = opening;
     void opening.catch(() => {
-      if (databasePromise === opening) databasePromise = null;
+      if (databases.get(dbName) === opening) databases.delete(dbName);
     });
   }
   return databasePromise;

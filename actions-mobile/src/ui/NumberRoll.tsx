@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { TextStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
 import { SPRING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { AppText as Text } from './AppText';
 
 /**
@@ -16,9 +15,7 @@ export function NumberRoll({
   value: number;
   style?: TextStyle;
 }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const previousRef = useRef(value);
   const translateY = useSharedValue(0);
   const opacity = useSharedValue(1);

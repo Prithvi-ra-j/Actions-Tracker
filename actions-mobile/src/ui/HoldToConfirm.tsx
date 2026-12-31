@@ -4,7 +4,6 @@ import Animated, { runOnJS, useAnimatedStyle, useReducedMotion, useSharedValue, 
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { COLORS } from '../theme/colors';
 import { DURATION, MOTION_EASING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 import { RADII } from '../theme/radii';
 import { AppText as Text } from './AppText';
 import { PrototypeIcon } from './PrototypeIcon';
@@ -21,9 +20,7 @@ export function HoldToConfirm({
   destructive?: boolean;
 }) {
   const progress = useSharedValue(0);
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const [holding, setHolding] = useState(false);
   const barStyle = useAnimatedStyle(() => ({
     transform: [{ scaleX: progress.value }],

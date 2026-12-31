@@ -1,4 +1,5 @@
 import { localDateStr, parseLocalDate, subtractDays } from '../core/dateHelpers';
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { actionCreatedDate, applyInactivePeriod, createOccurrenceRecord, isActionDue, settlePastOccurrences } from '../core/occurrenceEngine';
 import { habitsRepository, occurrencesRepository, settingsRepository, HabitRecord, OccurrenceRecord } from './launchRepositories';
 import { getDatabase, markSnapshotDirty } from './sqlite';
@@ -26,12 +27,12 @@ function collectRestDates(settings: { key: string; value: unknown }[], occurrenc
  * Ensures due occurrences exist for today and the 2-day grace window, and settles
  * unticked occurrences past grace as unrecorded.
  */
-export async function syncAndSettleHabitOccurrences(today = localDateStr()): Promise<{
+export async function syncAndSettleHabitOccurrences(today = localDateStr(), database?: SQLiteDatabase): Promise<{
   habits: HabitRecord[];
   occurrences: OccurrenceRecord[];
   restDates: Set<string>;
 }> {
-  const db = await getDatabase();
+  const db = database ?? await getDatabase();
   const [habits, existingOccurrences, settings] = await Promise.all([
     habitsRepository.readAll(db),
     occurrencesRepository.readAll(db),

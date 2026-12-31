@@ -4,7 +4,6 @@ import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSprin
 import { lightHaptic, selectionHaptic } from '../native/haptics';
 import { recordUiTap } from '../core/flightRecorder';
 import { DURATION, PRESS_SCALES, SPRING } from '../theme/motion';
-import { useMotionPreference } from '../theme/MotionPreference';
 
 const AnimatedPressable = Animated.createAnimatedComponent(RNPressable);
 
@@ -25,18 +24,16 @@ export function Pressable({
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
-  accessibilityRole?: 'button' | 'tab' | 'switch' | 'checkbox';
+  accessibilityRole?: 'button' | 'tab' | 'switch' | 'checkbox' | 'combobox';
   disabled?: boolean;
   haptic?: boolean | 'light' | 'selection';
   pressSize?: keyof typeof PRESS_SCALES;
   hitSlop?: number | Insets;
-  accessibilityState?: { disabled?: boolean; selected?: boolean; checked?: boolean; expanded?: boolean };
+  accessibilityState?: { disabled?: boolean; selected?: boolean; checked?: boolean; expanded?: boolean; busy?: boolean };
   trackId?: string;
 }) {
   const scale = useSharedValue(1);
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const targetScale = PRESS_SCALES[pressSize];
   const releaseSpring = pressSize === 'icon' ? SPRING.gentle : SPRING.snap;
   const animatedStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));

@@ -370,6 +370,26 @@ export function normalizeExerciseEntry(exercise: ExerciseEntry | Record<string, 
   };
 }
 
+const EXERCISE_ALIASES: Record<string, string[]> = {
+  'romanian deadlift': ['rdl', 'stiff leg', 'sldl'],
+  'dumbbell romanian deadlift': ['db rdl', 'rdl'],
+  'conventional deadlift': ['dl', 'deadlift'],
+  'overhead press': ['ohp', 'military press', 'shoulder press'],
+  'barbell bench press': ['bp', 'bench', 'flat bench'],
+  'dumbbell bench press': ['db bench', 'bench'],
+  'incline barbell press': ['incline bench'],
+  'incline dumbbell press': ['incline db'],
+  'lat pulldown': ['lat pull', 'pulldown', 'pull down'],
+  'one-arm dumbbell row': ['db row', 'dumbbell row', 'single arm row'],
+  'bulgarian split squat': ['bss', 'split squat'],
+  'push-up': ['pushup', 'push up'],
+  'pull-up': ['pullup', 'pull up', 'chin up', 'chinup'],
+  'badminton': ['baddy', 'shuttle'],
+  'table tennis': ['tt', 'ping pong'],
+  'running': ['run', 'jog'],
+  'brisk walk': ['walk', 'walking'],
+};
+
 export function getExerciseLibrary(query = '', recent: string[] = []): string[] {
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const seen = new Set<string>();
@@ -379,7 +399,13 @@ export function getExerciseLibrary(query = '', recent: string[] = []): string[] 
     seen.add(key);
     return true;
   });
-  return ordered.filter(name => !normalizedQuery || name.toLocaleLowerCase().includes(normalizedQuery)).slice(0, 12);
+  return ordered.filter(name => {
+    if (!normalizedQuery) return true;
+    const key = name.toLocaleLowerCase();
+    if (key.includes(normalizedQuery)) return true;
+    const aliases = EXERCISE_ALIASES[key];
+    return aliases ? aliases.some(alias => alias.includes(normalizedQuery) || normalizedQuery.includes(alias)) : false;
+  }).slice(0, 12);
 }
 
 function validateSavedMeals(value: unknown): SavedMeal[] {

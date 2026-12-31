@@ -5,11 +5,12 @@ import { COLORS } from '../../src/theme/colors';
 import { RADII } from '../../src/theme/radii';
 import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
+import { friendlyDate, scheduleLabel } from '../../src/core/habitPresentation';
 import { addDays, localDateStr, parseLocalDate, subtractDays } from '../../src/core/dateHelpers';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import { isActionDue, isActionInactiveOn, isWithinGraceWindow } from '../../src/core/occurrenceEngine';
 import { completeHabitCheckIn, reopenHabitCheckIn } from '../../src/db/habitProof';
-import { ActionScheduleError, changePlannedActions, deleteAction, setActionRestDay, setActionStatus, undoPlannedActions, type PlannedActionChange } from '../../src/db/actionSchedule';
+import { ActionScheduleError, changePlannedActions, deleteAction, setActionRestDay, setActionStatus, latestScheduleUndo, undoPlannedActions } from '../../src/db/actionSchedule';
 import { HabitRecord, OccurrenceRecord } from '../../src/db/launchRepositories';
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { syncHabitReminders } from '../../src/native/notifications';
@@ -29,24 +30,7 @@ const STATUS_LABELS: Record<string, string> = {
   none: 'off',
 };
 
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-
-function friendlyDate(date: string) {
-  const parsed = parseLocalDate(date);
-  if (!parsed) return date;
-  return parsed.toLocaleDateString(undefined, {
-    weekday: 'short', month: 'short', day: 'numeric',
-    ...(parsed.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}),
-  });
-}
-
-function scheduleLabel(habit: HabitRecord) {
-  if (habit.oneOffDate) return 'Once · ' + friendlyDate(habit.oneOffDate);
-  if (!habit.frequency || habit.frequency.type === 'daily') return 'Every day';
-  const days = [...new Set(habit.frequency.days)].sort().map(day => DAY_NAMES[day] ?? '');
-  return days.filter(Boolean).join(' · ') || 'Custom schedule';
-}
 
 export default function HabitDetailScreen() {
   const { id, move } = useLocalSearchParams<{ id: string; move?: string }>();
@@ -56,11 +40,11 @@ export default function HabitDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [scheduleUndo, setScheduleUndo] = useState<{ message: string; changes: PlannedActionChange[] } | null>(null);
   const [moveDate, setMoveDate] = useState<string | null>(() => move === 'date' ? addDays(localDateStr(), 2) : null);
   const [scheduleBusy, setScheduleBusy] = useState(false);
   const schedulePending = useRef(false);
   const today = localDateStr();
+  const scheduleUndo = latestScheduleUndo(occurrences, today);
 
   const load = useCallback(async () => {
     try {
@@ -99,8 +83,6 @@ export default function HabitDetailScreen() {
     try {
       const changes = await changePlannedActions([todayOccurrence.id], change, { todayOnly: today });
       if (changes.length) {
-        const message = change === 'skip' ? 'Action skipped.' : `Action moved to ${friendlyDate(change.moveTo)}.`;
-        setScheduleUndo({ message, changes });
         setMoveDate(null);
         notifyActivityChanged();
       } else {
@@ -116,14 +98,13 @@ export default function HabitDetailScreen() {
   }
 
   async function undoSchedule() {
-    if (!scheduleUndo || schedulePending.current) return;
+    if (!scheduleUndo.length || schedulePending.current) return;
     schedulePending.current = true;
     setScheduleBusy(true);
     setSaveError(null);
     try {
-      if (await undoPlannedActions(scheduleUndo.changes)) notifyActivityChanged();
+      if (await undoPlannedActions(scheduleUndo)) notifyActivityChanged();
       else setSaveError('This action already changed.');
-      setScheduleUndo(current => current === scheduleUndo ? null : current);
       await load();
     } catch {
       setSaveError('Could not undo the schedule change. Try again.');
@@ -217,8 +198,7 @@ export default function HabitDetailScreen() {
       <Text style={{ color: COLORS.muted, fontFamily: 'GeistMono_400Regular', fontSize: 12, marginTop: 10 }}>{scheduleLabel(habit)}</Text>
       {nextMovedCheckIn ? <Text style={planningStyles.muted}>Moved check-in · {friendlyDate(nextMovedCheckIn)}</Text> : null}
       {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
-      {scheduleUndo ? <View style={{ gap: 8 }}>
-        <Text accessibilityLiveRegion="polite" style={{ color: COLORS.text }}>{scheduleUndo.message}</Text>
+      {scheduleUndo.length ? <View style={{ gap: 8 }}>
         <Button label="Undo schedule change" secondary disabled={scheduleBusy} onPress={() => void undoSchedule()} />
       </View> : null}
       {canChangeToday ? (

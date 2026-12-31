@@ -8,6 +8,7 @@ export type ParsedQuickLog = {
   summary: string;
   raw: string;
   ambiguous?: boolean;
+  needsUnit?: boolean;
 };
 
 type Rule = {
@@ -28,7 +29,7 @@ const RULES: Rule[] = [
   { kind: 'meal', label: 'Meal', test: /\b(ate|had|breakfast|lunch|dinner|snack|meal|khaya)\b/, unit: null, acceptedUnits: [] },
 ];
 
-function extractValueForRule(text: string, rule: Rule): { value: number; unit: string } | null {
+function extractValueForRule(text: string, rule: Rule): { value: number; unit: string | null; needsUnit?: boolean } | null {
   if (!rule.unit) return null;
   const keywordMatch = text.match(rule.test);
   if (!keywordMatch || keywordMatch.index === undefined) return null;
@@ -51,6 +52,9 @@ function extractValueForRule(text: string, rule: Rule): { value: number; unit: s
 
   const chosen = candidates[0];
   if (!chosen) return null;
+  if (!chosen.unit && (rule.kind === 'run' || rule.kind === 'walk')) {
+    return { value: chosen.value, unit: null, needsUnit: true };
+  }
   let value = chosen.value;
   let unit = rule.unit;
 
@@ -97,13 +101,14 @@ export function parseQuickLog(input: string): ParsedQuickLog {
   const rule = matchedRules[0]!;
   const extracted = extractValueForRule(text, rule);
   const value = extracted?.value ?? null;
-  const unit = extracted?.unit ?? rule.unit;
+  const unit = extracted ? extracted.unit : rule.unit;
   return {
     kind: rule.kind,
     label: rule.label,
     value,
     unit,
-    summary: `${rule.label}${value !== null && unit ? ` · ${value} ${unit}` : ''}`,
+    summary: `${rule.label}${value !== null && unit ? ` · ${value} ${unit}` : extracted?.needsUnit ? ` · ${value} (choose km or min)` : ''}`,
+    ...(extracted?.needsUnit ? { needsUnit: true } : {}),
     raw,
   };
 }

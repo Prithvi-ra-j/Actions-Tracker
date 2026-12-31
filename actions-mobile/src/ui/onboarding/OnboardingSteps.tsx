@@ -5,7 +5,6 @@ import { ACTIVE_GROWTH_AREAS, GrowthAreaKey } from '../../data/growthAreas';
 import { STARTER_HABITS, StarterHabit } from '../../data/habitTemplates';
 import { AXIS_COLORS, COLORS } from '../../theme/colors';
 import { DURATION, MOTION_EASING } from '../../theme/motion';
-import { useMotionPreference } from '../../theme/MotionPreference';
 import { RADII } from '../../theme/radii';
 import { TYPOGRAPHY } from '../../theme/typography';
 import { AnimatedCheck } from '../AnimatedCheck';
@@ -64,9 +63,7 @@ export function BeatFocus({
   onToggleArea: (key: GrowthAreaKey) => void;
   onNext: () => void;
 }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
 
   return (
     <Animated.View
@@ -167,9 +164,7 @@ export function BeatAction({
   onChangeTime: (value: string) => void;
   onNext: () => void;
 }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const starters = STARTER_HABITS.filter(item => selectedAreas.includes(item.domain as GrowthAreaKey));
   const list = starters.length > 0 ? starters : STARTER_HABITS;
 
@@ -319,9 +314,7 @@ export function BeatProof({
   onCompleteProof: (version: 'full' | 'tiny' | null) => void;
   onFinish: (wantsReminder: boolean) => void;
 }) {
-  const osReduced = useReducedMotion();
-  const { liteMotion } = useMotionPreference();
-  const reduceMotion = osReduced || liteMotion;
+  const reduceMotion = useReducedMotion();
   const completed = firstWinVersion !== null;
 
   return (

@@ -9,8 +9,9 @@ const habits: HabitRecord[] = [
   { id: 'h4', name: 'Weekly review', domain: 'strategy', status: 'active', frequency: { type: 'weekly', days: [0] } },
 ];
 
+const lift: OccurrenceRecord = { id: 'o1', habitId: 'h1', scheduledFor: '2026-12-23', status: 'expected' };
 const occurrences: OccurrenceRecord[] = [
-  { id: 'o1', habitId: 'h1', scheduledFor: '2026-12-23', status: 'expected' },
+  lift,
   { id: 'o2', habitId: 'h2', scheduledFor: '2026-12-23', status: 'completed' },
   { id: 'o3', habitId: 'h3', scheduledFor: '2026-12-23', status: 'expected' },
 ];
@@ -41,8 +42,8 @@ describe('computeTodayMetrics', () => {
 
   it('shows no pending work after moving the only check-in and restores the next action on its new day', () => {
     const moved = [
-      { ...occurrences[0], status: 'excused', reason: 'parked', rescheduledTo: '2026-12-24' },
-      { ...occurrences[0], id: 'new-lift', scheduledFor: '2026-12-24', reason: 'rescheduled' },
+      { ...lift, status: 'excused', reason: 'parked', rescheduledTo: '2026-12-24' },
+      { ...lift, id: 'new-lift', scheduledFor: '2026-12-24', reason: 'rescheduled' },
     ] satisfies OccurrenceRecord[];
 
     expect(computeTodayMetrics(habits, moved, '2026-12-23')).toMatchObject({

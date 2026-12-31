@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { Alert, Share, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { ACTIVE_GROWTH_AREAS } from '../../src/data/growthAreas';
 import { parseLocalDate } from '../../src/core/dateHelpers';
 import { GrowthOverview, loadGrowthOverview } from '../../src/db/growthOverview';
@@ -11,6 +11,7 @@ import { TYPOGRAPHY } from '../../src/theme/typography';
 import { AppText as Text } from '../../src/ui/AppText';
 import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { RADII } from '../../src/theme/radii';
+import { AccordionBody } from '../../src/ui/AccordionBody';
 import { Button } from '../../src/ui/Button';
 import { Pressable } from '../../src/ui/Pressable';
 import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
@@ -86,6 +87,14 @@ export default function YouScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
     void load();
   }, [load]));
+
+  const groupedEntries = new Map<string, EvidenceLogRecord[]>();
+  for (const entry of entries) {
+    const date = entry.date?.slice(0, 10) ?? '';
+    const group = groupedEntries.get(date);
+    if (group) group.push(entry);
+    else groupedEntries.set(date, [entry]);
+  }
 
   const calibrated = overview ? ACTIVE_GROWTH_AREAS.filter(area => overview.attributes[area.key]?.status === 'Calibrated').length : 0;
 
@@ -190,16 +199,18 @@ export default function YouScreen() {
       </View>
 
       <Text style={{ ...label, marginTop: 24, marginBottom: 8 }}>Your activity</Text>
-      <Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', lineHeight: 20, marginBottom: 10 }}>Review an entry, or edit and remove it whenever you need.</Text>
       {loading ? <View style={{ height: 100, backgroundColor: COLORS.surface, borderRadius: 18 }} /> : error ? (
         <Button label="Retry" onPress={() => void load()} />
       ) : entries.length ? (
-        <View style={{ borderRadius: 18, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10 }}>
-          {entries.map((entry, index) => {
+        <View style={{ gap: 12 }}>
+          {[...groupedEntries].map(([date, group]) => <View key={date} style={{ gap: 4 }}>
+            <Text accessibilityRole="header" style={label}>{friendlyDate(date)}</Text>
+            <View style={{ borderRadius: RADII.card, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10 }}>
+          {group.map((entry, index) => {
             const expanded = expandedEntry === entry.id;
             const editing = editingEntry === entry.id;
             return (
-              <View key={entry.id} style={{ borderBottomWidth: index === entries.length - 1 ? 0 : 1, borderBottomColor: COLORS.border }}>
+              <View key={entry.id} style={{ borderBottomWidth: index === group.length - 1 ? 0 : 1, borderBottomColor: COLORS.border }}>
                 <Pressable accessibilityLabel={`View ${entryTitle(entry)}`} accessibilityState={{ expanded }} onPress={() => { setExpandedEntry(expanded ? null : entry.id); setEditingEntry(null); }} style={{ minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6, gap: 10 }}>
                   <View style={{ flex: 1 }}>
                     <Text numberOfLines={1} style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>{entryTitle(entry)}</Text>
@@ -207,7 +218,7 @@ export default function YouScreen() {
                   </View>
                   <PrototypeIcon name={expanded ? 'up' : 'down'} color={COLORS.muted} size={17} />
                 </Pressable>
-                {expanded ? (
+                <AccordionBody open={expanded}>
                   <View style={{ paddingHorizontal: 6, paddingBottom: 14 }}>
                     {editing ? (
                       <>
@@ -231,10 +242,12 @@ export default function YouScreen() {
                       </>
                     )}
                   </View>
-                ) : null}
+                </AccordionBody>
               </View>
             );
           })}
+            </View>
+          </View>)}
         </View>
       ) : (
         <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, padding: 16 }}>
@@ -244,10 +257,6 @@ export default function YouScreen() {
 
       <Text style={{ ...label, marginTop: 24, marginBottom: 8 }}>Preferences & support</Text>
       <View style={{ borderRadius: 18, backgroundColor: COLORS.surface, borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 10 }}>
-        <Pressable accessibilityLabel="Appearance and motion settings" onPress={() => router.push('/(tabs)/settings')} style={{ minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, borderBottomWidth: 1, borderBottomColor: COLORS.border }}>
-          <View><Text style={{ color: COLORS.text, fontFamily: 'Geist_400Regular' }}>Appearance & motion</Text><Text style={{ color: COLORS.muted, fontFamily: 'Geist_400Regular', fontSize: 12, marginTop: 3 }}>Manage preferences</Text></View>
-          <PrototypeIcon name="forward" color={COLORS.muted} size={17} />
-        </Pressable>
         {sectionRow('Privacy', 'Your data and controls', 'Your activity is stored in this app’s local SQLite database with no account or analytics server. Only optional online food search in Body → Fuel contacts Open Food Facts. Sharing a recap or exporting a backup sends data only when you choose to use your device’s share sheet. Visit Settings to export, back up, restore, or erase local data.')}
         {sectionRow('About Actions', 'A little about this app', 'Actions is a private place to record habits, learning, training and the small steps that matter to you. Progress descriptions reflect recorded history; they are not a score, diagnosis or promise.')}
         {sectionRow('Open-source licenses', 'Core app libraries', 'Expo, React, React Native, Expo SQLite and Phosphor React Native are distributed under the MIT license. Their license texts are included with the corresponding packages in this app’s dependencies.')}

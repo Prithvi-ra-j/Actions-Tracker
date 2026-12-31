@@ -1,5 +1,5 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { localDateStr, subtractDays } from '../core/dateHelpers';
-import { notifyActivityChanged } from '../core/dataEvents';
 import { STARTER_HABITS } from '../data/habitTemplates';
 import { DEMO_DB_NAME, setActiveDatabase } from './sqlite';
 import {
@@ -118,33 +118,28 @@ function isoAt(date: string, hour: number, minute = 0) {
   return `${date}T${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}:00.000Z`;
 }
 
-export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
-  days: number;
-  workouts: number;
-  meals: number;
-  habits: number;
-}> {
+export async function seedThirtyDaySampleData(today = localDateStr()) {
   if (!__DEV__) throw new Error('Sample data is only available in development builds.');
-  // Seed into an isolated demo database so real data and backups are never polluted.
-  await setActiveDatabase(DEMO_DB_NAME);
-  // Clear any leftover rest-day flags for today so Demo DB opens clean without split-brain UI.
-  await settingsRepository.delete('restDay').catch(() => undefined);
-  await settingsRepository.delete(`restDay:${today}`).catch(() => undefined);
-  await settingsRepository.delete(`restReason:${today}`).catch(() => undefined);
+  await setActiveDatabase(DEMO_DB_NAME, async db => {
+    if (await appMetaRepository.read(db, 'onboarded')) return;
+    await db.withExclusiveTransactionAsync(transaction => insertSampleRecords(transaction, today));
+  });
+}
 
+async function insertSampleRecords(transaction: SQLiteDatabase, today: string) {
   // 1. Axis config & profile metadata
   for (const key of ['body', 'knowledge', 'strategy']) {
-    await axisConfigRepository.create({ id: `axis_${key}`, key, enabled: true });
+    await axisConfigRepository.write(transaction, { id: `axis_${key}`, key, enabled: true });
   }
   // FUTURE USE (hidden — undecided whether to add Creation / Connection yet; not dead code):
-  // await axisConfigRepository.create({ id: 'axis_creativity', key: 'creativity', enabled: false });
-  // await axisConfigRepository.create({ id: 'axis_social', key: 'social', enabled: false });
-  await appMetaRepository.create({ id: 'onboarded', key: 'onboarded', value: true });
-  await settingsRepository.create({ id: 'identityLine', key: 'identityLine', value: 'shows up calmly, even on busy weeks' });
-  await settingsRepository.create({ id: 'bodyNutritionTargets', key: 'bodyNutritionTargets', value: { calories: 2000, protein: 95, carbs: 240, fat: 65, fiber: 28, sodium: 2000 } });
-  await settingsRepository.create({ id: 'bodySavedMeals', key: 'bodySavedMeals', value: SAMPLE_SAVED_MEALS });
-  await settingsRepository.create({ id: 'bodyWeeklyWorkoutPlan', key: 'bodyWeeklyWorkoutPlan', value: SAMPLE_WEEK_PLAN });
-  await settingsRepository.create({ id: 'bodyHideNutritionNumbers', key: 'bodyHideNutritionNumbers', value: false });
+  // await axisConfigRepository.write(transaction, { id: 'axis_creativity', key: 'creativity', enabled: false });
+  // await axisConfigRepository.write(transaction, { id: 'axis_social', key: 'social', enabled: false });
+  await appMetaRepository.write(transaction, { id: 'onboarded', key: 'onboarded', value: true });
+  await settingsRepository.write(transaction, { id: 'identityLine', key: 'identityLine', value: 'shows up calmly, even on busy weeks' });
+  await settingsRepository.write(transaction, { id: 'bodyNutritionTargets', key: 'bodyNutritionTargets', value: { calories: 2000, protein: 95, carbs: 240, fat: 65, fiber: 28, sodium: 2000 } });
+  await settingsRepository.write(transaction, { id: 'bodySavedMeals', key: 'bodySavedMeals', value: SAMPLE_SAVED_MEALS });
+  await settingsRepository.write(transaction, { id: 'bodyWeeklyWorkoutPlan', key: 'bodyWeeklyWorkoutPlan', value: SAMPLE_WEEK_PLAN });
+  await settingsRepository.write(transaction, { id: 'bodyHideNutritionNumbers', key: 'bodyHideNutritionNumbers', value: false });
 
   // 2. Goals (one per active axis)
   const goals: GoalRecord[] = [
@@ -191,23 +186,23 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     //   ],
     // },
   ];
-  for (const goal of goals) await goalsRepository.create(goal);
+  for (const goal of goals) await goalsRepository.write(transaction, goal);
 
   // 3. Remove matching starter onboarding habits so sample habits don't duplicate them
   const starterNames = new Set(STARTER_HABITS.map(item => item.name.toLowerCase()));
-  const existingHabits = await habitsRepository.getAll();
+  const existingHabits = await habitsRepository.readAll(transaction);
   const removedHabitIds = new Set<string>();
   for (const existing of existingHabits) {
     if (!existing.id.startsWith('sample_habit_') && starterNames.has(existing.name.trim().toLowerCase())) {
-      await habitsRepository.delete(existing.id);
+      await habitsRepository.remove(transaction, existing.id);
       removedHabitIds.add(existing.id);
     }
   }
   if (removedHabitIds.size > 0) {
-    const existingOccurrences = await occurrencesRepository.getAll();
+    const existingOccurrences = await occurrencesRepository.readAll(transaction);
     for (const occ of existingOccurrences) {
       if (removedHabitIds.has(occ.habitId)) {
-        await occurrencesRepository.delete(occ.id);
+        await occurrencesRepository.remove(transaction, occ.id);
       }
     }
   }
@@ -222,7 +217,7 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     // { id: 'sample_habit_create', name: 'Build or sketch 20 min', domain: 'creativity', status: 'active', frequency: { type: 'weekly', days: [0, 2, 4, 6] }, cue: 'Before opening social apps', tinyVersion: 'Open file & draft 3 lines', reminderEnabled: false, reminderTime: '19:30', createdAt: isoAt(subtractDays(today, 30), 7) },
     { id: 'sample_habit_stretch', name: 'Evening mobility', domain: 'body', status: 'paused', frequency: { type: 'daily' }, cue: 'Before dinner', tinyVersion: '1 minute hip stretch', reminderEnabled: false, reminderTime: '20:00', createdAt: isoAt(subtractDays(today, 30), 7) },
   ];
-  for (const habit of habits) await habitsRepository.create(habit);
+  for (const habit of habits) await habitsRepository.write(transaction, habit);
 
   // 4. Learnings
   const learnings: LearningRecord[] = [
@@ -231,7 +226,7 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     { id: 'sample_learn_3', title: 'Zone 2 aerobic running', topic: 'Endurance', status: 'active', practiceCount: 3, lastPracticedAt: isoAt(subtractDays(today, 6), 19) },
     { id: 'sample_learn_4', title: 'Decision journals & pre-mortems', topic: 'Clarity', status: 'active', practiceCount: 2, lastPracticedAt: isoAt(subtractDays(today, 9), 10) },
   ];
-  for (const learning of learnings) await learningsRepository.create(learning);
+  for (const learning of learnings) await learningsRepository.write(transaction, learning);
 
   // 5. Personal records (manual)
   const records = [
@@ -240,12 +235,10 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     { id: 'sample_pr_3', date: subtractDays(today, 12), axis: 'body', type: 'personal_record', title: 'Dead hang', detail: '58 sec unbroken' },
     { id: 'sample_pr_4', date: subtractDays(today, 21), axis: 'body', type: 'personal_record', title: 'Sunday hill hike', detail: '8.4 km · 340m climb' },
   ];
-  for (const record of records) await logsRepository.create(record);
+  for (const record of records) await logsRepository.write(transaction, record);
 
   // 6. Generate 30 days of realistic occurrences, workouts, meals, water, sleep, notes & evidence
   const restDaysAgo = new Set([5, 13, 20, 27]);
-  let workoutCount = 0;
-  let mealCount = 0;
 
   for (let daysAgo = 29; daysAgo >= 0; daysAgo--) {
     const date = subtractDays(today, daysAgo);
@@ -254,7 +247,7 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     const isRest = restDaysAgo.has(daysAgo);
 
     if (isRest) {
-      await settingsRepository.create({ id: `restDay:${date}`, key: `restDay:${date}`, value: true });
+      await settingsRepository.write(transaction, { id: `restDay:${date}`, key: `restDay:${date}`, value: true });
     }
 
     // Habit occurrences (human rhythm — not fake 100%)
@@ -289,12 +282,12 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
         reason,
         attribution: { primary: habit.domain },
       };
-      await occurrencesRepository.create(occ);
+      await occurrencesRepository.write(transaction, occ);
     }
 
     // Workouts (~3–4x per week with real progressive overload!)
     if (!isRest && !isToday && (weekday === 1 || weekday === 3 || weekday === 5 || (weekday === 6 && daysAgo % 2 === 0))) {
-      workoutCount += 1;
+
       const weekStep = Math.floor((29 - daysAgo) / 7);
       const isBenchmark = daysAgo === 4 || daysAgo === 18;
       let workout: WorkoutEntry;
@@ -376,8 +369,8 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
         };
       }
 
-      await gymSessionsRepository.create(workout);
-      await factsRepository.create({ id: `sample_fact_wo_${date}`, type: 'body.workout.logged', localDate: date, objectId: workout.id, value: workout.durationMinutes, createdAt: workout.createdAt });
+      await gymSessionsRepository.write(transaction, workout);
+      await factsRepository.write(transaction, { id: `sample_fact_wo_${date}`, type: 'body.workout.logged', localDate: date, objectId: workout.id, value: workout.durationMinutes, createdAt: workout.createdAt });
     }
 
     // Meals (3–4 per day across Breakfast / Lunch / Dinner / Snack)
@@ -389,7 +382,7 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
     ];
     for (let mIdx = 0; mIdx < dayMeals.length; mIdx++) {
       const m = dayMeals[mIdx]!;
-      mealCount += 1;
+
       const food: FoodEntry = {
         id: `sample_meal_${date}_${mIdx}`,
         date,
@@ -406,31 +399,28 @@ export async function seedThirtyDaySampleData(today = localDateStr()): Promise<{
         sodium: m.sodium,
         createdAt: isoAt(date, 8 + mIdx * 4, 15),
       };
-      await logsRepository.create(food);
+      await logsRepository.write(transaction, food);
     }
 
     // Water & Sleep
     const waterMl = 1750 + (daysAgo % 4) * 250;
     const sleepHrs = isRest ? 8 : Math.round((6.5 + (daysAgo % 4) * 0.4) * 10) / 10;
-    await logsRepository.create({ id: `sample_water_${date}`, date, axis: 'body', type: 'water', amount: waterMl, unit: 'ml', createdAt: isoAt(date, 21, 0) });
-    await logsRepository.create({ id: `sample_sleep_${date}`, date, axis: 'body', type: 'sleep', amount: sleepHrs, unit: 'hours', createdAt: isoAt(date, 7, 0) });
+    await logsRepository.write(transaction, { id: `sample_water_${date}`, date, axis: 'body', type: 'water', amount: waterMl, unit: 'ml', createdAt: isoAt(date, 21, 0) });
+    await logsRepository.write(transaction, { id: `sample_sleep_${date}`, date, axis: 'body', type: 'sleep', amount: sleepHrs, unit: 'hours', createdAt: isoAt(date, 7, 0) });
 
     // Rich activity across Vitality, Intellect, and Clarity
     if (daysAgo % 3 === 0) {
       const learn = learnings[daysAgo % learnings.length]!;
       const id = `sample_learn_log_${date}`;
-      await logsRepository.create({ id, date, axis: 'knowledge', type: 'learning_practice', title: `Practised ${learn.title}`, value: '20 min notes & recall', createdAt: isoAt(date, 20, 30) });
-      await evidenceRepository.create({ id: `sample_ev_k_${date}`, type: 'learning_practice', axis: 'knowledge', date, title: learn.title, objectId: learn.id });
+      await logsRepository.write(transaction, { id, date, axis: 'knowledge', type: 'learning_practice', title: `Practised ${learn.title}`, value: '20 min notes & recall', createdAt: isoAt(date, 20, 30) });
+      await evidenceRepository.write(transaction, { id: `sample_ev_k_${date}`, type: 'learning_practice', axis: 'knowledge', date, title: learn.title, objectId: learn.id });
     }
     if (daysAgo % 4 === 1) {
-      await logsRepository.create({ id: `sample_clarity_log_${date}`, date, axis: 'strategy', type: 'journal_entry', title: 'Weekly focus note', value: 'Dropped two noisy tasks and kept deep work before noon.', createdAt: isoAt(date, 9, 0) });
+      await logsRepository.write(transaction, { id: `sample_clarity_log_${date}`, date, axis: 'strategy', type: 'journal_entry', title: 'Weekly focus note', value: 'Dropped two noisy tasks and kept deep work before noon.', createdAt: isoAt(date, 9, 0) });
     }
     // FUTURE USE (hidden — undecided whether to add Creation yet; not dead code):
     // if (daysAgo % 6 === 2) {
-    //   await logsRepository.create({ id: `sample_create_log_${date}`, date, axis: 'creativity', type: 'finished_piece', title: `Weekend sketch #${Math.floor((30 - daysAgo) / 6) + 1}`, value: 'Shipped a rough draft instead of polishing forever.', createdAt: isoAt(date, 16, 0) });
+    //   await logsRepository.write(transaction, { id: `sample_create_log_${date}`, date, axis: 'creativity', type: 'finished_piece', title: `Weekend sketch #${Math.floor((30 - daysAgo) / 6) + 1}`, value: 'Shipped a rough draft instead of polishing forever.', createdAt: isoAt(date, 16, 0) });
     // }
   }
-
-  notifyActivityChanged();
-  return { days: 30, workouts: workoutCount, meals: mealCount, habits: habits.length };
 }
