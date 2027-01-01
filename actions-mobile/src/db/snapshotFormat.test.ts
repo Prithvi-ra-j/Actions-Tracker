@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { derivedColumnsForRow, isDatabaseSnapshot, keyColumnForStore, MAX_BACKUP_LENGTH, parseBackupPayload, summarizeBackupPayload } from './snapshotFormat';
-import { LAUNCH_STORES } from './schema';
+import { LAUNCH_STORES, LEGACY_STORES } from './schema';
+
+const legacyStores = Object.fromEntries(LEGACY_STORES.map(store => [store, []]));
+const walk = { key: 'walk', data: '{"id":"walk","name":"Walk","status":"active"}' };
 
 describe('database snapshot format', () => {
   it('accepts a versioned snapshot with known stores', () => {
     expect(isDatabaseSnapshot({
       schemaVersion: 1,
       createdAt: '2026-12-12T10:00:00.000Z',
-      stores: { habits: [{ key: 'walk', data: '{"id":"walk"}' }] },
+      stores: { ...legacyStores, habits: [walk] },
     })).toBe(true);
   });
 
@@ -16,7 +19,8 @@ describe('database snapshot format', () => {
       schemaVersion: 1,
       createdAt: '2026-12-12T10:00:00.000Z',
       stores: {
-        habits: [{ key: 'walk', data: '{"id":"walk"}' }],
+        ...legacyStores,
+        habits: [walk],
         audits: [{ key: 'a1', data: '{"id":"a1"}' }],
       },
     })).toBe(true);
@@ -34,7 +38,11 @@ describe('database snapshot format', () => {
   });
 
   it('parses and summarizes Settings export JSON identically for round-trip import', () => {
+    const { axis_config, habitOccurrences, ...otherStores } = legacyStores;
+    expect(axis_config).toEqual([]);
+    expect(habitOccurrences).toEqual([]);
     const exported = JSON.stringify({
+      ...otherStores,
       exportedAt: '2026-12-23T00:00:00.000Z',
       schemaVersion: 1,
       habits: [{ id: 'h1', name: 'Morning walk', domain: 'body', status: 'active' }],
@@ -79,18 +87,37 @@ describe('database snapshot format', () => {
   });
 
   it('rejects mismatched primary keys and multiple rows with the same key', () => {
-    const row = { key: 'a', data: '{"id":"a"}' };
+    const row = { key: 'a', data: '{"id":"a","title":"Walk","status":"active"}' };
     const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00.000Z' };
-    expect(isDatabaseSnapshot({ ...backup, stores: { goals: [row, row] } })).toBe(false);
-    expect(isDatabaseSnapshot({ ...backup, stores: { goals: [{ ...row, key: 'b' }] } })).toBe(false);
+    expect(isDatabaseSnapshot({ ...backup, stores: { ...legacyStores, goals: [row, row] } })).toBe(false);
+    expect(isDatabaseSnapshot({ ...backup, stores: { ...legacyStores, goals: [{ ...row, key: 'b' }] } })).toBe(false);
   });
 
   it('rejects future, oversized, and malformed relationship backups before import', () => {
-    const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00Z', stores: { habits: [{ key: 'x', data: '{"id":"x"}' }] } };
+    const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00Z', stores: legacyStores };
     expect(() => parseBackupPayload(JSON.stringify({ ...backup, schemaVersion: 99 }))).toThrow('snapshot is incomplete');
     expect(() => parseBackupPayload(' '.repeat(MAX_BACKUP_LENGTH + 1))).toThrow('too large');
     expect(() => parseBackupPayload(JSON.stringify({ ...backup, stores: {
       ...backup.stores, relations: [{ key: 'bad', data: '{"id":"bad","type":"goal_action","sourceId":"goal","targetId":null}' }],
     } }))).toThrow('invalid record');
+  });
+
+  it('rejects partial legacy snapshots and invalid nested workout data', () => {
+    const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00Z' };
+    expect(isDatabaseSnapshot({ ...backup, stores: { habits: [walk] } })).toBe(false);
+    const workout = { id: 'w1', title: 'Leg day', date: '2026-12-22', exercises: [null] };
+    expect(isDatabaseSnapshot({
+      ...backup, stores: { ...legacyStores, gymSessions: [{ key: 'w1', data: JSON.stringify(workout) }] },
+    })).toBe(false);
+  });
+
+  it('accepts amount-free quick logs and rejects nonnumeric wellness amounts', () => {
+    const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00Z' };
+    const log = { id: 'sleep', type: 'sleep', date: '2026-12-22', title: 'Slept' };
+    const snapshot = (amount: unknown) => ({
+      ...backup, stores: { ...legacyStores, logs: [{ key: log.id, data: JSON.stringify({ ...log, amount }) }] },
+    });
+    expect(isDatabaseSnapshot(snapshot(null))).toBe(true);
+    expect(isDatabaseSnapshot(snapshot('overnight'))).toBe(false);
   });
 });

@@ -3,6 +3,7 @@ import { View } from 'react-native';
 import { router } from 'expo-router';
 import { COPY } from '../src/copy';
 import { appMetaRepository } from '../src/db/launchRepositories';
+import { logFunnelEvent } from '../src/db/funnelLog';
 import {
   commitOnboarding, loadOnboardingDraft, saveOnboardingDraft,
 } from '../src/db/onboardingCommit';
@@ -46,6 +47,7 @@ export default function OnboardingScreen() {
     void loadOnboardingDraft().then(value => {
       if (active) {
         setDraft(value);
+        void logFunnelEvent('onboarding_started');
       }
     }).catch(() => {
       if (active) setError('Could not open your plan.');
@@ -75,7 +77,11 @@ export default function OnboardingScreen() {
         accepted = { ...value, reminder: granted };
       }
       await commitOnboarding(accepted);
-      if (accepted.action.trim() && accepted.repeat && accepted.reminder) void syncHabitReminders().catch(() => undefined);
+      await logFunnelEvent('onboarding_finished');
+      if (accepted.action.trim() && accepted.repeat && accepted.reminder) {
+        void syncHabitReminders().catch(() => undefined);
+        void logFunnelEvent('reminder_opted_in');
+      }
       router.replace('/(tabs)/today');
     } catch {
       setError('Could not save your plan. Try again.');

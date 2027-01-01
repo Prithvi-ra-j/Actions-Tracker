@@ -6,11 +6,6 @@ on:
       - main
 
 jobs:
-  build_android:
-    type: build
-    params:
-      platform: android
-
   build_ios:
     type: build
     params:

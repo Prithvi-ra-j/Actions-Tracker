@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Modal, Platform, ScrollView, Share, View } from 'react-native';
+import { Alert, Linking, Modal, Platform, ScrollView, Share, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,7 +34,7 @@ import {
   listDatabaseSnapshots,
   readDatabaseSnapshot,
 } from '../../src/db/snapshots';
-import { BackupSummary, DatabaseSnapshot, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
+import { BackupSummary, DatabaseSnapshot, MAX_BACKUP_LENGTH, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import {
   QA_PERSONA_KEY,
@@ -42,7 +43,7 @@ import {
   seedQaPersona,
   type QaPersonaId,
 } from '../../src/db/qaPersonas';
-import { summarizeFunnelLog } from '../../src/db/funnelLog';
+import { logFunnelEvent, summarizeFunnelLog } from '../../src/db/funnelLog';
 import { summarizeFlightLog } from '../../src/core/flightRecorder';
 import { shareDiagnosticBundle, wipeFlightLog } from '../../src/db/flightRecorderStorage';
 import { HomeWidgetPreview } from '../../src/ui/ShareCardPreview';
@@ -56,11 +57,13 @@ export default function SettingsScreen() {
   const [exporting, setExporting] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
-  const [backupCount, setBackupCount] = useState(0);
   const [snapshotFiles, setSnapshotFiles] = useState<{ name: string; uri: string }[]>([]);
+  const backupCount = snapshotFiles.filter(file => file.name.startsWith('snapshot-')).length;
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
   const [importError, setImportError] = useState<string | null>(null);
+  const [privacyLinkError, setPrivacyLinkError] = useState(false);
+  const privacyPolicyUrl = Constants.expoConfig?.extra?.privacyPolicyUrl as string | undefined;
   const [pendingImport, setPendingImport] = useState<{ snapshot: DatabaseSnapshot; summary: BackupSummary } | null>(null);
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('07:00');
@@ -111,7 +114,6 @@ export default function SettingsScreen() {
         const hours = quiet?.value && typeof quiet.value === 'object' ? quiet.value as { start?: string; end?: string } : {};
         setQuietStart(hours.start ?? '22:00');
         setQuietEnd(hours.end ?? '07:00');
-        setBackupCount(snapshots.length);
         setSnapshotFiles(snapshots);
         setLastCrash(crash?.value && typeof crash.value === 'object' ? crash.value as Record<string, unknown> : null);
       })
@@ -151,6 +153,7 @@ export default function SettingsScreen() {
         }
         await settingsRepository.create({ id: 'remindersEnabled', key: 'remindersEnabled', value: true });
         await syncHabitReminders();
+        void logFunnelEvent('reminder_opted_in');
       } else {
         await settingsRepository.create({ id: 'remindersEnabled', key: 'remindersEnabled', value: false });
         setReminders(false);
@@ -192,7 +195,6 @@ export default function SettingsScreen() {
     try {
       await createDatabaseBackup(await getDatabase(MAIN_DB_NAME));
       const snapshots = await listDatabaseSnapshots();
-      setBackupCount(snapshots.length);
       setSnapshotFiles(snapshots);
       setBackupMessage('Backup saved on this device.');
     } catch {
@@ -278,6 +280,38 @@ export default function SettingsScreen() {
     }
   }
 
+  async function previewImportFromFile() {
+    if (backupBusy || isUsingDemoDatabase()) return;
+    setBackupBusy(true);
+    setImportError(null);
+    let cachedUri: string | undefined;
+    let webUri: string | undefined;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/json', 'text/plain', 'application/octet-stream'],
+        copyToCacheDirectory: true,
+        base64: false,
+      });
+      if (result.canceled) return;
+      const file = result.assets[0]!;
+      if (Platform.OS === 'web') webUri = file.uri;
+      else cachedUri = file.uri;
+      if (isUsingDemoDatabase()) return;
+      const info = cachedUri ? await FileSystem.getInfoAsync(cachedUri) : null;
+      const size = info?.exists ? info.size : file.size;
+      if (typeof size === 'number' && size > MAX_BACKUP_LENGTH) throw new Error('This backup is too large to import.');
+      const raw = file.file ? await file.file.text() : await FileSystem.readAsStringAsync(file.uri);
+      const snapshot = parseBackupPayload(raw);
+      setPendingImport({ snapshot, summary: summarizeBackupPayload(snapshot) });
+    } catch (caught) {
+      setImportError(caught instanceof Error ? caught.message : 'Could not read that backup.');
+    } finally {
+      if (cachedUri) await FileSystem.deleteAsync(cachedUri, { idempotent: true }).catch(() => undefined);
+      if (webUri?.startsWith('blob:')) URL.revokeObjectURL(webUri);
+      setBackupBusy(false);
+    }
+  }
+
   async function previewImportFromSnapshot(uri: string) {
     if (isUsingDemoDatabase()) return;
     setImportError(null);
@@ -300,14 +334,14 @@ export default function SettingsScreen() {
       await syncHabitReminders().catch(() => undefined);
       notifyActivityChanged();
       const snapshots = await listDatabaseSnapshots();
-      setBackupCount(snapshots.length);
       setSnapshotFiles(snapshots);
       setPendingImport(null);
       setImportOpen(false);
       setImportText('');
-      setBackupMessage(`Imported ${pendingImport.summary.total} records.`);
-    } catch {
-      setImportError('Import failed. Existing data was not replaced.');
+      setBackupMessage(`Imported ${pendingImport.summary.total} records. Your previous data is in a pre-restore snapshot.`);
+    } catch (caught) {
+      setImportError(caught instanceof Error && caught.message.startsWith('Could not save a recovery copy')
+        ? caught.message : 'Import failed. Your current data is still in place.');
     } finally {
       setBackupBusy(false);
     }
@@ -323,7 +357,6 @@ export default function SettingsScreen() {
       await eraseSavedData(await getDatabase(MAIN_DB_NAME));
       await cancelHabitReminders();
       notifyActivityChanged();
-      setBackupCount(0);
       setSnapshotFiles([]);
       setReminders(false);
       setLastCrash(null);
@@ -506,10 +539,14 @@ export default function SettingsScreen() {
         <Text variant="itemTitle" style={{ color: COLORS.text }}>On-device backup</Text>
         <Text variant="body" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 12 }}>{inDemoDb ? 'Disabled in demo mode. Switch back to your real database to back up.' : backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this\u00A0device`}</Text>
         <Button label={backupBusy ? 'Working…' : 'Back up now'} busy={backupBusy && !importOpen && !eraseArmed} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
-        <View style={{ marginTop: 8 }}><Button label="Import backup JSON" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy || inDemoDb || seeding} /></View>
+        <View style={{ marginTop: 8 }}><Button label="Import backup" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy || inDemoDb || seeding} /></View>
         {backupMessage ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10 }}>{backupMessage}</Text> : null}
       </View>
-      <Button label={exporting ? 'Preparing export…' : inDemoDb ? 'Export demo data' : 'Export my data'} busy={exporting} onPress={exportData} disabled={exporting || backupBusy || seeding} />
+      <Button label={exporting ? 'Preparing export…' : inDemoDb ? 'Export demo data' : 'Export my data'} busy={exporting} onPress={() => Alert.alert(
+        'Export unencrypted backup?',
+        'This JSON file can contain health records, habits, and notes. Anyone with a copy can read it. Keep it somewhere private.',
+        [{ text: 'Cancel', style: 'cancel' }, { text: 'Export', onPress: () => void exportData() }],
+      )} disabled={exporting || backupBusy || seeding} />
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text variant="itemTitle" style={{ color: COLORS.text }}>Home screen widget</Text>
         <Text variant="body" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 12 }}>
@@ -623,8 +660,13 @@ export default function SettingsScreen() {
       <View style={{ marginTop: 18, borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14 }}>
         <Text variant="itemTitle" style={{ color: COLORS.text }}>Privacy & food data licenses</Text>
         <Text variant="body" style={{ color: COLORS.muted, marginTop: 6 }}>
-          Your habits, workouts, and notes stay on this device. Optional online food search in Vitality → Fuel uses Open Food Facts (ODbL open-data license) for per-100\u00A0g nutrition values. Built-in Hinglish suggestions provide food names.
+          Actions stores habits, workouts, food, sleep, notes, and usage diagnostics on this device. When you choose online food search, Actions sends your search text to Open Food Facts for nutrition values. Backups and shared recaps can contain private information.
         </Text>
+        {privacyPolicyUrl ? <Button label="Privacy policy" secondary onPress={() => {
+          setPrivacyLinkError(false);
+          void Linking.openURL(privacyPolicyUrl).catch(() => setPrivacyLinkError(true));
+        }} /> : null}
+        {privacyLinkError ? <Text accessibilityRole="alert">Could not open the privacy policy.</Text> : null}
       </View>
       <View style={{ marginTop: 16, alignItems: 'center' }}>
         <Text variant="caption" style={{ color: COLORS.muted }}>
@@ -641,7 +683,7 @@ export default function SettingsScreen() {
               {pendingImport ? (
                 <>
                   <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 14 }}>
-                    Backup from {pendingImport.summary.createdAt.slice(0, 10)}. Importing will replace all current records in your database.
+                    Backup from {pendingImport.summary.createdAt.slice(0, 10)}. Actions saves a recovery copy on this device before replacing your current data.
                   </Text>
                   <View style={{ backgroundColor: COLORS.surface2, borderRadius: 16, padding: 14, gap: 6, marginBottom: 16 }}>
                     <Text variant="caption" style={{ color: COLORS.text }}>Habits: {pendingImport.summary.habits}</Text>
@@ -661,8 +703,9 @@ export default function SettingsScreen() {
               ) : (
                 <>
                   <Text variant="body" style={{ color: COLORS.muted, marginTop: 8, marginBottom: 12 }}>
-                    Paste exported JSON from your backup file, or choose one of your saved daily snapshots below.
+                    Choose a backup file or a saved snapshot. You can also paste the contents of a backup file.
                   </Text>
+                  <Button label="Choose backup file" secondary busy={backupBusy} disabled={backupBusy} onPress={() => void previewImportFromFile()} style={{ marginBottom: 12 }} />
                   <TextInput
                     multiline
                     value={importText}
@@ -674,18 +717,21 @@ export default function SettingsScreen() {
                     style={{ minHeight: 120, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, padding: 12, marginBottom: 12 }}
                   />
                   {importError ? <Text accessibilityRole="alert" style={{ color: COLORS.accent, marginBottom: 10 }}>{importError}</Text> : null}
-                  <Button label="Preview pasted JSON" disabled={!importText.trim()} onPress={previewImportFromText} />
+                  <Button label="Preview pasted JSON" disabled={backupBusy || !importText.trim()} onPress={previewImportFromText} />
                   {snapshotFiles.length > 0 ? (
                     <View style={{ marginTop: 18 }}>
-                      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Saved daily snapshots</Text>
+                      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Saved snapshots</Text>
                       <View style={{ gap: 6 }}>
                         {snapshotFiles.map(file => {
-                          const label = file.name.replace(/^snapshot-/, '').replace(/\.json$/, '');
+                          const label = file.name.startsWith('pre-restore-')
+                            ? `Before restore · ${file.name.slice(12, 22)} ${file.name.slice(23, 28).replace('-', ':')} UTC`
+                            : file.name.replace(/^snapshot-/, '').replace(/\.json$/, '');
                           return (
                             <Pressable
                               key={file.name}
                               accessibilityLabel={`Preview snapshot ${label}`}
                               onPress={() => void previewImportFromSnapshot(file.uri)}
+                              disabled={backupBusy}
                               style={{ minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface2, paddingHorizontal: 14, justifyContent: 'center' }}
                             >
                               <Text variant="caption" style={{ color: COLORS.text }}>{label}</Text>
@@ -696,7 +742,7 @@ export default function SettingsScreen() {
                     </View>
                   ) : null}
                   <View style={{ marginTop: 14 }}>
-                    <Button label="Cancel" secondary onPress={() => { setImportOpen(false); setImportError(null); }} />
+                    <Button label="Cancel" secondary disabled={backupBusy} onPress={() => { setImportOpen(false); setImportError(null); }} />
                   </View>
                 </>
               )}

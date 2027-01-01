@@ -1,4 +1,4 @@
-import { ScrollView, Switch, View } from 'react-native';
+import { Linking, ScrollView, Switch, View } from 'react-native';
 import { COLORS } from '../../theme/colors';
 import { AppText as Text } from '../AppText';
 import { NutritionKey, NUTRITION_FIELDS, formatBodyDate } from '../../db/bodyTracking';
@@ -13,7 +13,7 @@ import { Field, MEALS, cardStyle, display, fieldLabelStyle, labelStyle, numeric 
 import type { VitalityModel } from './useVitality';
 
 export function FuelView({
-  addingFood, applyOnlineFood, date, deleteFood, editingTargets, foodDraft, foodEntries,
+  addingFood, applyOnlineFood, cancelOnlineFoodLookup, date, deleteFood, editingTargets, foodDraft, foodEntries,
   hideNutritionNumbers, logs, mealBundles, onlineFoods, onlineLookupBusy, onlineLookupError,
   onFoodFormLayout, openFoodForm, recentFoods, repeatFood, repeatSavedMeal, runOnlineFoodLookup, saveAsMeal,
   savedMeals, saving, searchableFoods, selectFoodSuggestion, selectedMealId, setAddingFood,
@@ -153,11 +153,14 @@ export function FuelView({
               setFoodSearch(value);
             }}
           />
+          <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 8 }}>
+            Online lookup sends the text above to Open Food Facts.
+          </Text>
           <Button
-            label={onlineLookupBusy ? 'Searching Open Food Facts…' : 'Lookup nutrition online'}
+            label={onlineLookupBusy ? 'Cancel online lookup' : 'Lookup nutrition online'}
             secondary
-            disabled={onlineLookupBusy || foodDraft.name.trim().length < 2}
-            onPress={() => void runOnlineFoodLookup()}
+            disabled={!onlineLookupBusy && foodDraft.name.trim().length < 2}
+            onPress={onlineLookupBusy ? cancelOnlineFoodLookup : () => void runOnlineFoodLookup()}
             style={{ marginBottom: 10, minHeight: 44 }}
           />
           {onlineLookupBusy ? (
@@ -173,8 +176,10 @@ export function FuelView({
           ) : null}
           {onlineFoods.length > 0 ? (
             <View style={{ backgroundColor: COLORS.surface2, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, padding: 8, marginBottom: 12 }}>
-              <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 6, paddingHorizontal: 4 }}>
-                PER 100 G · OPEN FOOD FACTS (ODBL)
+              <Text variant="caption" accessibilityRole="link" onPress={() => {
+                void Linking.openURL('https://world.openfoodfacts.org/terms-of-use').catch(() => undefined);
+              }} style={{ color: COLORS.accent, marginBottom: 6, paddingHorizontal: 4, textDecorationLine: 'underline' }}>
+                Per 100 g · Open Food Facts (ODbL)
               </Text>
               {onlineFoods.map(match => (
                 <Pressable

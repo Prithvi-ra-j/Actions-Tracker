@@ -4,11 +4,12 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
-import { Geist_400Regular } from '@expo-google-fonts/geist/400Regular';
-import { Geist_500Medium } from '@expo-google-fonts/geist/500Medium';
-import { Geist_600SemiBold } from '@expo-google-fonts/geist/600SemiBold';
-import { GeistMono_500Medium } from '@expo-google-fonts/geist-mono/500Medium';
-import { InstrumentSerif_400Regular } from '@expo-google-fonts/instrument-serif/400Regular';
+import { Sora_600SemiBold } from '@expo-google-fonts/sora/600SemiBold';
+import { Sora_700Bold } from '@expo-google-fonts/sora/700Bold';
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
+import { DMSans_600SemiBold } from '@expo-google-fonts/dm-sans/600SemiBold';
+import { JetBrainsMono_500Medium } from '@expo-google-fonts/jetbrains-mono/500Medium';
 import { AppState, View } from 'react-native';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
@@ -24,7 +25,14 @@ import { keepTodayWidgetUpdated } from '../src/native/todayWidget';
 
 export default function RootLayout() {
   useEffect(keepTodayWidgetUpdated, []);
-  const [fontsLoaded, fontError] = useFonts({ Geist_400Regular, Geist_500Medium, Geist_600SemiBold, GeistMono_500Medium, InstrumentSerif_400Regular });
+  const [fontsLoaded, fontError] = useFonts({
+    Sora_600SemiBold,
+    Sora_700Bold,
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    JetBrainsMono_500Medium,
+  });
   useEffect(() => {
     if (!fontsLoaded && !fontError) return;
     let active = true;

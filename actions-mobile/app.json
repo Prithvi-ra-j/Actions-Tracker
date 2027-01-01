@@ -4,7 +4,7 @@
     "slug": "actions-tracker",
     "scheme": "actionstracker",
     "owner": "prithviraj_12",
-    "version": "1.6.0",
+    "version": "1.6.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "backgroundColor": "#0d0d0c",
@@ -44,7 +44,8 @@
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1006001000
     },
     "web": {
       "favicon": "./assets/favicon.png"

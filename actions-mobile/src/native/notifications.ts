@@ -68,7 +68,7 @@ function reminderRequests(hour: number, minute: number, habitId: string, frequen
 }
 
 export function parseReminderTime(value: unknown): { hour: number; minute: number } {
-  if (typeof value !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return { hour: 8, minute: 0 };
+  if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return { hour: 8, minute: 0 };
   const [hour, minute] = value.split(':').map(Number);
   return { hour: hour!, minute: minute! };
 }
@@ -109,7 +109,7 @@ export function syncHabitReminders({ background = false } = {}) {
       const { habits, quiet } = await eligibleReminders();
       const requests = habits.filter(habit => !isWithinQuietHours(habit.reminderTime ?? '08:00', quiet))
         .sort((a, b) => (a.reminderTime ?? '08:00').localeCompare(b.reminderTime ?? '08:00') || a.id.localeCompare(b.id))
-        .slice(0, 3).flatMap(habit => {
+        .flatMap(habit => {
           const { hour, minute } = parseReminderTime(habit.reminderTime);
           return reminderRequests(hour, minute, habit.id, habit.frequency ?? { type: 'daily' });
         });

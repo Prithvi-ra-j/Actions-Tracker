@@ -1,5 +1,6 @@
 import { localDateStr } from '../core/dateHelpers';
-import { settingsRepository } from './launchRepositories';
+import { recordBackendOp } from '../core/flightRecorder';
+import { getDatabase, markSnapshotDirty } from './sqlite';
 
 export type FunnelEventName =
   | 'onboarding_started'
@@ -25,13 +26,18 @@ export type FunnelEntry = {
 };
 
 const STORAGE_KEY = 'productFunnelLog';
-const MAX_ENTRIES = 300;
+const DAILY_PREFIX = 'productFunnelLog:';
 
 async function readLog(): Promise<FunnelEntry[]> {
   try {
-    const record = await settingsRepository.getById(STORAGE_KEY);
-    if (!Array.isArray(record?.value)) return [];
-    return record.value.filter(
+    const db = await getDatabase();
+    const rows = await db.getAllAsync<{ value: string }>(`
+      SELECT value.value FROM settings, json_each(settings.data, '$.value') AS value
+      WHERE settings.key = ? OR settings.key GLOB ?
+    `, STORAGE_KEY, `${DAILY_PREFIX}*`);
+    return rows.flatMap(row => {
+      try { return [JSON.parse(row.value) as unknown]; } catch { return []; }
+    }).filter(
       (item): item is FunnelEntry =>
         typeof item === 'object' &&
         item !== null &&
@@ -45,31 +51,41 @@ async function readLog(): Promise<FunnelEntry[]> {
 }
 
 export async function logFunnelEvent(event: FunnelEventName, meta?: string): Promise<void> {
+  const now = new Date();
   try {
-    const existing = await readLog();
-    const now = new Date();
+    const db = await getDatabase();
     const entry: FunnelEntry = {
       event,
       at: now.toISOString(),
       date: localDateStr(now),
       ...(meta ? { meta: meta.slice(0, 48) } : {}),
     };
-    const next = [...existing, entry].slice(-MAX_ENTRIES);
-    await settingsRepository.create({ id: STORAGE_KEY, key: STORAGE_KEY, value: next });
+    const key = `${DAILY_PREFIX}${entry.date}`;
+    const oncePerDay = event === 'app_opened_day' ? 1 : 0;
+    const result = await db.runAsync(`
+      INSERT INTO settings (key, data)
+      SELECT ?, ?
+      WHERE ? = 0 OR NOT EXISTS (
+        SELECT 1 FROM settings, json_each(settings.data, '$.value') AS item
+        WHERE settings.key = ? AND item.type = 'object'
+          AND json_extract(item.value, '$.event') = 'app_opened_day'
+          AND json_extract(item.value, '$.date') = ?
+      )
+      ON CONFLICT(key) DO UPDATE SET data = json_insert(settings.data, '$.value[#]', json(?))
+      WHERE ? = 0 OR NOT EXISTS (
+        SELECT 1 FROM json_each(settings.data, '$.value') AS item
+        WHERE item.type = 'object' AND json_extract(item.value, '$.event') = 'app_opened_day'
+      )
+    `, key, JSON.stringify({ id: key, key, value: [entry] }), oncePerDay, STORAGE_KEY, entry.date,
+    JSON.stringify(entry), oncePerDay);
+    if (result.changes > 0) markSnapshotDirty(db);
   } catch {
-    // Non-critical local telemetry must never disrupt user actions.
+    recordBackendOp('record_funnel_event', Date.now() - now.getTime(), false);
   }
 }
 
 export async function logAppOpenedToday(): Promise<void> {
-  try {
-    const today = localDateStr();
-    const existing = await readLog();
-    if (existing.some(item => item.event === 'app_opened_day' && item.date === today)) return;
-    await logFunnelEvent('app_opened_day');
-  } catch {
-    // Ignore telemetry failures.
-  }
+  await logFunnelEvent('app_opened_day');
 }
 
 export type FunnelSummary = {

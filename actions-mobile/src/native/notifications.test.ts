@@ -79,6 +79,17 @@ describe('habit reminders', () => {
     expect(isWithinQuietHours('12:00', { start: '22:00', end: '07:00' })).toBe(false);
   });
 
+  it('schedules a fourth eligible habit while respecting quiet hours', async () => {
+    repositories.settingsRepository.getById.mockImplementation(async key => key === 'remindersEnabled' ? { value: true } : null);
+    repositories.habitsRepository.getAll.mockResolvedValue([
+      ...['a', 'b', 'c', 'd'].map(id => ({ id, status: 'active', reminderTime: '09:00' })),
+      { id: 'quiet', status: 'active', reminderTime: '23:00' },
+    ]);
+    await syncHabitReminders();
+    expect(notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(4);
+    expect(notifications.scheduleNotificationAsync).toHaveBeenLastCalledWith(expect.objectContaining({ identifier: 'habit:d:9:0:daily' }));
+  });
+
   it('does not request again after permanent denial and removes stale reminders', async () => {
     notifications.getPermissionsAsync.mockResolvedValue({ granted: false, canAskAgain: false });
     repositories.settingsRepository.getById.mockResolvedValue({ value: true });

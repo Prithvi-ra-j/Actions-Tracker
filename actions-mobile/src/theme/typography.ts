@@ -1,39 +1,42 @@
 import type { TextStyle } from 'react-native';
 
-const serif = 'InstrumentSerif_400Regular';
-const regular = 'Geist_400Regular';
-const medium = 'Geist_500Medium';
-const semibold = 'Geist_600SemiBold';
-const monoMedium = 'GeistMono_500Medium';
+const displaySemiBold = 'Sora_600SemiBold';
+const displayBold = 'Sora_700Bold';
+const regular = 'DMSans_400Regular';
+const medium = 'DMSans_500Medium';
+const semibold = 'DMSans_600SemiBold';
+const monoMedium = 'JetBrainsMono_500Medium';
 
 export const TYPOGRAPHY = {
   display: {
-    fontFamily: serif,
-    fontSize: 38,
-    lineHeight: 46,
-    letterSpacing: -0.4,
+    fontFamily: displayBold,
+    fontSize: 34,
+    lineHeight: 42,
+    letterSpacing: -0.9,
   },
   numberXL: {
-    fontFamily: serif,
-    fontSize: 96,
-    lineHeight: 116,
-    letterSpacing: -0.6,
+    fontFamily: displayBold,
+    fontSize: 80,
+    lineHeight: 92,
+    letterSpacing: -2.0,
+    fontVariant: ['tabular-nums'],
   },
-  displayCompact: { fontFamily: serif, fontSize: 32, lineHeight: 40, letterSpacing: -0.3 },
-  screenTitle: { fontFamily: semibold, fontSize: 28, lineHeight: 36, letterSpacing: -0.6 },
+  displayCompact: { fontFamily: displayBold, fontSize: 28, lineHeight: 35, letterSpacing: -0.7 },
+  screenTitle: { fontFamily: displayBold, fontSize: 28, lineHeight: 35, letterSpacing: -0.8 },
   title: {
-    fontFamily: semibold,
-    fontSize: 23,
-    lineHeight: 30,
-    letterSpacing: -0.3,
+    fontFamily: displaySemiBold,
+    fontSize: 22,
+    lineHeight: 29,
+    letterSpacing: -0.5,
   },
   sectionTitle: { fontFamily: semibold, fontSize: 18, lineHeight: 24, letterSpacing: -0.2 },
   itemTitle: { fontFamily: semibold, fontSize: 16, lineHeight: 22 },
   // Compatibility styles for existing editorial headings and rows.
   recordHeading: {
-    fontFamily: serif,
-    fontSize: 27,
-    lineHeight: 38,
+    fontFamily: displaySemiBold,
+    fontSize: 25,
+    lineHeight: 32,
+    letterSpacing: -0.6,
   },
   recordTitle: {
     fontFamily: semibold,
@@ -51,13 +54,13 @@ export const TYPOGRAPHY = {
   fieldLabel: { fontFamily: medium, fontSize: 14, lineHeight: 20 },
   navLabel: { fontFamily: medium, fontSize: 12, lineHeight: 16 },
   chip: { fontFamily: medium, fontSize: 12, lineHeight: 18 },
-  dataLabel: { fontFamily: monoMedium, fontSize: 12, lineHeight: 18, letterSpacing: 0.4 },
+  dataLabel: { fontFamily: monoMedium, fontSize: 12, lineHeight: 18, letterSpacing: 0.3 },
   // Preserve the uppercase treatment for old callers until they choose a role.
   label: {
     fontFamily: monoMedium,
     fontSize: 12,
     lineHeight: 18,
-    letterSpacing: 0.8,
+    letterSpacing: 0.7,
     textTransform: 'uppercase',
   },
   caption: {
@@ -75,9 +78,9 @@ export const TYPOGRAPHY = {
     fontSize: 15,
     lineHeight: 20,
   },
-  metric: { fontFamily: semibold, fontSize: 34, lineHeight: 42, letterSpacing: -0.5, fontVariant: ['tabular-nums'] },
-  metricSmall: { fontFamily: semibold, fontSize: 22, lineHeight: 28, letterSpacing: -0.2, fontVariant: ['tabular-nums'] },
-  numberCompact: { fontFamily: serif, fontSize: 60, lineHeight: 74, letterSpacing: -0.4 },
+  metric: { fontFamily: displayBold, fontSize: 32, lineHeight: 40, letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  metricSmall: { fontFamily: displaySemiBold, fontSize: 22, lineHeight: 28, letterSpacing: -0.4, fontVariant: ['tabular-nums'] },
+  numberCompact: { fontFamily: displayBold, fontSize: 54, lineHeight: 64, letterSpacing: -1.4, fontVariant: ['tabular-nums'] },
 } as const satisfies Record<string, TextStyle>;
 
 export type TypographyVariant = keyof typeof TYPOGRAPHY;

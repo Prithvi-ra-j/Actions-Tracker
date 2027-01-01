@@ -20,10 +20,29 @@ import { groupRoutineActions, routinesRepository } from './routinePlanning';
 import { LEGACY_STORES, SCHEMA_V1 } from './schema';
 import { derivedColumnsForRow, keyColumnForStore, parseBackupPayload } from './snapshotFormat';
 import { syncAndSettleHabitOccurrences } from './settleOccurrences';
-import { captureDatabaseSnapshot, eraseSavedData, importBackupPayload } from './snapshots';
+import { captureDatabaseSnapshot, eraseSavedData, importBackupPayload, listDatabaseSnapshots, readDatabaseSnapshot } from './snapshots';
+import { logAppOpenedToday, logFunnelEvent, summarizeFunnelLog } from './funnelLog';
 import { getDatabase } from './sqlite';
 
-vi.mock('expo-file-system/legacy', () => ({ documentDirectory: null }));
+const snapshotFiles = vi.hoisted(() => new Map<string, string>());
+const writeSnapshot = vi.hoisted(() => vi.fn(async (uri: string, data: string) => { snapshotFiles.set(uri, data); }));
+vi.mock('expo-file-system/legacy', () => ({
+  documentDirectory: 'file:///test/',
+  getInfoAsync: async () => ({ exists: true }),
+  readDirectoryAsync: async (directory: string) =>
+    [...snapshotFiles.keys()].filter(uri => uri.startsWith(directory)).map(uri => uri.slice(directory.length)),
+  writeAsStringAsync: writeSnapshot,
+  moveAsync: async ({ from, to }: { from: string; to: string }) => {
+    snapshotFiles.set(to, snapshotFiles.get(from)!);
+    snapshotFiles.delete(from);
+  },
+  readAsStringAsync: async (uri: string) => snapshotFiles.get(uri),
+  deleteAsync: async (path: string) => {
+    for (const uri of snapshotFiles.keys()) {
+      if (uri === path || (path.endsWith('/') && uri.startsWith(path))) snapshotFiles.delete(uri);
+    }
+  },
+}));
 vi.mock('expo-sqlite', () => ({}));
 vi.mock('./sqlite', async importOriginal => ({
   ...await importOriginal<typeof import('./sqlite')>(),
@@ -86,6 +105,8 @@ function seedV1(sqlite: DatabaseSync) {
 }
 
 afterEach(() => {
+  snapshotFiles.clear();
+  writeSnapshot.mockClear();
   for (const database of connections.splice(0)) database.close();
   vi.mocked(getDatabase).mockReset();
 });
@@ -256,6 +277,9 @@ describe('migration and backup recovery with SQLite', () => {
     const before = (await captureDatabaseSnapshot(target.db)).stores;
     expect(before.goals).toEqual(legacy.stores.goals);
     expect(before.dimensions).toEqual([]);
+    writeSnapshot.mockRejectedValueOnce(new Error('Disk full'));
+    await expect(importBackupPayload(target.db, current)).rejects.toThrow('Could not save a recovery copy');
+    expect((await captureDatabaseSnapshot(target.db)).stores).toEqual(before);
 
     target.sqlite.exec(`
       CREATE TRIGGER fail_dimension_insert BEFORE INSERT ON dimensions
@@ -267,10 +291,35 @@ describe('migration and backup recovery with SQLite', () => {
     target.sqlite.exec('DROP TRIGGER fail_dimension_insert');
     await importBackupPayload(target.db, current);
     expect((await captureDatabaseSnapshot(target.db)).stores).toEqual(current.stores);
+    const recoveries = (await listDatabaseSnapshots()).filter(file => file.name.startsWith('pre-restore-'));
+    expect(recoveries).toHaveLength(3);
+    const saved = await Promise.all(recoveries.map(file => readDatabaseSnapshot(file.uri)));
+    expect(saved.filter(snapshot => JSON.stringify(snapshot?.stores) === JSON.stringify(before))).toHaveLength(2);
 
     const wrongKey = { ...current, stores: { ...current.stores, goals: [{ key: 'other', data: '{"id":"legacy"}' }] } };
     await expect(importBackupPayload(target.db, wrongKey)).rejects.toThrow('Invalid backup');
     expect((await captureDatabaseSnapshot(target.db)).stores).toEqual(current.stores);
+  });
+
+  it('keeps concurrent local funnel writes, legacy events and one app-open event per day', async () => {
+    const { db } = await openCurrentDatabase();
+    const date = localDateStr();
+    await settingsRepository.write(db, {
+      id: 'productFunnelLog', key: 'productFunnelLog',
+      value: [
+        { event: 'onboarding_finished', date, at: new Date().toISOString() },
+        { event: 'app_opened_day', date, at: new Date().toISOString() },
+      ],
+    });
+    await Promise.all([
+      ...Array.from({ length: 325 }, () => logFunnelEvent('habit_completed')),
+      logAppOpenedToday(),
+      logAppOpenedToday(),
+    ]);
+    expect(await summarizeFunnelLog()).toMatchObject({ totalEvents: 327, completions: 325, activeDays: 1, onboardingCompleted: true });
+    await settingsRepository.remove(db, 'productFunnelLog');
+    await Promise.all([logAppOpenedToday(), logAppOpenedToday()]);
+    expect(await summarizeFunnelLog()).toMatchObject({ totalEvents: 326, completions: 325 });
   });
 });
 

@@ -36,16 +36,83 @@ export const MAX_BACKUP_LENGTH = 64 * 1024 * 1024;
 // import loops iterate LAUNCH_STORES and safely ignore it.
 const LEGACY_IGNORED_STORES = new Set<string>(['audits']);
 
+const nonempty = (value: unknown) => typeof value === 'string' && value.trim().length > 0;
+const day = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+const strings = (value: unknown) => Array.isArray(value) && value.every(nonempty);
+const amounts = (record: Record<string, unknown>, keys: string[]) => keys.every(key =>
+  record[key] == null || (typeof record[key] === 'number' && Number.isFinite(record[key]) && record[key] >= 0),
+);
+const frequency = (value: unknown) => isObject(value) && (value.type === 'daily' ||
+  ((value.type === 'weekly' || value.type === 'custom') && Array.isArray(value.days) &&
+    value.days.every(item => Number.isInteger(item) && item >= 0 && item <= 6)));
+const actionStatus = (value: unknown) => value === 'active' || value === 'paused' || value === 'archived';
+
+function validStoreRecord(store: string, record: Record<string, unknown>): boolean {
+  switch (store) {
+    case 'habits':
+      return nonempty(record.name) && actionStatus(record.status) &&
+        (record.frequency === undefined || frequency(record.frequency)) &&
+        (record.inactivePeriods === undefined || (Array.isArray(record.inactivePeriods) &&
+          record.inactivePeriods.every(item => isObject(item) && day(item.from) && (item.until == null || day(item.until))))) &&
+        (record.scheduleRevisions === undefined || (Array.isArray(record.scheduleRevisions) &&
+          record.scheduleRevisions.every(item => isObject(item) && day(item.effectiveOn) && frequency(item.frequency))));
+    case 'habitOccurrences':
+      return nonempty(record.habitId) && day(record.scheduledFor) && typeof record.status === 'string' &&
+        ['expected', 'completed', 'excused', 'unknown', 'missed'].includes(record.status);
+    case 'goals':
+      return nonempty(record.title) && (record.status === 'completed' || actionStatus(record.status)) &&
+        (record.targets === undefined || (Array.isArray(record.targets) && record.targets.every(item =>
+          isObject(item) && nonempty(item.id) && typeof item.text === 'string' && typeof item.completed === 'boolean')));
+    case 'logs':
+      return day(record.date) && nonempty(record.type) &&
+        ((record.type !== 'sleep' && record.type !== 'water') || amounts(record, ['amount'])) &&
+        (record.type !== 'meal' || (nonempty(record.title) &&
+          amounts(record, ['calories', 'protein', 'carbs', 'fat', 'fiber', 'sodium'])));
+    case 'gymSessions':
+      return day(record.date) && (record.title == null || typeof record.title === 'string') &&
+        amounts(record, ['minutes', 'durationMinutes']) &&
+        (record.exercises === undefined || (Array.isArray(record.exercises) && record.exercises.every(item =>
+          isObject(item) && nonempty(item.name) && amounts(item, ['sets', 'reps', 'weight', 'distanceKm', 'holdSeconds', 'durationMinutes']) &&
+          (item.setRows === undefined || (Array.isArray(item.setRows) &&
+            item.setRows.every(set => isObject(set) && amounts(set, ['reps', 'weight', 'rpe'])))))));
+    case 'goalObservations':
+      return nonempty(record.goalId) && day(record.localDate) && typeof record.text === 'string' &&
+        (record.value === undefined || Number.isFinite(record.value));
+    case 'dimensions':
+      return nonempty(record.label) && (record.archived === undefined || typeof record.archived === 'boolean');
+    case 'routines':
+      return nonempty(record.title) && actionStatus(record.status) && strings(record.actionIds) &&
+        (record.optionalActionIds === undefined || strings(record.optionalActionIds)) &&
+        (record.frequency === undefined || frequency(record.frequency)) &&
+        (record.revisions === undefined || (Array.isArray(record.revisions) && record.revisions.every(item =>
+          isObject(item) && day(item.from) && strings(item.actionIds) && actionStatus(item.status) &&
+          (item.optionalActionIds === undefined || strings(item.optionalActionIds)))));
+    case 'relations':
+      return nonempty(record.sourceId) && nonempty(record.targetId) && nonempty(record.type);
+    case 'learnings':
+      return nonempty(record.title) && typeof record.topic === 'string' && amounts(record, ['practiceCount']);
+    case 'facts':
+      return (record.localDate === undefined || day(record.localDate)) &&
+        (record.meta == null || isObject(record.meta));
+    default:
+      return true;
+  }
+}
+
 export function isDatabaseSnapshot(value: unknown): value is DatabaseSnapshot {
   if (!value || typeof value !== 'object') return false;
   const snapshot = value as Partial<DatabaseSnapshot>;
   const stores = snapshot.schemaVersion === 1 ? legacyStores : knownStores;
   if ((snapshot.schemaVersion !== 1 && snapshot.schemaVersion !== 2) ||
-      typeof snapshot.createdAt !== 'string' || !snapshot.stores ||
+      typeof snapshot.createdAt !== 'string' || !Number.isFinite(Date.parse(snapshot.createdAt)) || !snapshot.stores ||
       typeof snapshot.stores !== 'object' || Array.isArray(snapshot.stores)) return false;
-  const entries = Object.entries(snapshot.stores);
-  if (!entries.some(([store]) => stores.has(store))) return false;
-  if (snapshot.schemaVersion === 2 && LAUNCH_STORES.some(store => !Array.isArray(snapshot.stores?.[store]))) return false;
+  const snapshotStores = snapshot.stores;
+  const entries = Object.entries(snapshotStores);
+  const requiredStores = snapshot.schemaVersion === 1 ? LEGACY_STORES : LAUNCH_STORES;
+  if (requiredStores.some(store => !Object.hasOwn(snapshotStores, store) || !Array.isArray(snapshotStores[store]))) return false;
   return entries.every(([store, rows]) => {
     if ((!stores.has(store) && !(snapshot.schemaVersion === 1 && LEGACY_IGNORED_STORES.has(store))) ||
         !Array.isArray(rows)) return false;
@@ -57,11 +124,7 @@ export function isDatabaseSnapshot(value: unknown): value is DatabaseSnapshot {
       try {
         const record = JSON.parse(row.data) as Record<string, unknown> | null;
         if (!record || typeof record !== 'object' || Array.isArray(record) || (record[keyColumnForStore(store)] ?? record.id) !== row.key) return false;
-        if (store === 'relations' && (record.type === 'goal_action' || record.type === 'goal_workout')) {
-          return typeof record.sourceId === 'string' && record.sourceId.trim().length > 0 &&
-            typeof record.targetId === 'string' && record.targetId.trim().length > 0;
-        }
-        return true;
+        return validStoreRecord(store, record);
       } catch {
         return false;
       }
@@ -119,7 +182,7 @@ export function parseBackupPayload(rawText: string): DatabaseSnapshot {
   try {
     parsed = JSON.parse(rawText);
   } catch {
-    throw new Error('Could not read JSON. Check that the entire backup text was pasted.');
+    throw new Error('Could not read JSON. Check that the backup file or pasted text is complete.');
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Invalid backup format.');
@@ -157,7 +220,7 @@ export function parseBackupPayload(rawText: string): DatabaseSnapshot {
     stores[store] = rows;
   }
   const snapshot = { schemaVersion: 1, createdAt: obj.exportedAt, stores } as const;
-  if (!isDatabaseSnapshot(snapshot)) throw new Error('Backup contains missing or duplicate records.');
+  if (!isDatabaseSnapshot(snapshot)) throw new Error('Backup is incomplete or contains invalid or duplicate records.');
   return snapshot;
 }
 

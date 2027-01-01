@@ -45,35 +45,12 @@ jobs:
           cache: npm
           cache-dependency-path: actions-mobile/package-lock.json
 
-      - name: Stamp version after latest Android release
+      - name: Read Android release version
         id: release-version
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const { execFileSync } = require('node:child_process');
-          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-          const latestTag = execFileSync('gh', [
-            'release', 'view', '--json', 'tagName', '--jq', '.tagName'
-          ], { encoding: 'utf8' }).trim();
-          const parts = latestTag.replace(/^v/, '').split('.');
-          const runNumber = Number(process.env.GITHUB_RUN_NUMBER);
-          if (parts.length < 3 || parts.some(part => !/^\d+$/.test(part)) || !Number.isInteger(runNumber) || runNumber < 1) {
-            throw new Error(`Expected a numeric release tag and valid GitHub run number; got "${latestTag}".`);
-          }
-          const lastPart = Number(parts[parts.length - 1]);
-          if (!Number.isSafeInteger(lastPart) || lastPart === Number.MAX_SAFE_INTEGER) {
-            throw new Error(`The latest release tag has an invalid version number: "${latestTag}".`);
-          }
-          parts[parts.length - 1] = String(lastPart + 1);
-          const version = parts.join('.');
-          config.expo.version = version;
-          config.expo.android.versionCode = 20000 + runNumber;
-          fs.writeFileSync('app.json', `${JSON.stringify(config, null, 2)}\n`);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\ntag=v${version}\n`);
-          console.log(`Release version: ${version} (after ${latestTag})`);
-          NODE
+          ANDROID_VERSION_FLOOR: ${{ vars.ANDROID_VERSION_FLOOR }}
+          PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
+        run: node scripts/read-android-version.cjs
 
       - name: Configure Android SDK
         run: |
@@ -136,6 +113,7 @@ jobs:
           ACTIONS_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ACTIONS_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ACTIONS_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.ANDROID_APP_SIGNING_CERT_SHA256 }}
         run: |
           set -euo pipefail
           APK_DIR="android/app/build/outputs/apk/release"
@@ -171,7 +149,9 @@ jobs:
             --key-pass "env:ACTIONS_RELEASE_KEY_PASSWORD" \
             --out "$RUNNER_TEMP/app-release-signed.apk" \
             "$APK_INPUT"
-          "$APKSIGNER" verify --verbose "$RUNNER_TEMP/app-release-signed.apk"
+          CERT_INFO="$("$APKSIGNER" verify --print-certs "$RUNNER_TEMP/app-release-signed.apk")"
+          ACTUAL_CERT="$(awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}' <<< "$CERT_INFO")"
+          node scripts/verify-android-certificate.cjs "$ACTUAL_CERT"
           mv "$RUNNER_TEMP/app-release-signed.apk" "$APK_RELEASE"
           echo "Signed release APK: $APK_RELEASE"
 

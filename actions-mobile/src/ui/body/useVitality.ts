@@ -59,6 +59,14 @@ export function useVitality(tab: BodySection) {
   const [onlineFoods, setOnlineFoods] = useState<OnlineFoodMatch[]>([]);
   const [onlineLookupBusy, setOnlineLookupBusy] = useState(false);
   const [onlineLookupError, setOnlineLookupError] = useState<string | null>(null);
+  const onlineRequest = useRef<AbortController | null>(null);
+  const clearOnlineLookup = useCallback(() => {
+    onlineRequest.current?.abort();
+    onlineRequest.current = null;
+    setOnlineLookupBusy(false);
+    setOnlineLookupError(null);
+    setOnlineFoods([]);
+  }, []);
   const [selectedMealId, setSelectedMealId] = useState<string | null>(null);
   const [waterDraft, setWaterDraft] = useState('');
   const [sleepDraft, setSleepDraft] = useState('');
@@ -107,6 +115,7 @@ export function useVitality(tab: BodySection) {
   }
 
   function openFoodForm() {
+    clearOnlineLookup();
     setFoodDraft(emptyFood());
     pendingScrollToFood.current = true;
     setAddingFood(true);
@@ -353,11 +362,16 @@ export function useVitality(tab: BodySection) {
     return () => sub.remove();
   }, [discardDialogOpen, tab, addingFood, workoutDraft, editingPlan, editingTargets, requestCancelWorkout]));
 
+  useFocusEffect(useCallback(() => clearOnlineLookup, [clearOnlineLookup]));
+  useEffect(() => clearOnlineLookup, [tab, addingFood, date, clearOnlineLookup]);
+
   function setFoodField<K extends keyof FoodDraft>(key: K, value: FoodDraft[K]) {
+    if (key === 'name') clearOnlineLookup();
     setFoodDraft(current => ({ ...current, [key]: value }));
   }
 
   function selectFoodSuggestion(suggestion: FoodSuggestion) {
+    clearOnlineLookup();
     setFoodDraft(current => ({
       ...current,
       name: suggestion.title,
@@ -557,25 +571,34 @@ export function useVitality(tab: BodySection) {
 
   async function runOnlineFoodLookup() {
     const q = foodDraft.name.trim();
-    if (q.length < 2 || onlineLookupBusy) return;
+    if (q.length < 2 || onlineRequest.current) return;
+    const request = new AbortController();
+    onlineRequest.current = request;
     setOnlineLookupBusy(true);
+    setOnlineFoods([]);
     setOnlineLookupError(null);
     const started = Date.now();
     try {
-      const matches = await searchOpenFoodFacts(q);
+      const matches = await searchOpenFoodFacts(q, request.signal);
+      if (onlineRequest.current !== request) return;
       recordNetworkOp('open_food_facts', Date.now() - started, true, `${matches.length} hits`);
       setOnlineFoods(matches);
       if (matches.length === 0) setOnlineLookupError('No matching food found online. Enter values manually below.');
-    } catch {
+    } catch (error) {
+      if (onlineRequest.current !== request) return;
       recordNetworkOp('open_food_facts', Date.now() - started, false, 'fetch_error');
       setOnlineFoods([]);
-      setOnlineLookupError('Could not reach Open Food Facts right now. Check connection or enter values manually.');
+      setOnlineLookupError(error instanceof Error ? error.message : 'Food lookup is unavailable right now.');
     } finally {
-      setOnlineLookupBusy(false);
+      if (onlineRequest.current === request) {
+        onlineRequest.current = null;
+        setOnlineLookupBusy(false);
+      }
     }
   }
 
   function applyOnlineFood(match: OnlineFoodMatch) {
+    clearOnlineLookup();
     setFoodDraft(current => ({
       ...current,
       name: match.brand ? `${match.title} (${match.brand})` : match.title,
@@ -842,6 +865,7 @@ export function useVitality(tab: BodySection) {
     fuel: {
       addingFood, applyOnlineFood, date, deleteFood, editingTargets, foodDraft, foodEntries,
       hideNutritionNumbers, logs, mealBundles, onlineFoods, onlineLookupBusy, onlineLookupError,
+      cancelOnlineFoodLookup: clearOnlineLookup,
       onFoodFormLayout, openFoodForm, recentFoods, repeatFood, repeatSavedMeal, runOnlineFoodLookup, saveAsMeal,
       savedMeals, saving, searchableFoods, selectFoodSuggestion, selectedMealId, setAddingFood,
       setEditingTargets, setError, setFoodDraft, setFoodField, setFoodSearch, setMealBundles, setNotice,

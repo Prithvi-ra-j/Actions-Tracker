@@ -25,7 +25,8 @@ async function getSnapshotFiles() {
   const daily = names
     .filter(name => /^snapshot-.*\.json$/.test(name))
     .sort((first, second) => second.localeCompare(first));
-  return names.includes(legacySnapshotName) ? [...daily, legacySnapshotName] : daily;
+  const recovery = names.filter(name => /^pre-restore-.*\.json$/.test(name)).sort().reverse();
+  return [...recovery, ...daily, ...(names.includes(legacySnapshotName) ? [legacySnapshotName] : [])];
 }
 
 function dailySnapshotName(date = localDateStr()) {
@@ -72,7 +73,7 @@ async function saveSnapshot(db: SQLite.SQLiteDatabase): Promise<string> {
   const finalUri = await writeSnapshotFile(await captureDatabaseSnapshot(db), dailySnapshotName());
 
   // Deduplicate legacy intra-day snapshots and keep one daily snapshot per day for 7 days.
-  const files = (await getSnapshotFiles()).filter(name => name !== legacySnapshotName);
+  const files = (await getSnapshotFiles()).filter(name => name.startsWith('snapshot-'));
   const seenDays = new Set<string>();
   const toDelete: string[] = [];
   for (const file of files) {
@@ -172,7 +173,18 @@ async function insertStoreRow(db: SQLite.SQLiteDatabase, store: StoreName, key: 
 
 export async function importBackupPayload(db: SQLite.SQLiteDatabase, snapshot: DatabaseSnapshot): Promise<void> {
   if (!isDatabaseSnapshot(snapshot)) throw new Error('Invalid backup data.');
+  if (eraseInProgress) throw new Error('Data erase is in progress.');
   await db.withExclusiveTransactionAsync(async transaction => {
+    // Take the SQLite write lock before capture so no writes can slip in before replacement.
+    await transaction.runAsync('UPDATE settings SET data = data WHERE 0');
+    try {
+      const recovery = await captureDatabaseSnapshot(transaction);
+      const stamp = recovery.createdAt.replace(/:/g, '-');
+      const suffix = Math.random().toString(36).slice(2);
+      await writeSnapshotFile(recovery, `pre-restore-${stamp}-${suffix}.json`);
+    } catch {
+      throw new Error('Could not save a recovery copy. Free up storage and try again.');
+    }
     for (const store of LAUNCH_STORES) {
       await transaction.runAsync(`DELETE FROM ${store}`);
     }

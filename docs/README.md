@@ -1,6 +1,8 @@
 
 # Actions
 
+[Project specification](PROJECT_SPEC.md) · [Obtainium releases](ANDROID_RELEASE.md) · [Release runbook](RELEASING.md)
+
 ### A character sheet for the person you're becoming.
 
 *Powered by bad habits.*
@@ -50,9 +52,7 @@ On first use, choose the areas you want to grow, select starter habits or add yo
 
 Use **Manage habits** on Today to rename, schedule, pause, resume, or archive a habit, set its tiny version, and opt into a per-habit reminder. The displayed completed-day count comes from recorded occurrences; it is not a streak or proof of continuous use. Rest days are excused rather than marked missed, including habits added later on that day.
 
-Per-habit reminders use local notifications on supported devices. Snooze is available from the habit editor for an open habit today and is cancelled after completion or a rest day. Notification-level snooze and completion actions are not currently available. Recurring reminders can still arrive after a habit is completed or a rest day is selected. Scheduling and device behavior have not yet been validated.
-
-Ved's approved habit edits, pauses, archives and undo reconcile Today's schedule and per-habit reminders; any refresh or scheduling failure is reported. Quest shortcuts and the Today quest card are hidden, and quest actions are temporarily unavailable without deleting existing quest data.
+Per-habit reminders use local notifications on supported devices. Snooze is available from the habit editor for an open habit today and is cancelled after completion or a rest day. On supported devices the notification also offers Done, Tiny, and Snooze. Recurring reminders can still arrive after a habit is completed or a rest day is selected. Scheduling and device behavior have not yet been validated.
 
 The growth view separates lifetime credits from personal momentum. It includes completed habits, attributed notes and learning practice, selected explicitly attributed evidence records, and newly completed goal milestones. Linked facts are not counted again when already represented by a log, occurrence or milestone. Each item credits its selected primary attribute, optionally split with a second. New habit completions retain their attribution when a habit is edited; older completions are attributed using the saved habit until its first edit. Legacy milestones without a recorded date and attribute, and other unattributed records, are not guessed or counted. When a habit is added to an already calibrated attribute, it counts toward lifetime immediately but joins that attribute's momentum after five non-rest, non-paused active days. Existing baseline activity remains in use.
 
@@ -62,21 +62,15 @@ After calibration, evidence-backed numeric scores require at least 80% coverage 
 
 Today also offers an optional daily energy, focus and mood check-in. Answer any or none; readings stay in local settings and backups, appear as context in the first-week report, and do not change growth or scores.
 
-## Meet Ved
-
-Ved and Audits are **deferred for product planning** and are not part of the current Expo feature scope. Their future requirements are recorded in [ROADMAP_POLISH.md](./ROADMAP_POLISH.md#11-ved--audits).
-
 ## Food & training
 
 Open **Body** in the Expo app to log foods by meal, serving, calories, protein, carbohydrates, fat, fiber, and sodium. Daily totals and recent-food repeat actions make routine logging quicker. Food and Fitness workflows are still being completed; remaining work is listed in the product roadmap. Nutrition targets are optional and entered by you; the app does not prescribe them.
 
-Create your own seven-day workout routine, leave rest days blank, and log completed sessions with exercises, sets, reps, optional weights, duration, and notes. Completed workouts are saved locally and included in Body activity scoring. Food entries and nutrition totals stay in the local tracker and are not medical advice or an automatic health assessment. No food service, Health Connect, or NutriLift sync is used.
+Create your own seven-day workout routine, leave rest days blank, and log completed sessions with exercises, sets, reps, optional weights, duration, and notes. Completed workouts are saved locally and included in Body activity scoring. Food entries and nutrition totals stay in the local tracker and are not medical advice or an automatic health assessment. Optional online lookup sends food search text to Open Food Facts. You can enter food details manually.
 
 ## Your data, your device
 
-Core tracking is local-first and doesn't require an account. On Android, the app also attempts to save JSON backups in Documents. When the database is empty on startup, it tries to restore an available backup without automatically replacing existing data.
-
-You can export and import backups yourself. **Keep an extra copy somewhere safe**: whether Documents files survive an uninstall depends on your device and Android storage behavior.
+Core tracking works without an account. In Settings you can export an unencrypted JSON backup, restore a backup file, or use a saved snapshot. Actions saves a separate recovery copy before replacing your records. The [privacy policy](privacy/index.html) covers storage, retention, and sharing.
 
 ## Try it out
 

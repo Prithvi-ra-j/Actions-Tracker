@@ -229,4 +229,23 @@ describe('QA persona logic invariants across all habit types', () => {
     const waterMatches = findMatchingHabitsForQuickLog(hinglish.habits, hinglish.occurrences, 'water', 'drank 2 glasses paani', TODAY);
     expect(waterMatches.map(h => h.id)).toContain('qa_hi_paani');
   });
+
+  it('keeps non-gym Body & Fuel personas realistic without forcing barbell workouts', () => {
+    const sugar = buildQaPersonaRecords('sugar_reset', TODAY);
+    expect(sugar.gymSessions).toHaveLength(0);
+    expect(sugar.settings.find(s => s.key === 'bodyHideNutritionNumbers')?.value).toBe(true);
+    expect(sugar.logs.some(log => log.type === 'meal')).toBe(true);
+
+    const walker = buildQaPersonaRecords('home_walker', TODAY);
+    expect(walker.gymSessions.length).toBeGreaterThan(0);
+    expect(walker.gymSessions.every(wo => wo.exercises.every(ex => ex.kind !== 'strength'))).toBe(true);
+
+    // Gentle recovery & hostel student hide calorie numbers; sport athlete logs cardio only; serious lifter logs strength + macros.
+    expect(buildQaPersonaRecords('gentle_recovery', TODAY).settings.find(s => s.key === 'bodyHideNutritionNumbers')?.value).toBe(true);
+    expect(buildQaPersonaRecords('caregiver', TODAY).settings.find(s => s.key === 'bodyHideNutritionNumbers')?.value).toBe(true);
+    expect(buildQaPersonaRecords('hostel_student', TODAY).gymSessions).toHaveLength(0);
+    expect(buildQaPersonaRecords('sport_athlete', TODAY).gymSessions.every(wo => wo.exercises.every(ex => ex.kind === 'cardio'))).toBe(true);
+    expect(buildQaPersonaRecords('serious_lifter', TODAY).settings.find(s => s.key === 'bodyNutritionTargets')?.value).toMatchObject({ calories: 2200, protein: 150 });
+    expect(buildQaPersonaRecords('longevity_pro', TODAY).goals[0]?.outcomeMetric?.unit).toBe('HbA1c %');
+  });
 });

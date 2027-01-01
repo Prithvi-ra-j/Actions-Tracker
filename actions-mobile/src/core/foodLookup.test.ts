@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { normalizeOpenFoodFactsProduct } from './foodLookup';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { normalizeOpenFoodFactsProduct, searchOpenFoodFacts } from './foodLookup';
 
 describe('Open Food Facts normalization', () => {
   it('extracts per-100g macros cleanly and converts sodium grams to mg', () => {
@@ -34,5 +34,39 @@ describe('Open Food Facts normalization', () => {
   it('rejects products missing energy or name instead of inventing values', () => {
     expect(normalizeOpenFoodFactsProduct({ product_name: 'Mystery food', nutriments: {} })).toBeNull();
     expect(normalizeOpenFoodFactsProduct({ nutriments: { 'energy-kcal_100g': 120 } })).toBeNull();
+  });
+});
+
+describe('Open Food Facts requests', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('honors Retry-After without sending another request during the cooldown', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 429, headers: { 'Retry-After': '20' } }));
+    vi.stubGlobal('fetch', fetch);
+    await expect(searchOpenFoodFacts('oats')).rejects.toThrow('limiting searches');
+    await expect(searchOpenFoodFacts('curd')).rejects.toThrow('20 seconds');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('aborts in-flight requests when cancelled or when the deadline elapses', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2027-01-02T00:00:00Z'));
+    const fetch = vi.fn((_url: string, options: { signal: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
+      options.signal.addEventListener('abort', () => reject(new Error('Aborted')), { once: true });
+    }));
+    vi.stubGlobal('fetch', fetch);
+    const controller = new AbortController();
+    const cancelled = searchOpenFoodFacts('oats', controller.signal);
+    controller.abort();
+    await expect(cancelled).resolves.toEqual([]);
+    vi.advanceTimersByTime(6100);
+    const timedOut = expect(searchOpenFoodFacts('oats')).rejects.toThrow('timed out');
+    await vi.advanceTimersByTimeAsync(10_000);
+    await timedOut;
   });
 });

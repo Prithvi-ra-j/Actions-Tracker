@@ -47,6 +47,7 @@ db__pass.txt
 # Android signing — never commit keystores
 *.keystore
 *.jks
+*.p12
 github_secrets.md
 keystore_b64.txt
 *.b64
@@ -76,3 +77,6 @@ Actions_ motion prototype.html
 AGENTS.md
 /docs/UX_RULES.md
 /docs/local/
+/docs/archive/
+!/AGENTS.md
+!/docs/PROJECT_SPEC.md

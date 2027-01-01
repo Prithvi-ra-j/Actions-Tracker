@@ -2,11 +2,6 @@ name: Build Google Play Android Bundle (AAB)
 
 on:
   workflow_dispatch:
-    inputs:
-      version_override:
-        description: Optional explicit semver (e.g. 1.6.1). Leave blank to use app.json version.
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -37,27 +32,13 @@ jobs:
           cache: npm
           cache-dependency-path: actions-mobile/package-lock.json
 
-      - name: Stamp version and monotonic versionCode
+      - name: Read Android release version
         id: bundle-version
         env:
-          VERSION_OVERRIDE: ${{ inputs.version_override }}
-        run: |
-          node <<'NODE'
-          const fs = require('node:fs');
-          const config = JSON.parse(fs.readFileSync('app.json', 'utf8'));
-          const override = (process.env.VERSION_OVERRIDE || '').trim();
-          const version = override || config.expo.version;
-          const runNumber = Number(process.env.GITHUB_RUN_NUMBER);
-          if (!/^\d+\.\d+\.\d+(?:\.\d+)?$/.test(version) || !Number.isInteger(runNumber) || runNumber < 1) {
-            throw new Error(`Invalid version "${version}" or run number "${runNumber}".`);
-          }
-          config.expo.version = version;
-          config.expo.android = config.expo.android || {};
-          config.expo.android.versionCode = 20000 + runNumber;
-          fs.writeFileSync('app.json', `${JSON.stringify(config, null, 2)}\n`);
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nversion_code=${config.expo.android.versionCode}\n`);
-          console.log(`Play AAB version: ${version} (versionCode ${config.expo.android.versionCode})`);
-          NODE
+          ANDROID_VERSION_FLOOR: ${{ vars.ANDROID_VERSION_FLOOR }}
+          PRIVACY_POLICY_URL: ${{ vars.PRIVACY_POLICY_URL }}
+          REQUIRE_PRIVACY_POLICY: 'true'
+        run: node scripts/read-android-version.cjs
 
       - name: Configure Android SDK
         run: |
@@ -118,20 +99,21 @@ jobs:
             sleep "$delay"
           done
 
-      - name: Sign AAB with the persistent release key
+      - name: Sign AAB with the Play upload key
         working-directory: actions-mobile
         env:
-          ACTIONS_RELEASE_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          ACTIONS_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ACTIONS_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ACTIONS_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ACTIONS_RELEASE_KEYSTORE_BASE64: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          ACTIONS_RELEASE_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+          ACTIONS_RELEASE_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          ACTIONS_RELEASE_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          EXPECTED_CERT: ${{ vars.PLAY_UPLOAD_CERT_SHA256 }}
         run: |
           set -euo pipefail
           AAB_PATH="android/app/build/outputs/bundle/release/app-release.aab"
           KEYSTORE="$RUNNER_TEMP/actions-tracker-release.p12"
 
           if [[ -z "$ACTIONS_RELEASE_KEYSTORE_BASE64" || -z "$ACTIONS_RELEASE_STORE_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_PASSWORD" || -z "$ACTIONS_RELEASE_KEY_ALIAS" ]]; then
-            echo "::error::Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_PASSWORD, and ANDROID_KEY_ALIAS before building."
+            echo "::error::Configure PLAY_UPLOAD_KEYSTORE_BASE64, PLAY_UPLOAD_KEYSTORE_PASSWORD, PLAY_UPLOAD_KEY_PASSWORD, and PLAY_UPLOAD_KEY_ALIAS before building."
             exit 1
           fi
           if [ ! -f "$AAB_PATH" ]; then
@@ -142,12 +124,21 @@ jobs:
           printf '%s' "$ACTIONS_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           trap 'rm -f "$KEYSTORE"' EXIT
 
+          # Expo's generated release bundle may already carry a debug JAR signature.
+          if unzip -Z1 "$AAB_PATH" | grep -Ei '^META-INF/[^/]+\.(SF|RSA|DSA|EC)$' > "$RUNNER_TEMP/aab-signatures.txt"; then
+            mapfile -t OLD_SIGNATURES < "$RUNNER_TEMP/aab-signatures.txt"
+            zip -q -d "$AAB_PATH" "${OLD_SIGNATURES[@]}"
+          fi
+
           jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
             -keystore "$KEYSTORE" \
             -storepass:env ACTIONS_RELEASE_STORE_PASSWORD \
             -keypass:env ACTIONS_RELEASE_KEY_PASSWORD \
             "$AAB_PATH" "$ACTIONS_RELEASE_KEY_ALIAS"
-          jarsigner -verify -verbose "$AAB_PATH" | tail -n 5
+          jarsigner -verify "$AAB_PATH"
+          export LC_ALL=C
+          ACTUAL_CERT="$(keytool -printcert -jarfile "$AAB_PATH" | awk '/SHA256:/ && !found {print $2; found=1}')"
+          node scripts/verify-android-certificate.cjs "$ACTUAL_CERT"
 
       - name: Upload signed Play Store AAB artifact
         uses: actions/upload-artifact@v4
