@@ -6,8 +6,11 @@ Actions currently distributes Android updates through **Obtainium**. The APK is 
 
 1. Set the Actions repository variable `ANDROID_VERSION_FLOOR` to the highest previously distributed Android version code. Use the previous APK’s build receipt or run `aapt dump badging app-release.apk`. A first release with no earlier distributed builds can use zero.
 2. Set a release name and a higher version code in `actions-mobile/app.json`. The code must be at most 2100000000. Use the same signing key as the APK already installed on your device. [Android versioning](https://developer.android.com/studio/publish/versioning)
-3. Run **Build and release Expo Android APK** on `main`. Leave **Also publish a GitHub Release** off for a test artifact. Turn it on when ready to publish `app-release.apk` for Obtainium.
-4. In Obtainium, use the Actions Tracker GitHub repository as the source and select `app-release.apk`. Install the update over the existing version and check that your records are still there. Record the published code as the floor for the next release. [Actions Tracker on GitHub](https://github.com/Prithvi-ra-j/Actions-Tracker)
+3. Run **Build Android release candidate APK** on `main`. Download the `actions-android-release-candidate` artifact and verify its `app-release.apk` SHA-256 against `build-receipt.txt`.
+4. Complete the [device checklist](RELEASING.md) with that signed file. Confirm an in-place upgrade from the last distributed APK with populated records. Record the candidate run ID, tested APK hash, device models, Android versions, and outcomes.
+5. Run **Publish tested Android APK** on `main` with the candidate run ID and the SHA-256 you tested. It publishes the original artifact and its receipt. In Obtainium, select `app-release.apk` from the Actions Tracker repository. Verify the update and record the published code as the floor for the next release. [Actions Tracker on GitHub](https://github.com/Prithvi-ra-j/Actions-Tracker)
+
+If an update is defective, stop directing new users to it and prepare an APK with a higher version code and the same signing identity. Before publishing the fix, upgrade a populated database from the defective build too. Keep both build receipts and avoid directing affected users to uninstall.
 
 For the APK, configure the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, and `ANDROID_KEY_ALIAS` Actions secrets using the existing distribution keystore. Use `apksigner verify --print-certs` on a trusted previously distributed APK and set `ANDROID_APP_SIGNING_CERT_SHA256` to its SHA-256 fingerprint.
 

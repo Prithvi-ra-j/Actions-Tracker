@@ -6,11 +6,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { localDateStr, subtractDays } from '../../core/dateHelpers';
 import { subscribeToActivityChanges } from '../../core/dataEvents';
 import { DocumentRecord } from '../../db/repositories';
-import { FoodEntry, MealName, NutritionKey, NutritionValues, NUTRITION_FIELDS, WorkoutEntry, WorkoutPlan, SavedMeal, MealBundle, SavedWorkoutTemplate, ExerciseKind, FoodSuggestion, getExerciseLibrary, getFoodSuggestions, formatBodyDate, getWeekday, inferExerciseKind, loadBodyTrackingSettings, loadSavedWorkouts, normalizeExerciseEntry, removeFoodEntry, saveBodyWellnessEntry, saveFoodEntry, saveHideNutritionNumbers, saveMealTemplate, saveNutritionTargets, saveWorkoutEntry, saveWorkoutPlan, saveWorkoutTemplate, updateWorkoutEntry } from '../../db/bodyTracking';
-import { gymSessionsRepository, logsRepository } from '../../db/launchRepositories';
+import { FoodEntry, MealName, NutritionKey, NutritionValues, NUTRITION_FIELDS, WorkoutEntry, WorkoutPlan, SavedMeal, MealBundle, SavedWorkoutTemplate, ExerciseKind, FoodSuggestion, getExerciseLibrary, getFoodSuggestions, formatBodyDate, getWeekday, inferExerciseKind, loadBodyTrackingSettings, loadSavedWorkouts, normalizeExerciseEntry, readVitalityHistory, removeFoodEntry, saveBodyWellnessEntry, saveFoodEntry, saveHideNutritionNumbers, saveMealTemplate, saveNutritionTargets, saveWorkoutEntry, saveWorkoutPlan, saveWorkoutTemplate, updateWorkoutEntry } from '../../db/bodyTracking';
 import { ScreenScrollRef } from '../Screen';
 import { BodySection } from '../bodySection';
-import { clearActiveWorkoutSnapshot, hydrateActiveWorkoutSnapshot, setActiveWorkoutSnapshot, startActiveWorkout, useActiveWorkout } from '../activeWorkoutStore';
+import { clearActiveWorkoutSnapshot, hydrateActiveWorkoutSnapshot, replaceActiveWorkoutData, setActiveWorkoutSnapshot, startActiveWorkout, useActiveWorkout } from '../activeWorkoutStore';
 import { summarizePlanDayItems } from '../WeeklyPlanEditor';
 import { ExerciseGuide } from '../../data/exerciseLibrary';
 import { OnlineFoodMatch, searchOpenFoodFacts } from '../../core/foodLookup';
@@ -128,19 +127,22 @@ export function useVitality(tab: BodySection) {
     scrollRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 12), animated: true });
   }
 
+  const loadRevision = useRef(0);
   const load = useCallback(async () => {
+    const revision = ++loadRevision.current;
     setError(null);
     try {
-      const [nextSessions, nextLogs, settings, routines] = await Promise.all([
-        gymSessionsRepository.getAll(),
-        logsRepository.getAll(),
+      const [history, settings, routines] = await Promise.all([
+        readVitalityHistory(date, tab),
         loadBodyTrackingSettings(),
         loadSavedWorkouts(),
       ]);
-      setSessions(nextSessions
+      if (revision !== loadRevision.current) return;
+      setSessions(history.sessions
         .filter((record): record is WorkoutEntry => typeof record.date === 'string')
+        .map(record => ({ ...record, title: display(record.title) || 'Workout', exercises: Array.isArray(record.exercises) ? record.exercises : [] }))
         .sort((first, second) => second.date.localeCompare(first.date)));
-      setLogs(nextLogs);
+      setLogs(history.logs);
       setTargets(settings.targets);
       setPlan(settings.plan);
       setHideNutritionNumbers(settings.hideNutritionNumbers);
@@ -149,23 +151,31 @@ export function useVitality(tab: BodySection) {
       setSavedWorkouts(routines);
       setSelectedDay(getWeekday(date));
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'Could not load Body tracking.');
+      if (revision === loadRevision.current) setError(loadError instanceof Error ? loadError.message : 'Could not load Body tracking.');
     } finally {
-      setLoading(false);
+      if (revision === loadRevision.current) setLoading(false);
     }
-  }, [date]);
+  }, [date, tab]);
 
   useEffect(() => {
     void hydrateActiveWorkoutSnapshot();
+  }, []);
+
+  useEffect(() => {
+    if (!activeWorkout.activeSince && !activeWorkout.restUntil) return;
     const refreshClock = () => setClockNow(Date.now());
     refreshClock();
     const timer = setInterval(refreshClock, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [activeWorkout.activeSince, activeWorkout.restUntil]);
 
   useFocusEffect(useCallback(() => {
     void load();
-    return subscribeToActivityChanges(() => { void load(); });
+    const unsubscribe = subscribeToActivityChanges(() => { void load(); });
+    return () => {
+      loadRevision.current++;
+      unsubscribe();
+    };
   }, [load]));
 
   const foodEntries = useMemo(() => logs
@@ -279,7 +289,7 @@ export function useVitality(tab: BodySection) {
       && MEALS.includes(entry.meal as MealName)
       && typeof entry.serving === 'string'
       && typeof entry.createdAt === 'string'
-      && NUTRITION_FIELDS.every(({ key }) => typeof entry[key] === 'number' && Number.isFinite(entry[key])),
+      && NUTRITION_FIELDS.some(({ key }) => typeof entry[key] === 'number' && Number.isFinite(entry[key])),
     )
       .sort((a, b) => display(b.createdAt).localeCompare(display(a.createdAt)))
       .filter((entry, index, entries) => entries.findIndex(candidate =>
@@ -378,12 +388,12 @@ export function useVitality(tab: BodySection) {
       ...(suggestion.meal ? { meal: suggestion.meal } : {}),
       ...(suggestion.nutrition ? {
         serving: suggestion.serving,
-        calories: String(suggestion.nutrition.calories),
-        protein: String(suggestion.nutrition.protein),
-        carbs: String(suggestion.nutrition.carbs),
-        fat: String(suggestion.nutrition.fat),
-        fiber: String(suggestion.nutrition.fiber),
-        sodium: String(suggestion.nutrition.sodium),
+        calories: String(suggestion.nutrition.calories ?? ''),
+        protein: String(suggestion.nutrition.protein ?? ''),
+        carbs: String(suggestion.nutrition.carbs ?? ''),
+        fat: String(suggestion.nutrition.fat ?? ''),
+        fiber: String(suggestion.nutrition.fiber ?? ''),
+        sodium: String(suggestion.nutrition.sodium ?? ''),
       } : {}),
     }));
     setFoodSearch('');
@@ -603,12 +613,12 @@ export function useVitality(tab: BodySection) {
       ...current,
       name: match.brand ? `${match.title} (${match.brand})` : match.title,
       serving: match.serving,
-      calories: String(match.calories),
-      protein: String(match.protein),
-      carbs: String(match.carbs),
-      fat: String(match.fat),
-      fiber: String(match.fiber),
-      sodium: String(match.sodium),
+      calories: String(match.calories ?? ''),
+      protein: String(match.protein ?? ''),
+      carbs: String(match.carbs ?? ''),
+      fat: String(match.fat ?? ''),
+      fiber: String(match.fiber ?? ''),
+      sodium: String(match.sodium ?? ''),
     }));
     setOnlineFoods([]);
     setOnlineLookupError(null);
@@ -643,12 +653,12 @@ export function useVitality(tab: BodySection) {
         name: display(entry.title),
         meal: (MEALS.includes(entry.meal as MealName) ? entry.meal : 'Snack') as MealName,
         serving: display(entry.serving),
-        calories: numeric(entry.calories),
-        protein: numeric(entry.protein),
-        carbs: numeric(entry.carbs),
-        fat: numeric(entry.fat),
-        fiber: numeric(entry.fiber),
-        sodium: numeric(entry.sodium),
+        calories: typeof entry.calories === 'number' ? entry.calories : undefined,
+        protein: typeof entry.protein === 'number' ? entry.protein : undefined,
+        carbs: typeof entry.carbs === 'number' ? entry.carbs : undefined,
+        fat: typeof entry.fat === 'number' ? entry.fat : undefined,
+        fiber: typeof entry.fiber === 'number' ? entry.fiber : undefined,
+        sodium: typeof entry.sodium === 'number' ? entry.sodium : undefined,
       });
       await successHaptic();
       await load();
@@ -828,8 +838,7 @@ export function useVitality(tab: BodySection) {
         setEditWorkoutDraft(null);
         setEditingWorkoutId(null);
       } else {
-        await saveWorkoutEntry(input);
-        clearActiveWorkoutSnapshot();
+        await replaceActiveWorkoutData(() => saveWorkoutEntry(input, { finishActiveDraft: true }), 'finish');
       }
       await successHaptic();
       await load();

@@ -114,10 +114,10 @@ export class SQLiteRepository<T extends DocumentRecord> implements Repository<T>
     return this.update(record);
   }
 
-  async update(record: T): Promise<T> {
+  async update(record: T, { notify = true } = {}): Promise<T> {
     const db = await this.db();
     await this.write(db, record);
-    markSnapshotDirty(db);
+    if (notify) markSnapshotDirty(db);
     return { ...record };
   }
 

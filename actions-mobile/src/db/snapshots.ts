@@ -2,12 +2,14 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as SQLite from 'expo-sqlite';
 import { localDateStr } from '../core/dateHelpers';
 import { LAUNCH_STORES, LEGACY_STORES, SCHEMA_VERSION } from './schema';
-import { DatabaseSnapshot, derivedColumnsForRow, isDatabaseSnapshot, keyColumnForStore, MAX_BACKUP_LENGTH, StoreName } from './snapshotFormat';
+import { DatabaseSnapshot, derivedColumnsForRow, exceedsBackupLimit, isDatabaseSnapshot, keyColumnForStore, MAX_BACKUP_LENGTH, StoreName } from './snapshotFormat';
 
 const snapshotDirectory = `${FileSystem.documentDirectory ?? ''}database-snapshots/`;
 const legacySnapshotName = 'before-v2.json';
 const KEEP_DAILY_SNAPSHOTS = 7;
 const DEBOUNCE_MS = 900;
+const MIN_AUTO_SNAPSHOT_INTERVAL_MS = 15 * 60_000;
+let lastSnapshotAt = 0;
 let dirty = false;
 let writeTimer: ReturnType<typeof setTimeout> | null = null;
 let writeInProgress: Promise<string | null> | null = null;
@@ -49,16 +51,18 @@ export async function captureDatabaseSnapshot(
 }
 
 async function writeSnapshotFile(snapshot: DatabaseSnapshot, filename: string): Promise<string> {
-  if (!isDatabaseSnapshot(snapshot)) {
-    throw new Error('Could not save a valid recovery file.');
-  }
   await ensureDirectory();
   const finalUri = `${snapshotDirectory}${filename}`;
   const tmpUri = `${finalUri}.tmp`;
   const payload = JSON.stringify(snapshot);
-  if (payload.length > MAX_BACKUP_LENGTH) throw new Error('The recovery file is too large to save.');
-  await FileSystem.writeAsStringAsync(tmpUri, payload);
-  await FileSystem.moveAsync({ from: tmpUri, to: finalUri });
+  if (exceedsBackupLimit(payload)) throw new Error('The recovery file is too large to save.');
+  try {
+    await FileSystem.writeAsStringAsync(tmpUri, payload);
+    await FileSystem.moveAsync({ from: tmpUri, to: finalUri });
+  } catch (error) {
+    await FileSystem.deleteAsync(tmpUri, { idempotent: true }).catch(() => undefined);
+    throw error;
+  }
   return finalUri;
 }
 
@@ -92,15 +96,17 @@ async function saveSnapshot(db: SQLite.SQLiteDatabase): Promise<string> {
 export function markDatabaseDirty() {
   if (eraseInProgress) return;
   dirty = true;
-  if (writeTimer) clearTimeout(writeTimer);
+  if (writeTimer) return;
+  const delay = Math.max(DEBOUNCE_MS, lastSnapshotAt + MIN_AUTO_SNAPSHOT_INTERVAL_MS - Date.now());
   writeTimer = setTimeout(() => {
     writeTimer = null;
     void flushDatabaseSnapshot().catch(() => undefined);
-  }, DEBOUNCE_MS);
+  }, delay);
 }
 
-export async function flushDatabaseSnapshot(db?: SQLite.SQLiteDatabase): Promise<string | null> {
+export async function flushDatabaseSnapshot(db?: SQLite.SQLiteDatabase, force = false): Promise<string | null> {
   if (!dirty || eraseInProgress) return null;
+  if (!force && Date.now() - lastSnapshotAt < MIN_AUTO_SNAPSHOT_INTERVAL_MS) return null;
   if (writeInProgress) return writeInProgress;
   const sqlite = await import('./sqlite');
   if (!dirty || eraseInProgress) return null;
@@ -119,6 +125,7 @@ export async function flushDatabaseSnapshot(db?: SQLite.SQLiteDatabase): Promise
     try {
       const database = db ?? sqlite.getDatabase();
       const uri = await saveSnapshot(await database);
+      lastSnapshotAt = Date.now();
       succeeded = true;
       return uri;
     } catch (error) {
@@ -141,10 +148,19 @@ export async function listDatabaseSnapshots() {
   }
 }
 
+export async function removeOlderRecoveryCopies() {
+  const recoveries = (await getSnapshotFiles()).filter(name => name.startsWith('pre-restore-'));
+  for (const filename of recoveries.slice(1)) {
+    await FileSystem.deleteAsync(`${snapshotDirectory}${filename}`, { idempotent: true });
+  }
+}
+
 async function readSnapshot(uri: string): Promise<DatabaseSnapshot | null> {
   try {
+    const info = await FileSystem.getInfoAsync(uri);
+    if (info.exists && info.size > MAX_BACKUP_LENGTH) return null;
     const raw = await FileSystem.readAsStringAsync(uri);
-    if (raw.length > MAX_BACKUP_LENGTH) return null;
+    if (exceedsBackupLimit(raw)) return null;
     const value: unknown = JSON.parse(raw);
     return isDatabaseSnapshot(value) ? value : null;
   } catch {
@@ -195,14 +211,14 @@ export async function importBackupPayload(db: SQLite.SQLiteDatabase, snapshot: D
     }
   });
   dirty = true;
-  await flushDatabaseSnapshot(db).catch(() => undefined);
+  await flushDatabaseSnapshot(db, true).catch(() => undefined);
 }
 
 export async function createDatabaseBackup(db: SQLite.SQLiteDatabase): Promise<string> {
   if (writeInProgress) await writeInProgress.catch(() => undefined);
   if (eraseInProgress) throw new Error('Data erase is in progress.');
   dirty = true;
-  const uri = await flushDatabaseSnapshot(db);
+  const uri = await flushDatabaseSnapshot(db, true);
   if (!uri) throw new Error('Local backup storage is unavailable.');
   return uri;
 }
@@ -228,6 +244,7 @@ async function clearDatabaseSnapshots() {
   if (writeTimer) clearTimeout(writeTimer);
   writeTimer = null;
   dirty = false;
+  lastSnapshotAt = 0;
   writeInProgress = null;
   if (FileSystem.documentDirectory) await Promise.all([
     FileSystem.deleteAsync(snapshotDirectory, { idempotent: true }),

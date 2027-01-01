@@ -1,7 +1,7 @@
 import { localDateStr, parseLocalDate, subtractDays } from '../core/dateHelpers';
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { actionCreatedDate, applyInactivePeriod, createOccurrenceRecord, isActionDue, settlePastOccurrences } from '../core/occurrenceEngine';
-import { habitsRepository, occurrencesRepository, settingsRepository, HabitRecord, OccurrenceRecord } from './launchRepositories';
+import { habitsRepository, occurrencesRepository, HabitRecord, OccurrenceRecord, SettingRecord } from './launchRepositories';
 import { getDatabase, markSnapshotDirty } from './sqlite';
 
 function collectRestDates(settings: { key: string; value: unknown }[], occurrences: readonly OccurrenceRecord[]): Set<string> {
@@ -27,16 +27,28 @@ function collectRestDates(settings: { key: string; value: unknown }[], occurrenc
  * Ensures due occurrences exist for today and the 2-day grace window, and settles
  * unticked occurrences past grace as unrecorded.
  */
-export async function syncAndSettleHabitOccurrences(today = localDateStr(), database?: SQLiteDatabase): Promise<{
+export async function syncAndSettleHabitOccurrences(today = localDateStr(), database?: SQLiteDatabase, recentOnly = false): Promise<{
   habits: HabitRecord[];
   occurrences: OccurrenceRecord[];
   restDates: Set<string>;
 }> {
   const db = database ?? await getDatabase();
+  const cutoff = subtractDays(today, 60);
+  const readOccurrences = async () => recentOnly
+    ? (await db.getAllAsync<{ data: string }>(
+      `SELECT data FROM habitOccurrences WHERE scheduledFor >= ? AND scheduledFor <= ?
+       UNION ALL
+       SELECT data FROM habitOccurrences WHERE status = 'expected' AND scheduledFor < ?`,
+      cutoff, today, cutoff,
+    )).map(row => JSON.parse(row.data) as OccurrenceRecord)
+    : occurrencesRepository.readAll(db);
+  const readSettings = async (connection = db) => (await connection.getAllAsync<{ data: string }>(
+    "SELECT data FROM settings WHERE key = 'restDay' OR key GLOB 'restDay:*'",
+  )).map(row => JSON.parse(row.data) as SettingRecord);
   const [habits, existingOccurrences, settings] = await Promise.all([
     habitsRepository.readAll(db),
-    occurrencesRepository.readAll(db),
-    settingsRepository.readAll(db),
+    readOccurrences(),
+    readSettings(),
   ]);
   const restDates = collectRestDates(settings, existingOccurrences);
   const byHabit = new Map(habits.map(habit => [habit.id, habit]));
@@ -85,20 +97,27 @@ export async function syncAndSettleHabitOccurrences(today = localDateStr(), data
   const originals = new Map(existingOccurrences.map(item => [item.id, item]));
   await db.withExclusiveTransactionAsync(async transaction => {
     const currentHabits = new Map((await habitsRepository.readAll(transaction)).map(habit => [habit.id, habit]));
+    const currentRestDates = collectRestDates(await readSettings(transaction), existingOccurrences);
     for (const item of [...newGraceOccurrences, ...creates]) {
       const habit = currentHabits.get(item.habitId);
       if (!habit || (habit.status !== 'active' && !habit.inactivePeriods?.some(period => !period.until))) continue;
       if (!isActionDue(habit, item.scheduledFor)) continue;
       const current = await occurrencesRepository.read(transaction, item.id);
-      if (!current) await occurrencesRepository.write(transaction, item);
+      if (!current) {
+        await occurrencesRepository.write(transaction, currentRestDates.has(item.scheduledFor)
+          ? { ...item, status: 'excused', reason: 'rest_day' } : item);
+      }
     }
     for (const item of updates) {
       const current = await occurrencesRepository.read(transaction, item.id);
       if (JSON.stringify(current) === JSON.stringify(originals.get(item.id))) {
-        await occurrencesRepository.write(transaction, item);
+        if (item.reason !== 'rest_day' || currentRestDates.has(item.scheduledFor)) {
+          await occurrencesRepository.write(transaction, item);
+        }
       }
     }
   });
   markSnapshotDirty(db);
-  return { habits, occurrences: displayOccurrences(await occurrencesRepository.readAll(db)), restDates };
+  const refreshed = await readOccurrences();
+  return { habits, occurrences: displayOccurrences(refreshed), restDates: collectRestDates(await readSettings(), refreshed) };
 }

@@ -2,12 +2,14 @@ import * as Notifications from 'expo-notifications';
 import { COPY } from '../copy';
 import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
-import { localDateStr } from '../core/dateHelpers';
+import { addDays, localDateStr, parseLocalDate } from '../core/dateHelpers';
 import { notifyActivityChanged } from '../core/dataEvents';
 import { recordBackendOp, recordFlightEvent } from '../core/flightRecorder';
-import { HabitFrequency } from '../core/occurrenceEngine';
+import { isActionDue } from '../core/occurrenceEngine';
 import { completeReminderCheckIn } from '../db/habitProof';
 import { habitsRepository, settingsRepository } from '../db/launchRepositories';
+import { readReminderCalendar, readReminderDeliveryState, REMINDER_HORIZON_DAYS, saveReminderDeliveryState } from '../db/reminderCalendar';
+import { isUsingDemoDatabase } from '../db/sqlite';
 
 const CATEGORY = 'habit_reminder';
 const CHANNEL = 'habit-reminders';
@@ -57,16 +59,6 @@ export async function prepareHabitReminders() {
   return permission.status === 'granted';
 }
 
-function reminderRequests(hour: number, minute: number, habitId: string, frequency: HabitFrequency): (Notifications.NotificationRequestInput & { identifier: string })[] {
-  const prefix = `habit:${encodeURIComponent(habitId)}:${hour}:${minute}`;
-  const content = reminderContent(habitId);
-  if (frequency.type === 'daily') {
-    return [{ identifier: `${prefix}:daily`, content, trigger: { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour, minute, channelId: CHANNEL } }];
-  }
-  const days = [...new Set(frequency.days.filter(day => Number.isInteger(day) && day >= 0 && day <= 6))];
-  return days.map(day => ({ identifier: `${prefix}:${day}`, content, trigger: { type: Notifications.SchedulableTriggerInputTypes.WEEKLY, weekday: day + 1, hour, minute, channelId: CHANNEL } }));
-}
-
 export function parseReminderTime(value: unknown): { hour: number; minute: number } {
   if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return { hour: 8, minute: 0 };
   const [hour, minute] = value.split(':').map(Number);
@@ -103,29 +95,74 @@ function localTime(date: Date) {
 
 export function syncHabitReminders({ background = false } = {}) {
   return queueReminderChange(async () => {
+    if (isUsingDemoDatabase()) return;
     const started = Date.now();
     if (background && started < nextBackgroundAttempt) return;
     try {
       const { habits, quiet } = await eligibleReminders();
-      const requests = habits.filter(habit => !isWithinQuietHours(habit.reminderTime ?? '08:00', quiet))
-        .sort((a, b) => (a.reminderTime ?? '08:00').localeCompare(b.reminderTime ?? '08:00') || a.id.localeCompare(b.id))
-        .flatMap(habit => {
-          const { hour, minute } = parseReminderTime(habit.reminderTime);
-          return reminderRequests(hour, minute, habit.id, habit.frequency ?? { type: 'daily' });
-        });
-      const wanted = new Set(requests.map(item => item.identifier));
       const existing = await getScheduledHabitReminders();
-      const keep = new Set<string>();
       const eligibleIds = new Set(habits.map(item => item.id));
-      for (const item of existing) {
-        const { habitId, snoozeUntil } = item.content.data ?? {};
-        const validSnooze = typeof snoozeUntil === 'number' && snoozeUntil > started && typeof habitId === 'string' &&
-          eligibleIds.has(habitId) && !isWithinQuietHours(localTime(new Date(snoozeUntil)), quiet);
-        if (wanted.has(item.identifier) || validSnooze) keep.add(item.identifier);
-        else await Notifications.cancelScheduledNotificationAsync(item.identifier);
+      const state = await readReminderDeliveryState();
+      const previousState = JSON.stringify(state);
+      const now = new Date(started);
+      const { closed, rest, dailyLimit } = await readReminderCalendar(now, state);
+      const occurrence = (habitId: string, date: string) => closed.get(JSON.stringify([habitId, date]));
+      for (const item of state.pending.filter(item => item.at <= started).sort((a, b) => a.at - b.at)) {
+        if (!eligibleIds.has(item.habitId)) continue;
+        const date = localDateStr(new Date(item.at));
+        const status = occurrence(item.habitId, date);
+        if (status === 'completed') delete state.unanswered[item.habitId];
+        else if (!rest.has(date) && status !== 'excused') {
+          state.unanswered[item.habitId] = Math.min(3, (state.unanswered[item.habitId] ?? 0) + 1);
+        }
       }
-      for (const request of requests) {
-        if (!keep.has(request.identifier)) await Notifications.scheduleNotificationAsync(request);
+      state.pending = [];
+      const wanted = new Map<string, { habitId: string; at: number }>();
+      const scheduledPerHabit = new Map<string, number>();
+      const orderedHabits = habits.filter(habit => !isWithinQuietHours(habit.reminderTime ?? '08:00', quiet))
+        .sort((a, b) => (a.reminderTime ?? '08:00').localeCompare(b.reminderTime ?? '08:00') || a.id.localeCompare(b.id));
+      for (let offset = 0; offset < REMINDER_HORIZON_DAYS; offset++) {
+        const date = addDays(localDateStr(now), offset);
+        if (rest.has(date)) continue;
+        let count = 0;
+        for (const habit of orderedHabits) {
+          if (count >= dailyLimit) break;
+          const outstanding = scheduledPerHabit.get(habit.id) ?? 0;
+          if ((state.unanswered[habit.id] ?? 0) + outstanding >= 3 ||
+              !isActionDue(habit, date) || occurrence(habit.id, date)) continue;
+          const time = parseLocalDate(date)!;
+          const { hour, minute } = parseReminderTime(habit.reminderTime);
+          time.setHours(hour, minute, 0, 0);
+          if (time.getTime() <= started || isWithinQuietHours(localTime(time), quiet)) continue;
+          wanted.set(`habit:${encodeURIComponent(habit.id)}:${time.getTime()}`, { habitId: habit.id, at: time.getTime() });
+          scheduledPerHabit.set(habit.id, outstanding + 1);
+          count++;
+        }
+      }
+      const existingIds = new Set(existing.map(item => item.identifier));
+      for (const [id, item] of wanted) {
+        if (existingIds.has(id)) state.pending.push(item);
+      }
+      try {
+        for (const item of existing) {
+          const { habitId, snoozeUntil } = item.content.data ?? {};
+          const date = typeof snoozeUntil === 'number' ? localDateStr(new Date(snoozeUntil)) : '';
+          const validSnooze = typeof snoozeUntil === 'number' && snoozeUntil > started && typeof habitId === 'string' &&
+            eligibleIds.has(habitId) && !rest.has(date) && !occurrence(habitId, date) &&
+            !isWithinQuietHours(localTime(new Date(snoozeUntil)), quiet);
+          if (!wanted.has(item.identifier) && !validSnooze) await Notifications.cancelScheduledNotificationAsync(item.identifier);
+        }
+        for (const [identifier, item] of wanted) {
+          if (existingIds.has(identifier)) continue;
+          await Notifications.scheduleNotificationAsync({
+            identifier, content: reminderContent(item.habitId),
+            trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(item.at), channelId: CHANNEL },
+          });
+          state.pending.push(item);
+        }
+      } finally {
+        state.pending.sort((a, b) => a.at - b.at || a.habitId.localeCompare(b.habitId));
+        if (JSON.stringify(state) !== previousState) await saveReminderDeliveryState(state);
       }
       nextBackgroundAttempt = 0;
       recordBackendOp('sync_habit_reminders', Date.now() - started, true);
@@ -140,16 +177,34 @@ export function syncHabitReminders({ background = false } = {}) {
 
 export function snoozeHabitReminder(habitId: string) {
   return queueReminderChange(async () => {
+    if (isUsingDemoDatabase()) return;
     const { habits, quiet } = await eligibleReminders();
     const until = new Date(Date.now() + 10 * 60_000);
     if (!habits.some(item => item.id === habitId) || isWithinQuietHours(localTime(until), quiet)) return;
+    const state = await readReminderDeliveryState();
+    const { closed, rest } = await readReminderCalendar(new Date(), state);
+    const date = localDateStr(until);
+    if (rest.has(date) || closed.has(JSON.stringify([habitId, date]))) return;
     const identifier = `habit:${encodeURIComponent(habitId)}:snooze`;
     if ((await getScheduledHabitReminders()).some(item => item.identifier === identifier)) return;
     await Notifications.scheduleNotificationAsync({
       identifier, content: reminderContent(habitId, until.getTime()),
       trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: until, channelId: CHANNEL },
     });
+    delete state.unanswered[habitId];
+    state.pending = state.pending.filter(item => item.habitId !== habitId || item.at > Date.now());
+    await saveReminderDeliveryState(state);
   });
+}
+
+export async function resumeHabitReminder(habitId: string) {
+  await queueReminderChange(async () => {
+    const state = await readReminderDeliveryState();
+    delete state.unanswered[habitId];
+    state.pending = state.pending.filter(item => item.habitId !== habitId || item.at > Date.now());
+    await saveReminderDeliveryState(state);
+  });
+  await syncHabitReminders();
 }
 
 export async function completeReminderHabit(habitId: string, deliveredAt: number, version: 'full' | 'tiny' = 'full') {
@@ -161,6 +216,7 @@ export async function completeReminderHabit(habitId: string, deliveredAt: number
   if (await completeReminderCheckIn(habitId, today, version, deliveredAt)) {
     recordBackendOp('complete_reminder_habit', Date.now() - started, true, version);
     notifyActivityChanged();
+    await syncHabitReminders();
   }
 }
 
@@ -174,5 +230,7 @@ export function cancelHabitReminders() {
   return queueReminderChange(async () => {
     const reminders = await getScheduledHabitReminders();
     await Promise.all(reminders.map(reminder => Notifications.cancelScheduledNotificationAsync(reminder.identifier)));
+    const state = await readReminderDeliveryState();
+    if (state.pending.length) await saveReminderDeliveryState({ ...state, pending: [] });
   });
 }

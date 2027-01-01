@@ -14,10 +14,12 @@ export function HoldToConfirm({
   label,
   onConfirm,
   destructive = false,
+  disabled = false,
 }: {
   label: string;
   onConfirm: () => void;
   destructive?: boolean;
+  disabled?: boolean;
 }) {
   const progress = useSharedValue(0);
   const reduceMotion = useReducedMotion();
@@ -27,11 +29,13 @@ export function HoldToConfirm({
   }));
 
   async function confirm() {
+    if (disabled) return;
     await heavyHaptic();
     onConfirm();
   }
 
   const gesture = Gesture.LongPress()
+    .enabled(!disabled)
     .minDuration(DURATION.hold)
     .onBegin(() => {
       runOnJS(setHolding)(true);
@@ -53,11 +57,12 @@ export function HoldToConfirm({
       <GestureDetector gesture={gesture}>
       <View
         accessibilityRole="button"
+        accessibilityState={{ disabled }}
         accessibilityLabel={`${label}. Hold for 600 milliseconds to confirm.`}
         accessibilityHint="Long press for 600 milliseconds to confirm"
-        accessibilityActions={[{ name: 'longpress', label: `Confirm ${label}` }]}
+        accessibilityActions={disabled ? undefined : [{ name: 'longpress', label: `Confirm ${label}` }]}
         onAccessibilityAction={event => {
-          if (event.nativeEvent.actionName === 'longpress') openConfirmation();
+          if (!disabled && event.nativeEvent.actionName === 'longpress') openConfirmation();
         }}
         style={{
           minHeight: 48,
@@ -65,6 +70,7 @@ export function HoldToConfirm({
           backgroundColor: destructive ? COLORS.accentSoft : COLORS.surface2,
           borderWidth: destructive ? 1 : 0,
           borderColor: destructive ? COLORS.accentBorder : 'transparent',
+          opacity: disabled ? 0.5 : 1,
           overflow: 'hidden',
           flexDirection: 'row',
           gap: 8,
@@ -93,11 +99,12 @@ export function HoldToConfirm({
         </Text>
       </View>
       </GestureDetector>
-      <Button label="Confirm without holding" accessibilityLabel={`Review confirmation for ${label}`} secondary onPress={openConfirmation} />
+      <Button label="Confirm without holding" accessibilityLabel={`Review confirmation for ${label}`} secondary disabled={disabled} onPress={openConfirmation} />
     </View>
   );
 
   function openConfirmation() {
+    if (disabled) return;
     const action = label.replace(/^Hold to /i, '');
     Alert.alert('Confirm action', `Do you want to ${action}?`, [
       { text: 'Cancel', style: 'cancel' },

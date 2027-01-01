@@ -56,7 +56,8 @@ export async function flushFlightLog(): Promise<void> {
   if (wiping || !isFlightRecorderDirty()) return;
   markFlightRecorderFlushed();
   const toSave = [...getFlightEvents()];
-  const write = settingsRepository.create({ id: STORAGE_KEY, key: STORAGE_KEY, value: toSave }).then(() => undefined, () => undefined);
+  const write = settingsRepository.update({ id: STORAGE_KEY, key: STORAGE_KEY, value: toSave }, { notify: false })
+    .then(() => undefined, () => undefined);
   flushing = write;
   await write;
   if (flushing === write) flushing = null;

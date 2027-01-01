@@ -14,9 +14,11 @@ import { AppTextInput as TextInput } from '../../src/ui/AppTextInput';
 import { notifyActivityChanged } from '../../src/core/dataEvents';
 import {
   appMetaRepository,
+  habitsRepository,
   settingsRepository,
 } from '../../src/db/launchRepositories';
-import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, syncHabitReminders } from '../../src/native/notifications';
+import { cancelHabitReminders, getScheduledHabitReminders, prepareHabitReminders, resumeHabitReminder, syncHabitReminders } from '../../src/native/notifications';
+import { DEFAULT_DAILY_REMINDER_LIMIT, MAX_DAILY_REMINDER_LIMIT, readReminderDeliveryState } from '../../src/db/reminderCalendar';
 import { Screen } from '../../src/ui/Screen';
 import { Button } from '../../src/ui/Button';
 import { HoldToConfirm } from '../../src/ui/HoldToConfirm';
@@ -33,8 +35,10 @@ import {
   importBackupPayload,
   listDatabaseSnapshots,
   readDatabaseSnapshot,
+  removeOlderRecoveryCopies,
 } from '../../src/db/snapshots';
-import { BackupSummary, DatabaseSnapshot, MAX_BACKUP_LENGTH, parseBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
+import { BackupSummary, DatabaseSnapshot, MAX_BACKUP_LENGTH, parseBackupPayload, serializeBackupPayload, summarizeBackupPayload } from '../../src/db/snapshotFormat';
+import { replaceActiveWorkoutData } from '../../src/ui/activeWorkoutStore';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import {
   QA_PERSONA_KEY,
@@ -54,6 +58,8 @@ export default function SettingsScreen() {
   const [reminders, setReminders] = useState(false);
   const [remindersBusy, setRemindersBusy] = useState(false);
   const [reminderError, setReminderError] = useState<string | null>(null);
+  const [dailyReminderLimit, setDailyReminderLimit] = useState(DEFAULT_DAILY_REMINDER_LIMIT);
+  const [pausedReminders, setPausedReminders] = useState<{ id: string; name: string }[]>([]);
   const [exporting, setExporting] = useState(false);
   const [backupBusy, setBackupBusy] = useState(false);
   const [backupMessage, setBackupMessage] = useState<string | null>(null);
@@ -71,6 +77,7 @@ export default function SettingsScreen() {
   const [lastCrash, setLastCrash] = useState<Record<string, unknown> | null>(null);
   const [flightStats, setFlightStats] = useState(() => summarizeFlightLog());
   const [eraseArmed, setEraseArmed] = useState(false);
+  const [recoveryCleanupOpen, setRecoveryCleanupOpen] = useState(false);
   const erasePending = useRef(false);
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
@@ -80,9 +87,70 @@ export default function SettingsScreen() {
   const appVersion = Constants.expoConfig?.version ?? '1.0.0';
   const buildNumber = Constants.expoConfig?.android?.versionCode ?? Constants.expoConfig?.ios?.buildNumber ?? 'dev';
   const [widgetData, setWidgetData] = useState<TodayWidgetSnapshot>({
-    dateLabel: '', status: 'Loading today’s plan…', progress: '',
+    expiresAt: 0, dateLabel: '', status: 'Loading today’s plan…', progress: '',
   });
   const insets = useSafeAreaInsets();
+
+  const loadReminderLimits = useCallback(async () => {
+    const [limit, state, habits] = await Promise.all([
+      settingsRepository.getById('reminderDailyLimit'),
+      readReminderDeliveryState(),
+      habitsRepository.getAll(),
+    ]);
+    const value = limit?.value;
+    setDailyReminderLimit(typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_DAILY_REMINDER_LIMIT
+      ? value : DEFAULT_DAILY_REMINDER_LIMIT);
+    setPausedReminders(habits.filter(habit => habit.status === 'active' && habit.reminderEnabled !== false &&
+      (state.unanswered[habit.id] ?? 0) >= 3));
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void loadReminderLimits().catch(() => setReminderError('Could not load reminder limits.'));
+  }, [loadReminderLimits]));
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      settingsRepository.getById('reminderDailyLimit'),
+      readReminderDeliveryState(),
+      habitsRepository.getAll(),
+    ]).then(([limit, state, habits]) => {
+      if (!active) return;
+      const value = limit?.value;
+      setDailyReminderLimit(typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= MAX_DAILY_REMINDER_LIMIT
+        ? value : DEFAULT_DAILY_REMINDER_LIMIT);
+      setPausedReminders(habits.filter(habit => habit.status === 'active' && habit.reminderEnabled !== false &&
+        (state.unanswered[habit.id] ?? 0) >= 3));
+    }).catch(() => { if (active) setReminderError('Could not load reminder limits.'); });
+    return () => { active = false; };
+  }, [inDemoDb]);
+
+  async function updateReminderLimit(value: number) {
+    setRemindersBusy(true);
+    setReminderError(null);
+    try {
+      await settingsRepository.create({ id: 'reminderDailyLimit', key: 'reminderDailyLimit', value });
+      setDailyReminderLimit(value);
+      await syncHabitReminders();
+    } catch {
+      setReminderError('Could not update the daily reminder limit.');
+    } finally {
+      setRemindersBusy(false);
+    }
+  }
+
+  async function resumeReminder(id: string) {
+    setRemindersBusy(true);
+    setReminderError(null);
+    try {
+      await resumeHabitReminder(id);
+      await loadReminderLimits();
+    } catch {
+      setReminderError('Could not resume this reminder. Try again.');
+    } finally {
+      setRemindersBusy(false);
+    }
+  }
 
   useFocusEffect(useCallback(() => {
     setFlightStats(summarizeFlightLog());
@@ -123,14 +191,14 @@ export default function SettingsScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
-    setWidgetData({ dateLabel: '', status: 'Loading today’s plan…', progress: '' });
+    setWidgetData({ expiresAt: 0, dateLabel: '', status: 'Loading today’s plan…', progress: '' });
     void readTodayWidgetSnapshot(new Date())
       .then(snapshot => {
         if (active && inDemoDb === isUsingDemoDatabase()) setWidgetData(snapshot);
       })
       .catch(() => {
         if (active) setWidgetData({
-          dateLabel: '', status: 'Could not load today’s plan', progress: '',
+          expiresAt: 0, dateLabel: '', status: 'Could not load today’s plan', progress: '',
         });
       });
     return () => { active = false; };
@@ -204,6 +272,22 @@ export default function SettingsScreen() {
     }
   }
 
+  async function cleanOlderRecoveryCopies() {
+    if (backupBusy || isUsingDemoDatabase()) return;
+    setBackupBusy(true);
+    setBackupMessage(null);
+    try {
+      await removeOlderRecoveryCopies();
+      setRecoveryCleanupOpen(false);
+      setBackupMessage('Older recovery copies removed. Your newest copy is available.');
+    } catch {
+      setBackupMessage('Could not remove every older recovery copy. Try again.');
+    } finally {
+      setSnapshotFiles(await listDatabaseSnapshots());
+      setBackupBusy(false);
+    }
+  }
+
   async function loadSampleData() {
     if (!__DEV__ || seeding || backupBusy) return;
     setSeeding(true);
@@ -259,7 +343,7 @@ export default function SettingsScreen() {
         return;
       }
       setWidgetData(await readTodayWidgetSnapshot(new Date()).catch(() => ({
-        dateLabel: '', status: 'Could not load today’s plan', progress: '',
+        expiresAt: 0, dateLabel: '', status: 'Could not load today’s plan', progress: '',
       })));
       setSeedMessage(`Loaded QA persona: ${label}.`);
     } catch {
@@ -330,7 +414,8 @@ export default function SettingsScreen() {
     setImportError(null);
     setBackupMessage(null);
     try {
-      await importBackupPayload(await getDatabase(MAIN_DB_NAME), pendingImport.snapshot);
+      const database = await getDatabase(MAIN_DB_NAME);
+      await replaceActiveWorkoutData(() => importBackupPayload(database, pendingImport.snapshot), 'restore');
       await syncHabitReminders().catch(() => undefined);
       notifyActivityChanged();
       const snapshots = await listDatabaseSnapshots();
@@ -354,11 +439,15 @@ export default function SettingsScreen() {
     setBackupMessage(null);
     try {
       await wipeFlightLog();
-      await eraseSavedData(await getDatabase(MAIN_DB_NAME));
+      const database = await getDatabase(MAIN_DB_NAME);
+      await replaceActiveWorkoutData(() => eraseSavedData(database), 'erase');
       await cancelHabitReminders();
       notifyActivityChanged();
       setSnapshotFiles([]);
       setReminders(false);
+      setDailyReminderLimit(DEFAULT_DAILY_REMINDER_LIMIT);
+      setPausedReminders([]);
+      setRecoveryCleanupOpen(false);
       setLastCrash(null);
       setEraseArmed(false);
       setBackupMessage('All app data and local backups were erased.');
@@ -376,10 +465,11 @@ export default function SettingsScreen() {
     try {
       const payload = await captureDatabaseSnapshot(await getDatabase());
       const uri = `${FileSystem.documentDirectory}${isDemoExport ? 'actions-demo-export.json' : 'actions-tracker-export.json'}`;
-      await FileSystem.writeAsStringAsync(uri, JSON.stringify(payload, null, 2));
+      await FileSystem.writeAsStringAsync(uri, serializeBackupPayload(payload));
       await Sharing.shareAsync(uri, { mimeType: 'application/json', dialogTitle: 'Export Actions data' });
-    } catch {
-      setBackupMessage('Could not export your data. Check device storage and try again.');
+    } catch (error) {
+      setBackupMessage(error instanceof Error && error.message.startsWith('This backup is too large')
+        ? error.message : 'Could not export your data. Check device storage and try again.');
     } finally {
       setExporting(false);
     }
@@ -394,6 +484,8 @@ export default function SettingsScreen() {
         `Version: ${String(lastCrash.version ?? `${appVersion} (${buildNumber})`)}`,
         `Platform: ${String(lastCrash.platform ?? `${Platform.OS} ${String(Platform.Version)}`)}`,
         'Error: Unexpected display error',
+        typeof lastCrash.errorCode === 'string' && /^UI-[a-f0-9]{8}$/.test(lastCrash.errorCode)
+          ? `Reference: ${lastCrash.errorCode}` : '',
       ].filter(Boolean).join('\n');
       await Share.share({ message });
     } catch {
@@ -480,6 +572,23 @@ export default function SettingsScreen() {
         <Toggle accessibilityLabel="Habit reminders" disabled={remindersBusy} value={reminders} onValueChange={toggleReminders} />
       </View>
       {reminderError ? <Text accessibilityRole="alert" style={{ color: COLORS.danger, marginBottom: 8 }}>{reminderError}</Text> : null}
+      {reminders ? <View style={{ gap: 8, marginBottom: 16 }}>
+        <Text variant="fieldLabel">Daily reminder limit</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {Array.from({ length: MAX_DAILY_REMINDER_LIMIT }, (_, index) => index + 1).map(value => (
+            <Button key={value} label={String(value)} accessibilityLabel={`${value} reminders per day`}
+              accessibilityState={{ selected: value === dailyReminderLimit }}
+              disabled={remindersBusy} secondary={value !== dailyReminderLimit} onPress={() => void updateReminderLimit(value)} />
+          ))}
+        </View>
+        {pausedReminders.map(habit => (
+          <View key={habit.id} style={{ gap: 6 }}>
+            <Text variant="bodySmall">{habit.name} reminders are paused after three unanswered reminders.</Text>
+            <Button label="Resume reminder" accessibilityLabel={`Resume reminders for ${habit.name}`} secondary
+              disabled={remindersBusy} onPress={() => void resumeReminder(habit.id)} />
+          </View>
+        ))}
+      </View> : null}
       <View style={{ borderRadius: 18, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.surface, padding: 14, marginBottom: 16 }}>
         <Text variant="body" style={{ color: COLORS.text }}>Quiet hours</Text>
         <Text variant="caption" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 10 }}>Reminders are silent during these hours.</Text>
@@ -540,6 +649,15 @@ export default function SettingsScreen() {
         <Text variant="body" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 12 }}>{inDemoDb ? 'Disabled in demo mode. Switch back to your real database to back up.' : backupCount === 0 ? 'No daily snapshots saved yet.' : `${backupCount} daily snapshot${backupCount === 1 ? '' : 's'} · up to 7 days kept on this\u00A0device`}</Text>
         <Button label={backupBusy ? 'Working…' : 'Back up now'} busy={backupBusy && !importOpen && !eraseArmed} onPress={() => void backupNow()} disabled={backupBusy || inDemoDb} />
         <View style={{ marginTop: 8 }}><Button label="Import backup" onPress={() => { setImportError(null); setPendingImport(null); setImportOpen(true); }} secondary disabled={backupBusy || inDemoDb || seeding} /></View>
+        {!inDemoDb && snapshotFiles.filter(file => file.name.startsWith('pre-restore-')).length > 1 ? (
+          <View style={{ gap: 8, marginTop: 8 }}>
+            {recoveryCleanupOpen ? <>
+              <Text variant="bodySmall">Keep the newest copy made before a restore and delete the older recovery copies.</Text>
+              <HoldToConfirm label="Delete older recovery copies" onConfirm={() => void cleanOlderRecoveryCopies()} disabled={backupBusy} />
+              <Button label="Cancel" secondary disabled={backupBusy} onPress={() => setRecoveryCleanupOpen(false)} />
+            </> : <Button label="Manage recovery copies" secondary disabled={backupBusy} onPress={() => setRecoveryCleanupOpen(true)} />}
+          </View>
+        ) : null}
         {backupMessage ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.muted, marginTop: 10 }}>{backupMessage}</Text> : null}
       </View>
       <Button label={exporting ? 'Preparing export…' : inDemoDb ? 'Export demo data' : 'Export my data'} busy={exporting} onPress={() => Alert.alert(

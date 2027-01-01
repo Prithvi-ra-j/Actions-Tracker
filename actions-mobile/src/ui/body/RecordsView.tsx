@@ -1,4 +1,6 @@
-import { View } from 'react-native';
+import { FlashList } from '@shopify/flash-list';
+import { useWindowDimensions, View } from 'react-native';
+import { dockContentBottom, SPACE } from '../../theme/spacing';
 import { COLORS } from '../../theme/colors';
 import { AppText as Text } from '../AppText';
 import { formatBodyDate } from '../../db/bodyTracking';
@@ -7,39 +9,48 @@ import { PrototypeIcon } from '../PrototypeIcon';
 import { cardStyle, display, formatExerciseSummary, labelStyle, recordRepSummary } from './shared';
 import type { VitalityModel } from './useVitality';
 
-export function RecordsView({
-  autoRecords, bestLifts, manualRecords, sessions, setSelectedLiftHistory,
-}: VitalityModel['records']) {
-  return (
-    <>
-      {bestLifts.length === 0 && !autoRecords.bestCardioDistance && !autoRecords.bestCardioDuration && !autoRecords.bestBodyweightReps && !autoRecords.bestBodyweightHold && !autoRecords.bestProtein && !autoRecords.bestWater && !autoRecords.bestSleep && sessions.filter(session => session.isBenchmarkAttempt).length === 0 && manualRecords.length === 0 ? (
-        <View style={cardStyle}>
-          <Text variant="itemTitle" style={{ color: COLORS.text, marginBottom: 6 }}>No personal records yet.</Text>
-          <Text variant="body" style={{ color: COLORS.muted }}>Log workouts in Train and nutrition in Fuel. Your personal bests calculate automatically.</Text>
-        </View>
-      ) : (
-        <>
-          <View style={cardStyle}>
-            <Text style={{ ...labelStyle, marginBottom: 4 }}>Best recorded lifts</Text>
-            <Text variant="caption" style={{ color: COLORS.muted, marginBottom: 10 }}>Auto-calculated from Train · weight entered per set</Text>
-            {bestLifts.length === 0 ? <Text style={{ color: COLORS.muted }}>Record a strength workout with weights to build lift records.</Text> : bestLifts.map(record => (
-              <Pressable
-                key={record.name}
-                accessibilityLabel={`View history for ${record.name}, best ${record.weight} kg`}
-                onPress={() => setSelectedLiftHistory(record.name)}
-                style={{ minHeight: 52, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text variant="itemTitle" style={{ color: COLORS.text }}>{record.name}</Text>
-                  <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>{formatBodyDate(record.date)} · {recordRepSummary(record.exercise, record.weight)}</Text>
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text variant="dataLabel" style={{ color: COLORS.text, fontVariant: ['tabular-nums'] }}>{record.weight} kg</Text>
-                  <PrototypeIcon name="forward" size={14} color={COLORS.muted} />
-                </View>
-              </Pressable>
-            ))}
-          </View>
+
+type Records = VitalityModel['records'];
+type RecordRow =
+  | { key: string; kind: 'heading'; title: string; detail?: string }
+  | { key: string; kind: 'summary' }
+  | { key: string; kind: 'lift'; record: Records['bestLifts'][number] }
+  | { key: string; kind: 'attempt'; record: Records['sessions'][number] }
+  | { key: string; kind: 'manual'; record: Records['manualRecords'][number] };
+
+export function RecordsView({ autoRecords, bestLifts, manualRecords, sessions, setSelectedLiftHistory, header }: Records & { header: React.ReactElement }) {
+  const { width, fontScale } = useWindowDimensions();
+  const attempts = sessions.filter(session => session.isBenchmarkAttempt);
+  const hasSummary = Object.values(autoRecords).some(Boolean);
+  const rows: RecordRow[] = [];
+  if (bestLifts.length) {
+    rows.push({ key: 'lifts', kind: 'heading', title: 'Best recorded lifts', detail: 'Weight entered per set' });
+    for (const record of bestLifts) rows.push({ key: 'lift:' + record.name, kind: 'lift', record });
+  }
+  if (hasSummary) rows.push({ key: 'summary', kind: 'summary' });
+  if (attempts.length) {
+    rows.push({ key: 'attempts', kind: 'heading', title: 'Personal record attempts' });
+    for (const record of attempts) rows.push({ key: 'attempt:' + record.id, kind: 'attempt', record });
+  }
+  if (manualRecords.length) {
+    rows.push({ key: 'records', kind: 'heading', title: 'Saved records' });
+    for (const record of manualRecords) rows.push({ key: 'manual:' + record.id, kind: 'manual', record });
+  }
+  return <FlashList
+    data={rows}
+    keyExtractor={item => item.key}
+    getItemType={item => item.kind}
+    ListHeaderComponent={header}
+    ListEmptyComponent={<View style={cardStyle}><Text variant="itemTitle">No personal records yet.</Text><Text variant="body" style={{ color: COLORS.muted }}>Log workouts in Train and nutrition in Fuel to see your personal records.</Text></View>}
+    showsVerticalScrollIndicator={false}
+    contentContainerStyle={{ paddingBottom: dockContentBottom(width, fontScale) }}
+    ItemSeparatorComponent={() => <View style={{ height: SPACE.xs }} />}
+    renderItem={({ item }) => {
+      if (item.kind === 'heading') return <View style={{ paddingVertical: SPACE.xs }}>
+        <Text accessibilityRole="header" style={labelStyle}>{item.title}</Text>
+        {item.detail ? <Text variant="caption" style={{ color: COLORS.muted }}>{item.detail}</Text> : null}
+      </View>;
+      if (item.kind === 'summary') return <>
           {autoRecords.bestCardioDistance || autoRecords.bestCardioDuration || autoRecords.bestBodyweightReps || autoRecords.bestBodyweightHold ? (
             <View style={cardStyle}>
               <Text style={{ ...labelStyle, marginBottom: 10 }}>Cardio and bodyweight records</Text>
@@ -92,24 +103,36 @@ export function RecordsView({
               ) : null}
             </View>
           ) : null}
-          {sessions.filter(session => session.isBenchmarkAttempt).length > 0 ? (
-            <>
-              <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Personal record attempts</Text>
-              {sessions.filter(session => session.isBenchmarkAttempt).map(session => (
-                <View key={session.id} style={cardStyle}><Text variant="itemTitle" style={{ color: COLORS.text }}>{session.title || 'Workout'}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{formatBodyDate(session.date)} · {Array.isArray(session.exercises) ? session.exercises.map(formatExerciseSummary).join(' · ') : ''}</Text></View>
-              ))}
-            </>
-          ) : null}
-          {manualRecords.length > 0 ? (
-            <>
-              <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Saved records</Text>
-              {manualRecords.map(record => (
-                <View key={record.id} style={cardStyle}><Text variant="itemTitle" style={{ color: COLORS.text }}>{display(record.title)}</Text><Text style={{ color: COLORS.muted, marginTop: 4 }}>{formatBodyDate(display(record.date))} · {display(record.detail)}</Text></View>
-              ))}
-            </>
-          ) : null}
-        </>
-      )}
-    </>
-  );
+
+      </>;
+      if (item.kind === 'lift') {
+        const { record } = item;
+        return (
+              <Pressable
+                accessibilityLabel={`View history for ${record.name}, best ${record.weight} kg`}
+                onPress={() => setSelectedLiftHistory(record.name)}
+                style={{ minHeight: 52, borderTopWidth: 1, borderTopColor: COLORS.border, paddingVertical: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text variant="itemTitle" style={{ color: COLORS.text }}>{record.name}</Text>
+                  <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>{formatBodyDate(record.date)} · {recordRepSummary(record.exercise, record.weight)}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text variant="dataLabel" style={{ color: COLORS.text, fontVariant: ['tabular-nums'] }}>{record.weight} kg</Text>
+                  <PrototypeIcon name="forward" size={14} color={COLORS.muted} />
+                </View>
+              </Pressable>
+
+        );
+      }
+      const { record } = item;
+      return <View style={cardStyle}>
+        <Text variant="itemTitle">{display(record.title) || 'Workout'}</Text>
+        <Text variant="bodySmall" style={{ color: COLORS.muted }}>
+          {formatBodyDate(display(record.date))}
+          {item.kind === 'attempt' ? ' · ' + item.record.exercises.map(formatExerciseSummary).join(' · ') : ' · ' + display(record.detail)}
+        </Text>
+      </View>;
+    }}
+  />;
 }

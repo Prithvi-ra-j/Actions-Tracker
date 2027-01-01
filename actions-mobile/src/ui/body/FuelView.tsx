@@ -50,18 +50,24 @@ export function FuelView({
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {NUTRITION_FIELDS.slice(0, 4).map(({ key, label, unit }) => {
                 const target = targets[key];
-                const progress = target && target > 0 ? Math.min(100, Math.round(totals[key] / target * 100)) : null;
+                const known = foodEntries.some(entry => typeof entry[key] === 'number');
+                const progress = known && target && target > 0 ? Math.min(100, Math.round(totals[key] / target * 100)) : null;
                 return (
                   <View key={key} style={{ width: '48%', flexGrow: 1, backgroundColor: COLORS.surface2, borderRadius: 16, padding: 12 }}>
                     <Text style={fieldLabelStyle}>{label}</Text>
-                    <Text variant="mono" style={{ color: COLORS.text, marginTop: 5, fontVariant: ['tabular-nums'] }}>{hideNutritionNumbers ? 'Hidden' : <>{(Math.round(totals[key] * 10) / 10).toLocaleString('en-US')}<Text variant="caption" style={{ color: COLORS.muted }}> {unit}</Text></>}</Text>
-                    {!hideNutritionNumbers && target !== undefined && target > 0 ? <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>of {target.toLocaleString('en-US')} {unit} · {progress}%</Text> : null}
+                    <Text variant="mono" style={{ color: COLORS.text, marginTop: 5, fontVariant: ['tabular-nums'] }}>{hideNutritionNumbers ? 'Hidden' : !known ? '—' : <>{(Math.round(totals[key] * 10) / 10).toLocaleString('en-US')}<Text variant="caption" style={{ color: COLORS.muted }}> {unit}</Text></>}</Text>
+                    {!hideNutritionNumbers && known && target !== undefined && target > 0 ? <Text variant="caption" style={{ color: COLORS.muted, marginTop: 3 }}>of {target.toLocaleString('en-US')} {unit} · {progress}%</Text> : null}
                     {!hideNutritionNumbers && progress !== null ? <View accessibilityRole="progressbar" accessibilityLabel={`${label} progress`} accessibilityValue={{ min: 0, max: target ?? 0, now: Math.min(totals[key], target ?? 0) }}><MotionProgress progress={progress / 100} style={{ marginTop: 8 }} /></View> : null}
                   </View>
                 );
               })}
             </View>
-            <Text variant="caption" style={{ color: COLORS.muted, marginTop: 10 }}>{hideNutritionNumbers ? 'Additional nutrition values hidden' : `Fiber ${(Math.round(totals.fiber * 10) / 10).toLocaleString('en-US')} g · Sodium ${(Math.round(totals.sodium * 10) / 10).toLocaleString('en-US')} mg`}</Text>
+            {!hideNutritionNumbers ? <Text variant="caption" style={{ color: COLORS.muted, marginTop: 10 }}>
+              {NUTRITION_FIELDS.slice(4).map(({ key, label, unit }) => label + ' ' +
+                (foodEntries.some(entry => typeof entry[key] === 'number') ? (Math.round(totals[key] * 10) / 10).toLocaleString('en-US') + ' ' + unit : '—')).join(' · ')}
+            </Text> : null}
+            {!hideNutritionNumbers && foodEntries.some(entry => NUTRITION_FIELDS.some(({ key }) => typeof entry[key] !== 'number'))
+              ? <Text variant="caption" style={{ color: COLORS.muted, marginTop: 6 }}>Totals include the nutrition values recorded for each food.</Text> : null}
           </>
         ) : <Text variant="body" style={{ color: COLORS.muted }}>Your totals will take shape as you add meals.</Text>}
         {editingTargets ? (
@@ -193,7 +199,7 @@ export function FuelView({
                       {match.title}{match.brand ? ` · ${match.brand}` : ''}
                     </Text>
                     <Text variant="caption" style={{ color: COLORS.muted, marginTop: 2 }}>
-                      {match.calories} kcal · P {match.protein}g · C {match.carbs}g · F {match.fat}g
+                      {match.calories} kcal{match.protein === undefined ? '' : ' · P ' + match.protein + ' g'}{match.carbs === undefined ? '' : ' · C ' + match.carbs + ' g'}{match.fat === undefined ? '' : ' · F ' + match.fat + ' g'}
                     </Text>
                   </View>
                   <Text variant="caption" style={{ color: COLORS.accent }}>Use</Text>
@@ -260,8 +266,8 @@ export function FuelView({
             <Text style={{ color: COLORS.muted, marginTop: 4 }}>
               {entry.meal || 'Meal'}{entry.serving ? (/^\d+(\.\d+)?$/.test(entry.serving.trim()) ? ` · Serving: ${entry.serving.trim()}` : ` · ${entry.serving}`) : ''}
             </Text>
-            {!hideNutritionNumbers ? <Text variant="body" style={{ color: COLORS.text, marginTop: 6 }}>{numeric(entry.calories)} kcal · P {numeric(entry.protein)} g · C {numeric(entry.carbs)} g · F {numeric(entry.fat)} g</Text> : null}
-            {selectedMealId === entry.id && !hideNutritionNumbers ? <Text variant="caption" style={{ color: COLORS.muted }}>Fiber {numeric(entry.fiber)} g · Sodium {numeric(entry.sodium)} mg · Serving {entry.serving || 'not specified'}</Text> : null}
+            {!hideNutritionNumbers ? <Text variant="body" style={{ color: COLORS.text, marginTop: 6 }}>{NUTRITION_FIELDS.slice(0, 4).filter(({ key }) => entry[key] != null).map(({ key, unit, label }) => key === 'calories' ? numeric(entry[key]) + ' ' + unit : label + ' ' + numeric(entry[key]) + ' ' + unit).join(' · ') || 'Nutrition details unavailable'}</Text> : null}
+            {selectedMealId === entry.id && !hideNutritionNumbers ? <Text variant="caption" style={{ color: COLORS.muted }}>{entry.fiber == null ? '' : 'Fiber ' + numeric(entry.fiber) + ' g · '}{entry.sodium == null ? '' : 'Sodium ' + numeric(entry.sodium) + ' mg · '}Serving {entry.serving || 'not specified'}</Text> : null}
             {selectedMealId === entry.id ? <Button label="Save this meal" secondary onPress={() => void saveAsMeal(entry)} style={{ marginTop: 8, minHeight: 44 }} /> : null}
           </View>
           <Pressable
@@ -294,7 +300,7 @@ export function FuelView({
           <Text style={{ ...labelStyle, marginTop: 8, marginBottom: 10 }}>Saved meals</Text>
           {savedMeals.map((meal, index) => (
             <MotionItem key={`${meal.title}-${meal.serving}`} index={index} style={{ ...cardStyle, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ flex: 1 }}><Text variant="itemTitle" style={{ color: COLORS.text }}>{meal.title}</Text><Text style={{ color: COLORS.muted, marginTop: 3 }}>{meal.serving || meal.meal}{hideNutritionNumbers ? '' : ` · ${meal.calories} kcal`}</Text></View>
+              <View style={{ flex: 1 }}><Text variant="itemTitle" style={{ color: COLORS.text }}>{meal.title}</Text><Text style={{ color: COLORS.muted, marginTop: 3 }}>{meal.serving || meal.meal}{hideNutritionNumbers || meal.calories == null ? '' : ` · ${meal.calories} kcal`}</Text></View>
               <Button label="Add" secondary onPress={() => void repeatSavedMeal(meal)} style={{ minHeight: 44, paddingHorizontal: 16 }} />
             </MotionItem>
           ))}

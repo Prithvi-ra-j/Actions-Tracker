@@ -26,7 +26,8 @@
             "resizeMode": "horizontal"
           }
         }]
-      }]
+      }],
+      "./plugins/with-today-widget-refresh"
     ],
     "ios": {
       "supportsTablet": false,

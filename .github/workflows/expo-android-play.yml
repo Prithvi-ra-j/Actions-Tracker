@@ -57,8 +57,9 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm ci --legacy-peer-deps
 
-      - name: Run quality gate (typecheck + tests)
+      - name: Run quality gate
         run: |
+          npm run lint
           npm run typecheck
           npm test
 

@@ -287,12 +287,13 @@ export default function TodayScreen() {
       const yesterday = subtractDays(today, 1);
       const twoDaysAgo = subtractDays(today, 2);
       const db = await getDatabase();
-      const { habits, occurrences: refreshed, restDates } = await syncAndSettleHabitOccurrences(today, db);
-      const [lastActive, arrival, reasonRecord, savedRoutines] = await Promise.all([
+      const { habits, occurrences: refreshed, restDates } = await syncAndSettleHabitOccurrences(today, db, true);
+      const [lastActive, arrival, reasonRecord, savedRoutines, lifetime] = await Promise.all([
         settingsRepository.read(db, 'lastActiveDate'),
         settingsRepository.read(db, ONBOARDING_ARRIVAL_KEY),
         settingsRepository.read(db, `restReason:${today}`),
         routinesRepository.readAll(db),
+        db.getFirstAsync<{ total: number }>("SELECT count(*) AS total FROM habitOccurrences WHERE status = 'completed'"),
       ]);
       if (request !== loadRequest.current) return;
       const returning = typeof lastActive?.value === 'string'
@@ -310,7 +311,18 @@ export default function TodayScreen() {
       setRestReason(typeof reasonRecord?.value === 'string' ? reasonRecord.value : null);
       setInDemoDb(isUsingDemoDatabase());
       setRestDay(restDates.has(today));
-      setLifetimeCompleted(refreshed.filter(item => item.status === 'completed').length);
+      setLifetimeCompleted(lifetime?.total ?? 0);
+      const occurrencesByDate = new Map<string, Map<string, OccurrenceRecord>>();
+      const completionsByDate = new Map<string, number>();
+      for (const item of refreshed) {
+        let occurrences = occurrencesByDate.get(item.scheduledFor);
+        if (!occurrences) {
+          occurrences = new Map();
+          occurrencesByDate.set(item.scheduledFor, occurrences);
+        }
+        if (!occurrences.has(item.habitId)) occurrences.set(item.habitId, item);
+        if (item.status === 'completed') completionsByDate.set(item.scheduledFor, (completionsByDate.get(item.scheduledFor) ?? 0) + 1);
+      }
       const ribbon: WeekDot[] = [];
       for (let i = 6; i >= 0; i -= 1) {
         const d = subtractDays(today, i);
@@ -318,7 +330,7 @@ export default function TodayScreen() {
         ribbon.push({
           date: d,
           label: DAY_LETTERS[weekday] ?? '',
-          completed: refreshed.filter(item => item.scheduledFor === d && item.status === 'completed').length,
+          completed: completionsByDate.get(d) ?? 0,
           rest: restDates.has(d),
           isToday: d === today,
         });
@@ -327,12 +339,12 @@ export default function TodayScreen() {
       const activeHabits = habits.filter(habit => habit.status === 'active');
       setRows(activeHabits.map(habit => ({
         ...habit,
-        occurrence: refreshed.find(item => item.habitId === habit.id && item.scheduledFor === today) ?? null,
+        occurrence: occurrencesByDate.get(today)?.get(habit.id) ?? null,
       })).filter(row => !row.oneOffDate || row.occurrence));
       const recent: { habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }[] = [];
       for (const habit of activeHabits) {
         for (const [date, label] of [[yesterday, 'Yesterday'], [twoDaysAgo, '2 days ago']] as const) {
-          const occ = refreshed.find(item => item.habitId === habit.id && item.scheduledFor === date);
+          const occ = occurrencesByDate.get(date)?.get(habit.id);
           if (occ && (occ.status === 'expected' || occ.status === 'unknown')) {
             recent.push({ habit, occurrence: occ, dayLabel: label });
           }

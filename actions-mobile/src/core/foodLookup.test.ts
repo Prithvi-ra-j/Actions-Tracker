@@ -35,6 +35,17 @@ describe('Open Food Facts normalization', () => {
     expect(normalizeOpenFoodFactsProduct({ product_name: 'Mystery food', nutriments: {} })).toBeNull();
     expect(normalizeOpenFoodFactsProduct({ nutriments: { 'energy-kcal_100g': 120 } })).toBeNull();
   });
+
+  it('preserves measured zero and leaves missing or unscaled nutrients unknown', () => {
+    const product = normalizeOpenFoodFactsProduct({
+      product_name: 'Oats',
+      nutriments: { 'energy-kcal_100g': 180, proteins: 20, fat_100g: 0, sodium_100g: null },
+    });
+    expect(product).toMatchObject({ calories: 180, fat: 0 });
+    expect(product?.protein).toBeUndefined();
+    expect(product?.sodium).toBeUndefined();
+    expect(normalizeOpenFoodFactsProduct({ product_name: 'Oats', nutriments: { 'energy-kcal': 180 } })).toBeNull();
+  });
 });
 
 describe('Open Food Facts requests', () => {
@@ -43,10 +54,10 @@ describe('Open Food Facts requests', () => {
     vi.useRealTimers();
   });
 
-  it('honors Retry-After without sending another request during the cooldown', async () => {
+  it('honors service Retry-After without sending another request during the cooldown', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2027-01-01T00:00:00Z'));
-    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 429, headers: { 'Retry-After': '20' } }));
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 503, headers: { 'Retry-After': '20' } }));
     vi.stubGlobal('fetch', fetch);
     await expect(searchOpenFoodFacts('oats')).rejects.toThrow('limiting searches');
     await expect(searchOpenFoodFacts('curd')).rejects.toThrow('20 seconds');

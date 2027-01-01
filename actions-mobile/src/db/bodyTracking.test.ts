@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getExerciseLibrary, getFoodSuggestions, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry, validatePlan } from './bodyTracking';
+import { getExerciseLibrary, getFoodSuggestions, loadBodyTrackingSettings, normalizeExerciseEntry, saveBodyWellnessEntry, saveWorkoutEntry, updateWorkoutEntry, validatePlan } from './bodyTracking';
 
 const getDatabaseMock = vi.hoisted(() => vi.fn());
+const settingsRepositoryMock = vi.hoisted(() => ({ getById: vi.fn(), create: vi.fn(), read: vi.fn(), remove: vi.fn() }));
 const gymSessionsRepositoryMock = vi.hoisted(() => ({ read: vi.fn() }));
 const logsRepositoryMock = vi.hoisted(() => ({ read: vi.fn() }));
 const factsRepositoryMock = vi.hoisted(() => ({ read: vi.fn() }));
 
 vi.mock('./sqlite', () => ({ getDatabase: getDatabaseMock, markSnapshotDirty: vi.fn() }));
 vi.mock('./launchRepositories', () => ({
-  settingsRepository: { getById: vi.fn(), create: vi.fn() },
+  settingsRepository: settingsRepositoryMock,
   gymSessionsRepository: gymSessionsRepositoryMock,
   logsRepository: logsRepositoryMock,
   factsRepository: factsRepositoryMock,
@@ -281,5 +282,43 @@ describe('body workout tracking', () => {
     expect(parsedRich.days[0]?.isRest).toBe(true);
     expect(parsedRich.days[6]?.items?.[0]).toMatchObject({ name: 'Running', kind: 'cardio', distanceKm: 5, durationMinutes: 32 });
     expect(parsedRich.days[6]?.exercises).toEqual(['Running', 'Push-up']);
+  });
+
+  it('removes activeWorkoutDraft inside the same transaction when finishing a workout', async () => {
+    const runAsync = vi.fn().mockResolvedValue({ changes: 1 });
+    const transaction = { runAsync };
+    getDatabaseMock.mockResolvedValue({
+      withExclusiveTransactionAsync: vi.fn(async (callback: (tx: typeof transaction) => Promise<void>) => callback(transaction)),
+    });
+    settingsRepositoryMock.remove.mockResolvedValueOnce(undefined);
+
+    await saveWorkoutEntry({
+      date: '2026-12-12',
+      title: 'Push day',
+      durationMinutes: 30,
+      notes: '',
+      isBenchmarkAttempt: false,
+      exercises: [{ name: 'Push-up', kind: 'bodyweight', sets: 2, reps: 10, weight: 0 }],
+    }, { finishActiveDraft: true });
+
+    expect(settingsRepositoryMock.remove).toHaveBeenCalledWith(transaction, 'activeWorkoutDraft');
+  });
+
+  it('preserves saved meals with partial nutrition values and rejects meals with no nutrition values', async () => {
+    getDatabaseMock.mockResolvedValue({});
+    settingsRepositoryMock.read.mockImplementation(async (_db, key: string) => key === 'bodySavedMeals'
+      ? {
+        value: [
+          { title: 'Oats', meal: 'Breakfast', serving: '100 g', calories: 180, fat: 0 },
+          { title: 'Empty', meal: 'Snack', serving: '1 item' },
+          { title: 'Bad', meal: 'Lunch', serving: '100 g', calories: 100, protein: -5 },
+        ],
+      }
+      : undefined);
+
+    const settings = await loadBodyTrackingSettings();
+    expect(settings.savedMeals).toEqual([
+      { title: 'Oats', meal: 'Breakfast', serving: '100 g', calories: 180, fat: 0 },
+    ]);
   });
 });

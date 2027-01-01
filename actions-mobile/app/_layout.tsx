@@ -17,7 +17,7 @@ import { ReduceMotion, ReducedMotionConfig } from 'react-native-reanimated';
 import { COLORS } from '../src/theme/colors';
 import { ErrorBoundary } from '../src/ui/ErrorBoundary';
 import { completeReminderHabit, snoozeHabitReminder, syncHabitReminders } from '../src/native/notifications';
-import { getDatabase } from '../src/db/sqlite';
+import { getDatabase, subscribeToMainDatabaseWrites } from '../src/db/sqlite';
 import { flushDatabaseSnapshot } from '../src/db/snapshots';
 import { flushFlightLog, initFlightLog } from '../src/db/flightRecorderStorage';
 import { recordFlightEvent } from '../src/core/flightRecorder';
@@ -67,17 +67,31 @@ export default function RootLayout() {
   useEffect(() => {
     void initFlightLog();
     recordFlightEvent('lifecycle', 'app_boot', { ok: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refreshReminders = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void syncHabitReminders({ background: true }).catch(() => undefined);
+      }, 350);
+    };
+    const unsubscribe = subscribeToMainDatabaseWrites(refreshReminders);
+    refreshReminders();
     const subscription = AppState.addEventListener('change', state => {
       recordFlightEvent('lifecycle', `app_${state}`, { ok: true });
       if (state === 'active') void syncHabitReminders({ background: true }).catch(() => undefined);
       if (state === 'background' || state === 'inactive') {
         void (async () => {
           await flushFlightLog().catch(() => undefined);
-          await flushDatabaseSnapshot(await getDatabase()).catch(() => undefined);
+          await getDatabase().then(db => flushDatabaseSnapshot(db)).catch(() => undefined);
         })();
       }
     });
-    return () => subscription.remove();
+    return () => {
+      subscription.remove();
+      unsubscribe();
+      clearTimeout(timer);
+    };
   }, []);
   if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: COLORS.bg }} />;
   return (

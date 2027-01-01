@@ -1,0 +1,62 @@
+name: Publish tested Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Successful Build Android release candidate APK run ID
+        required: true
+        type: string
+      tested_sha256:
+        description: SHA-256 of the signed APK that passed the device checklist
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-android
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify and publish the tested artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+          TESTED_SHA256: ${{ inputs.tested_sha256 }}
+          ANDROID_VERSION_FLOOR: ${{ vars.ANDROID_VERSION_FLOOR }}
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ && "$TESTED_SHA256" =~ ^[a-fA-F0-9]{64}$ ]]
+          RUN="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN")"
+          COMMIT="$(jq -er 'select(.path == ".github/workflows/expo-android.yml" and .head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success") | .head_sha' <<< "$RUN")"
+          [[ "$COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          WORK="$(mktemp -d)"
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name actions-android-release-candidate --dir "$WORK"
+          cd "$WORK"
+          grep -Fx "Commit: $COMMIT" build-receipt.txt
+          printf '%s  app-release.apk\n' "${TESTED_SHA256,,}" | sha256sum --strict --check
+          grep -Fx "${TESTED_SHA256,,}  app-release.apk" build-receipt.txt
+          VERSION="$(sed -n 's/^Version: //p' build-receipt.txt)"
+          CODE="$(sed -n 's/^Version code: //p' build-receipt.txt)"
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$CODE" =~ ^[0-9]{1,10}$ && "$ANDROID_VERSION_FLOOR" =~ ^[0-9]{1,10}$ ]]
+          (( 10#$CODE > 10#$ANDROID_VERSION_FLOOR && 10#$CODE <= 2100000000 ))
+          LATEST_TAG="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json isLatest,tagName --jq '.[] | select(.isLatest) | .tagName')"
+          if [[ -n "$LATEST_TAG" ]] && gh api "repos/$GITHUB_REPOSITORY/releases/tags/$LATEST_TAG" --jq '.assets[].name' | grep -Fxq build-receipt.txt; then
+            gh release download "$LATEST_TAG" --repo "$GITHUB_REPOSITORY" --pattern build-receipt.txt --dir previous
+            PREVIOUS_CODE="$(sed -n 's/^Version code: //p' previous/build-receipt.txt)"
+            [[ "$PREVIOUS_CODE" =~ ^[0-9]{1,10}$ ]]
+            (( 10#$CODE > 10#$PREVIOUS_CODE ))
+          fi
+          gh release create "v$VERSION" app-release.apk build-receipt.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$COMMIT" \
+            --title "Actions Tracker $VERSION" \
+            --notes "Device-tested Android release for Actions Tracker $VERSION." --latest

@@ -36,13 +36,19 @@ function VitalityContent({ tab }: { tab: BodySection }) {
     scrollRef, selectedLiftHistory, sessions, setActiveGuide, setDate, setDiscardDialogOpen, setNotice,
     setRestPausedSeconds, setRestUntil, setSelectedLiftHistory,
   } = chrome;
+  const heading = <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
+    {tab}
+  </Text>;
+  const feedback = <>
+    {error ? <View style={{ ...cardStyle, borderColor: COLORS.accent }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>{error}</Text><Button label="Retry" secondary onPress={() => void load()} /></View> : null}
+    {notice ? <Text accessibilityRole="text" style={{ color: COLORS.muted, marginBottom: 12 }}>{notice}</Text> : null}
+    {loading ? <View style={{ ...cardStyle, height: 72 }} /> : null}
+  </>;
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-    <Screen transitionKey={tab} scrollRef={scrollRef}>
-      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
-        {tab}
-      </Text>
+    <Screen transitionKey={tab} scrollRef={scrollRef} scroll={tab !== 'Records'}>
+      {tab === 'Records' && !loading && !error ? null : heading}
 
       {tab !== 'Records' ? (
         <View style={{ marginBottom: 16 }}>
@@ -67,15 +73,13 @@ function VitalityContent({ tab }: { tab: BodySection }) {
         </View>
       ) : null}
 
-      {error ? <View style={{ ...cardStyle, borderColor: COLORS.accent }}><Text accessibilityRole="alert" style={{ color: COLORS.text, marginBottom: 8 }}>{error}</Text><Button label="Retry" secondary onPress={() => void load()} /></View> : null}
-      {notice ? <Text accessibilityRole="text" style={{ color: COLORS.muted, marginBottom: 12 }}>{notice}</Text> : null}
-      {loading ? <View style={{ ...cardStyle, height: 72 }} /> : null}
+      {tab === 'Records' && !loading && !error ? null : feedback}
 
       {tab === 'Train' ? <TrainView {...train} /> : null}
 
       {tab === 'Fuel' ? <FuelView {...fuel} /> : null}
 
-      {tab === 'Records' ? <RecordsView {...records} /> : null}
+      {tab === 'Records' && !loading && !error ? <RecordsView {...records} header={<>{heading}{feedback}</>} /> : null}
     </Screen>
     {hasActiveWorkout ? (
       <>

@@ -44,6 +44,9 @@ const EMPTY_SNAPSHOT: ActiveWorkoutSnapshot = {
 
 let current: ActiveWorkoutSnapshot = EMPTY_SNAPSHOT;
 let hydrated = false;
+let revision = 0;
+let replacing = false;
+let persistence = Promise.resolve();
 const listeners = new Set<() => void>();
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -55,11 +58,16 @@ function schedulePersist() {
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    if (current.workoutDraft) {
-      void settingsRepository.create({ id: STORAGE_KEY, key: STORAGE_KEY, value: current }).catch(() => undefined);
-    } else {
-      void settingsRepository.delete(STORAGE_KEY).catch(() => undefined);
-    }
+    const snapshot = current;
+    const version = revision;
+    persistence = persistence.then(async () => {
+      if (replacing || version !== revision) return;
+      if (snapshot.workoutDraft) {
+        await settingsRepository.create({ id: STORAGE_KEY, key: STORAGE_KEY, value: snapshot });
+      } else {
+        await settingsRepository.delete(STORAGE_KEY);
+      }
+    }).catch(() => { recordFlightEvent('workout_state', 'draft_write_failed', { ok: false }); });
   }, 150);
 }
 
@@ -70,6 +78,8 @@ export function getActiveWorkoutSnapshot(): ActiveWorkoutSnapshot {
 export function setActiveWorkoutSnapshot(
   updater: ActiveWorkoutSnapshot | ((prev: ActiveWorkoutSnapshot) => ActiveWorkoutSnapshot),
 ) {
+  if (replacing) return;
+  revision++;
   const next = typeof updater === 'function' ? updater(current) : updater;
   current = next;
   emit();
@@ -77,16 +87,49 @@ export function setActiveWorkoutSnapshot(
 }
 
 export function clearActiveWorkoutSnapshot() {
+  if (replacing) return;
   if (current.workoutDraft) {
     recordFlightEvent('workout_state', 'clear', { ok: true });
   }
+  revision++;
+  resetWorkoutMemory();
+  const version = revision;
+  persistence = persistence.then(async () => {
+    if (!replacing && version === revision) await settingsRepository.delete(STORAGE_KEY);
+  }).catch(() => { recordFlightEvent('workout_state', 'draft_delete_failed', { ok: false }); });
+}
+
+function resetWorkoutMemory() {
   current = EMPTY_SNAPSHOT;
-  emit();
   if (persistTimer) {
     clearTimeout(persistTimer);
     persistTimer = null;
   }
-  void settingsRepository.delete(STORAGE_KEY).catch(() => undefined);
+  emit();
+}
+
+export async function replaceActiveWorkoutData<T>(operation: () => Promise<T>, mode: 'finish' | 'restore' | 'erase'): Promise<T> {
+  if (replacing) throw new Error('A workout data change is already in progress.');
+  replacing = true;
+  revision++;
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = null;
+  let committed = false;
+  try {
+    await persistence;
+    const result = await operation();
+    committed = true;
+    return result;
+  } finally {
+    if (committed || mode === 'erase') {
+      resetWorkoutMemory();
+      hydrated = mode !== 'restore';
+      if (mode === 'restore') await hydrateActiveWorkoutSnapshot();
+    } else if (current.workoutDraft) {
+      schedulePersist();
+    }
+    replacing = false;
+  }
 }
 
 export function startActiveWorkout(draft: PersistedWorkoutDraft, date: string): number {
@@ -105,12 +148,17 @@ export function startActiveWorkout(draft: PersistedWorkoutDraft, date: string): 
 export async function hydrateActiveWorkoutSnapshot(): Promise<ActiveWorkoutSnapshot> {
   if (hydrated) return current;
   hydrated = true;
+  const version = revision;
   try {
     const record = await settingsRepository.getById(STORAGE_KEY);
+    if (version !== revision) return current;
     const value = record?.value;
     if (value && typeof value === 'object' && 'workoutDraft' in value) {
       const candidate = value as Partial<ActiveWorkoutSnapshot>;
-      if (candidate.workoutDraft && Array.isArray(candidate.workoutDraft.exercises)) {
+      if (candidate.workoutDraft && typeof candidate.workoutDraft.title === 'string' &&
+          typeof candidate.workoutDraft.notes === 'string' && typeof candidate.workoutDraft.durationMinutes === 'string' &&
+          Array.isArray(candidate.workoutDraft.exercises) && candidate.workoutDraft.exercises.every(exercise =>
+            exercise && typeof exercise.name === 'string' && Array.isArray(exercise.setRows))) {
         const now = Date.now();
         const validRestUntil = typeof candidate.restUntil === 'number' && candidate.restUntil > now
           ? candidate.restUntil
@@ -127,7 +175,7 @@ export async function hydrateActiveWorkoutSnapshot(): Promise<ActiveWorkoutSnaps
       }
     }
   } catch {
-    // Ignore corrupt draft silently; user can start a fresh workout.
+    hydrated = false;
   }
   return current;
 }

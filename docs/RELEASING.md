@@ -4,12 +4,17 @@
 
 ## Current release through Obtainium
 
-Build the signed APK and publish it to GitHub Releases when ready. [Android releases](ANDROID_RELEASE.md) covers version codes, signing, and Obtainium setup.
+Build and promote the signed APK using the workflows in [Android releases](ANDROID_RELEASE.md). The Android APK and AAB workflows run from `actions-mobile/`. The app’s EAS configuration also lives there for development builds.
 
 - Run lint, type checking, and tests from `actions-mobile/`.
 - On a physical device, install the candidate over the previous signed APK. Check that existing records survive and that Obtainium can install the update.
 - Check the launcher icon, manual and online food entry, habit reminders, quiet hours, and behavior when notification permission is denied.
 - Export a backup, restore it through the file picker, and verify that the pre-restore copy is available. Test that an invalid file leaves current data intact.
+- On a low-end Android device, use a populated multi-year profile to measure time to interactive Today, time to save a check-in, and long Records list scrolling. Record the device, build, fixture size, and measured results. Compare against the [UX targets](UX_RULES.md).
+- Verify reminders across app restart, midnight, denied permission, rest day, and a completed action. Leave yesterday’s widget on the launcher until its next refresh and verify it clears the old plan.
+- Run the create, complete, undo, recover, and restore flows with TalkBack, large system text, and reduced motion. Confirm start, finish, and discard for an active workout, then erase data with a draft open and restart the app.
+- Test a restore with low available storage. Verify the current data survives a failed restore and that an exported copy previews successfully on a second installation. Keep user backups and diagnostic files out of public issues.
+- For wider beta distribution, record which testers or test track received the candidate and how they can share sanitized failure codes. Keep a higher-version replacement build path ready.
 
 ## Future store publication
 

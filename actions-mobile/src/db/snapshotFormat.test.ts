@@ -111,6 +111,17 @@ describe('database snapshot format', () => {
     })).toBe(false);
   });
 
+  it('rejects malformed calibration while preserving supported legacy calibration values', () => {
+    const key = 'calibration:body';
+    const snapshot = (value: unknown) => ({
+      schemaVersion: 1, createdAt: '2026-12-23T00:00:00Z',
+      stores: { ...legacyStores, settings: [{ key, data: JSON.stringify({ key, value }) }] },
+    });
+    expect(() => parseBackupPayload(JSON.stringify(snapshot('broken calibration')))).toThrow('invalid record');
+    expect(isDatabaseSnapshot(snapshot({ pauses: [null] }))).toBe(false);
+    expect(isDatabaseSnapshot(snapshot(JSON.stringify({ since: '2026-12-23', pauses: [] })))).toBe(true);
+  });
+
   it('accepts amount-free quick logs and rejects nonnumeric wellness amounts', () => {
     const backup = { schemaVersion: 1, createdAt: '2026-12-23T00:00:00Z' };
     const log = { id: 'sleep', type: 'sleep', date: '2026-12-22', title: 'Slept' };

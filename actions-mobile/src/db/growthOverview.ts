@@ -1,5 +1,6 @@
 import { computeGrowthOverview } from '../core/baselineEngine';
 import { localDateStr } from '../core/dateHelpers';
+import { readCalibrationControl } from '../core/calibration';
 import { computeEvidenceScores } from '../core/evidenceScores';
 import {
   factsRepository,
@@ -27,9 +28,8 @@ export async function loadGrowthOverview(today = localDateStr()): Promise<Growth
     if (setting.key === 'restDay' && typeof setting.value === 'string') restDay = setting.value;
     if (setting.key.startsWith('restDay:') && (setting.value === true || setting.value === 'true')) restDays.push(setting.key.slice('restDay:'.length));
     if (setting.key.startsWith('calibration:') && setting.value) {
-      const control = typeof setting.value === 'string' ? JSON.parse(setting.value) : setting.value;
-      if (!control || typeof control !== 'object' || !Array.isArray(control.pauses)) throw new Error('Invalid calibration settings');
-      calibration[setting.key.slice('calibration:'.length)] = control;
+      const control = readCalibrationControl(setting.value);
+      if (control) calibration[setting.key.slice('calibration:'.length)] = control;
     }
   }
   const loggedSessionIds = new Set(logs.filter(log => log.type === 'gym_session' && typeof log.sessionId === 'string').map(log => log.sessionId));

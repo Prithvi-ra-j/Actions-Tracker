@@ -1,4 +1,4 @@
-import { localDateStr, parseLocalDate } from '../core/dateHelpers';
+import { localDateStr, parseLocalDate, subtractDays } from '../core/dateHelpers';
 import { aliasMatchRank } from '../core/aliasSearch';
 import { notifyActivityChanged } from '../core/dataEvents';
 import { DocumentRecord } from './repositories';
@@ -24,12 +24,12 @@ export type FoodEntry = DocumentRecord & {
   title: string;
   meal: MealName;
   serving: string;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  fiber: number;
-  sodium: number;
+  calories?: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  sodium?: number;
   createdAt: string;
 };
 export type ExerciseKind = 'strength' | 'bodyweight' | 'cardio';
@@ -417,7 +417,8 @@ function validateSavedMeals(value: unknown): SavedMeal[] {
     return typeof meal.title === 'string'
       && typeof meal.serving === 'string'
       && ['Breakfast', 'Lunch', 'Dinner', 'Snack'].includes(String(meal.meal))
-      && NUTRITION_FIELDS.every(({ key }) => typeof meal[key] === 'number' && Number.isFinite(meal[key]) && (meal[key] as number) >= 0);
+      && NUTRITION_FIELDS.every(({ key }) => meal[key] === undefined || (typeof meal[key] === 'number' && Number.isFinite(meal[key]) && (meal[key] as number) >= 0))
+      && NUTRITION_FIELDS.some(({ key }) => typeof meal[key] === 'number' && Number.isFinite(meal[key]) && (meal[key] as number) >= 0);
   });
 }
 
@@ -528,6 +529,34 @@ export async function loadBodyTrackingSettings() {
   };
 }
 
+export async function readVitalityHistory(date: string, section: 'Train' | 'Fuel' | 'Records') {
+  const db = await getDatabase();
+  if (section === 'Train') {
+    const sessions = await db.getAllAsync<{ data: string }>(
+      `SELECT data FROM gymSessions WHERE date BETWEEN ? AND ?
+       UNION ALL
+       SELECT data FROM (SELECT data FROM gymSessions WHERE date < ? ORDER BY date DESC LIMIT 24)`,
+      subtractDays(date, 6), date, subtractDays(date, 6),
+    );
+    return { sessions: sessions.map(row => JSON.parse(row.data) as DocumentRecord), logs: [] };
+  }
+  if (section === 'Fuel') {
+    const first = subtractDays(date, 1);
+    const rows = await db.getAllAsync<{ data: string }>(
+      `SELECT data FROM logs WHERE date BETWEEN ? AND ? AND type IN ('meal', 'water', 'sleep')
+       UNION ALL
+       SELECT data FROM (SELECT data FROM logs WHERE (date < ? OR date > ?) AND type = 'meal' ORDER BY date DESC LIMIT 120)`,
+      first, date, first, date,
+    );
+    return { sessions: [], logs: rows.map(row => JSON.parse(row.data) as DocumentRecord) };
+  }
+  const [sessions, rows] = await Promise.all([
+    gymSessionsRepository.readAll(db),
+    db.getAllAsync<{ data: string }>("SELECT data FROM logs WHERE type IN ('meal', 'water', 'sleep', 'personal_record')"),
+  ]);
+  return { sessions, logs: rows.map(row => JSON.parse(row.data) as DocumentRecord) };
+}
+
 export async function saveNutritionTargets(targets: NutritionValues) {
   await settingsRepository.create({ id: TARGET_SETTING, key: TARGET_SETTING, value: validateTargets(targets) });
 }
@@ -587,10 +616,10 @@ type FoodEntryInput = {
   name: string;
   meal: MealName;
   serving: string;
-  calories: string | number;
-  protein: string | number;
-  carbs: string | number;
-  fat: string | number;
+  calories?: string | number;
+  protein?: string | number;
+  carbs?: string | number;
+  fat?: string | number;
   fiber?: string | number;
   sodium?: string | number;
 };
@@ -605,6 +634,11 @@ function buildFoodEntry(input: FoodEntryInput): FoodEntry {
   }
   const createdAt = new Date().toISOString();
   const id = `food_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const nutrition: NutritionValues = {};
+  for (const { key, label } of NUTRITION_FIELDS) {
+    const value = input[key];
+    if (value !== undefined && String(value).trim()) nutrition[key] = parseAmount(value, label);
+  }
   return {
     id,
     date: input.date,
@@ -613,12 +647,7 @@ function buildFoodEntry(input: FoodEntryInput): FoodEntry {
     title,
     meal: input.meal,
     serving: input.serving.trim().slice(0, 80),
-    calories: parseAmount(input.calories, 'Calories', true),
-    protein: parseAmount(input.protein, 'Protein', true),
-    carbs: parseAmount(input.carbs, 'Carbohydrates', true),
-    fat: parseAmount(input.fat, 'Fat', true),
-    fiber: parseAmount(input.fiber, 'Fiber'),
-    sodium: parseAmount(input.sodium, 'Sodium'),
+    ...nutrition,
     createdAt,
   };
 }
@@ -634,6 +663,7 @@ export async function saveFoodEntry(input: FoodEntryInput): Promise<FoodEntry> {
     entry.type,
     JSON.stringify(entry),
   );
+  markSnapshotDirty(db);
   notifyActivityChanged();
   return entry;
 }
@@ -866,7 +896,7 @@ function createWorkoutRecords(input: WorkoutEntryInput, id: string, createdAt: s
   return { session, log, fact };
 }
 
-export async function saveWorkoutEntry(input: WorkoutEntryInput): Promise<WorkoutEntry> {
+export async function saveWorkoutEntry(input: WorkoutEntryInput, options: { finishActiveDraft?: boolean } = {}): Promise<WorkoutEntry> {
   requireDate(input.date);
   const exercises = normalizeWorkoutExercises(input.exercises);
   const now = new Date();
@@ -899,6 +929,7 @@ export async function saveWorkoutEntry(input: WorkoutEntryInput): Promise<Workou
       fact.localDate,
       JSON.stringify(fact),
     );
+    if (options.finishActiveDraft) await settingsRepository.remove(transaction, 'activeWorkoutDraft');
   });
   markSnapshotDirty(db);
   notifyActivityChanged();

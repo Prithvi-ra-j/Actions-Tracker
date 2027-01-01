@@ -1,4 +1,5 @@
 import { LAUNCH_STORES, LEGACY_STORES } from './schema';
+import { readCalibrationControl } from '../core/calibration';
 
 export type StoreName = (typeof LAUNCH_STORES)[number];
 export type SnapshotRow = { key: string; data: string };
@@ -50,8 +51,10 @@ const frequency = (value: unknown) => isObject(value) && (value.type === 'daily'
     value.days.every(item => Number.isInteger(item) && item >= 0 && item <= 6)));
 const actionStatus = (value: unknown) => value === 'active' || value === 'paused' || value === 'archived';
 
-function validStoreRecord(store: string, record: Record<string, unknown>): boolean {
+function validStoreRecord(store: string, key: string, record: Record<string, unknown>): boolean {
   switch (store) {
+    case 'settings':
+      return !key.startsWith('calibration:') || record.value == null || readCalibrationControl(record.value) !== null;
     case 'habits':
       return nonempty(record.name) && actionStatus(record.status) &&
         (record.frequency === undefined || frequency(record.frequency)) &&
@@ -124,7 +127,7 @@ export function isDatabaseSnapshot(value: unknown): value is DatabaseSnapshot {
       try {
         const record = JSON.parse(row.data) as Record<string, unknown> | null;
         if (!record || typeof record !== 'object' || Array.isArray(record) || (record[keyColumnForStore(store)] ?? record.id) !== row.key) return false;
-        return validStoreRecord(store, record);
+        return validStoreRecord(store, row.key, record);
       } catch {
         return false;
       }
@@ -177,7 +180,7 @@ export function derivedColumnsForRow(store: StoreName, record: Record<string, un
  * a normalized DatabaseSnapshot ready for preview and atomic import.
  */
 export function parseBackupPayload(rawText: string): DatabaseSnapshot {
-  if (rawText.length > MAX_BACKUP_LENGTH) throw new Error('This backup is too large to import.');
+  if (exceedsBackupLimit(rawText)) throw new Error('This backup is too large to import.');
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawText);
@@ -222,6 +225,25 @@ export function parseBackupPayload(rawText: string): DatabaseSnapshot {
   const snapshot = { schemaVersion: 1, createdAt: obj.exportedAt, stores } as const;
   if (!isDatabaseSnapshot(snapshot)) throw new Error('Backup is incomplete or contains invalid or duplicate records.');
   return snapshot;
+}
+
+export function exceedsBackupLimit(text: string): boolean {
+  if (text.length > MAX_BACKUP_LENGTH) return true;
+  if (text.length * 3 <= MAX_BACKUP_LENGTH) return false;
+  let bytes = 0;
+  for (const character of text) {
+    const code = character.codePointAt(0)!;
+    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+    if (bytes > MAX_BACKUP_LENGTH) return true;
+  }
+  return false;
+}
+
+export function serializeBackupPayload(snapshot: DatabaseSnapshot): string {
+  if (!isDatabaseSnapshot(snapshot)) throw new Error('Could not save a valid backup file.');
+  const payload = JSON.stringify(snapshot);
+  if (exceedsBackupLimit(payload)) throw new Error('This backup is too large to save.');
+  return payload;
 }
 
 export type BackupSummary = {

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadGrowthOverview } from './growthOverview';
+import { LEGACY_STORES } from './schema';
+import { parseBackupPayload } from './snapshotFormat';
 
 const repositories = vi.hoisted(() => ({
   habitsRepository: { getAll: vi.fn() },
@@ -47,5 +49,28 @@ describe('mobile growth overview', () => {
     repositories.factsRepository.getAll.mockResolvedValue([{ id: 'fact', type: 'body.training.session', localDate: '2026-12-03', occurredAt: '2026-12-03T12:00:00.000Z', meta: { domain: 'body' } }]);
     const overview = await loadGrowthOverview('2026-12-09');
     expect(overview.attributes.body?.lifetime).toBe(1);
+  });
+
+  it('loads growth overview from settings accepted by the backup parser', async () => {
+    const legacyStores = Object.fromEntries(LEGACY_STORES.map(store => [store, []]));
+    const payload = JSON.stringify({
+      schemaVersion: 1,
+      createdAt: '2026-12-09T00:00:00.000Z',
+      stores: {
+        ...legacyStores,
+        habits: [{ key: 'walk', data: JSON.stringify({ id: 'walk', name: 'Walk', domain: 'body', status: 'active' }) }],
+        habitOccurrences: [{ key: 'occ1', data: JSON.stringify({ id: 'occ1', habitId: 'walk', scheduledFor: '2026-12-08', status: 'completed' }) }],
+        settings: [{
+          key: 'calibration:body',
+          data: JSON.stringify({ key: 'calibration:body', value: JSON.stringify({ since: '2026-12-01', pauses: [{ start: '2026-12-08' }] }) }),
+        }],
+      },
+    });
+    const snapshot = parseBackupPayload(payload);
+    repositories.habitsRepository.getAll.mockResolvedValue((snapshot.stores.habits ?? []).map(row => JSON.parse(row.data)));
+    repositories.occurrencesRepository.getAll.mockResolvedValue((snapshot.stores.habitOccurrences ?? []).map(row => JSON.parse(row.data)));
+    repositories.settingsRepository.getAll.mockResolvedValue((snapshot.stores.settings ?? []).map(row => JSON.parse(row.data)));
+    const overview = await loadGrowthOverview('2026-12-09');
+    expect(overview.attributes.body).toMatchObject({ lifetime: 1, activeDays: 0 });
   });
 });

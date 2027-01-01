@@ -8,6 +8,7 @@ import { DotLoader } from './DotLoader';
 export function Button({
   label,
   accessibilityLabel,
+  accessibilityState,
   onPress,
   secondary = false,
   dark = false,
@@ -18,6 +19,7 @@ export function Button({
 }: {
   label: string;
   accessibilityLabel?: string;
+  accessibilityState?: { selected?: boolean };
   onPress: () => void;
   secondary?: boolean;
   dark?: boolean;
@@ -49,7 +51,7 @@ export function Button({
     <Pressable
       accessibilityLabel={accessibilityLabel ?? label}
       disabled={disabled || busy}
-      accessibilityState={{ busy }}
+      accessibilityState={{ ...accessibilityState, busy }}
       onPress={onPress}
       style={[{
         minHeight: 48,

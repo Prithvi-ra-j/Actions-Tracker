@@ -4,11 +4,11 @@ export type OnlineFoodMatch = {
   brand: string;
   serving: string;
   calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  fiber: number;
-  sodium: number;
+  protein?: number;
+  carbs?: number;
+  fat?: number;
+  fiber?: number;
+  sodium?: number;
   source: 'Open Food Facts (ODbL)';
 };
 
@@ -25,10 +25,10 @@ type RawOFFProduct = {
   nutriments?: Record<string, unknown>;
 };
 
-function roundOne(val: unknown): number {
-  const num = typeof val === 'number' ? val : Number(val);
-  if (!Number.isFinite(num) || num < 0) return 0;
-  return Math.round(num * 10) / 10;
+function nutrient(value: unknown, scale = 1, precision = 10): number | undefined {
+  const number = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : NaN;
+  const result = Math.round(number * scale * precision) / precision;
+  return Number.isFinite(result) && number >= 0 ? result : undefined;
 }
 
 /**
@@ -45,23 +45,20 @@ export function normalizeOpenFoodFactsProduct(raw: RawOFFProduct): OnlineFoodMat
   if (!name) return null;
 
   const n = raw.nutriments && typeof raw.nutriments === 'object' ? raw.nutriments : {};
-  const hasEnergy = n['energy-kcal_100g'] !== undefined || n['energy-kcal'] !== undefined;
-  if (!hasEnergy) return null;
-
-  const rawSodium = Number(n.sodium_100g ?? n.sodium);
-  const sodiumMg = Number.isFinite(rawSodium) && rawSodium >= 0 ? Math.round(rawSodium * 1000) : 0;
+  const calories = nutrient(n['energy-kcal_100g'], 1, 1);
+  if (calories === undefined) return null;
 
   return {
     id: typeof raw.code === 'string' && raw.code ? raw.code : name.toLowerCase(),
     title: name.slice(0, 80),
     brand: typeof raw.brands === 'string' ? raw.brands.split(',')[0]?.trim().slice(0, 40) ?? '' : '',
     serving: '100 g',
-    calories: Math.round(roundOne(n['energy-kcal_100g'] ?? n['energy-kcal'])),
-    protein: roundOne(n.proteins_100g ?? n.proteins),
-    carbs: roundOne(n.carbohydrates_100g ?? n.carbohydrates),
-    fat: roundOne(n.fat_100g ?? n.fat),
-    fiber: roundOne(n.fiber_100g ?? n.fiber),
-    sodium: Number.isFinite(sodiumMg) ? sodiumMg : 0,
+    calories,
+    protein: nutrient(n.proteins_100g),
+    carbs: nutrient(n.carbohydrates_100g),
+    fat: nutrient(n.fat_100g),
+    fiber: nutrient(n.fiber_100g),
+    sodium: nutrient(n.sodium_100g, 1000, 1),
     source: 'Open Food Facts (ODbL)',
   };
 }
@@ -98,7 +95,7 @@ export async function searchOpenFoodFacts(query: string, signal?: AbortSignal): 
       signal: controller.signal,
       headers: { 'User-Agent': 'ActionsMobile/1.6 (https://github.com/Prithvi-ra-j/Actions-Tracker)' },
     });
-    if (response.status === 429) {
+    if (response.status === 429 || response.status === 503) {
       const retryAfter = response.headers.get('Retry-After');
       const delay = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) * 1000
         : Date.parse(retryAfter ?? '') - Date.now();
