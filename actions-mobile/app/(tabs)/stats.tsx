@@ -333,7 +333,7 @@ function StatsContent() {
 
       {dimensions.some(dimension => dimension.goals.length || dimension.actions.length) ? (
         <View style={[planningStyles.card, { marginBottom: SPACE.md }]}>
-          <Text accessibilityRole="header" style={planningStyles.heading}>Your dimensions</Text>
+          <Text accessibilityRole="header" style={planningStyles.heading}>Your aspects</Text>
           {dimensions.filter(dimension => dimension.goals.length || dimension.actions.length).map((dimension, dimIdx) => {
             const entries = [
               ...dimension.goals.map(goal => ({

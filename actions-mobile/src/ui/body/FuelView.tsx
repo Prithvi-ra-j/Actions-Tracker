@@ -83,7 +83,9 @@ export function FuelView({
 
       <View style={cardStyle}>
         <Text style={{ ...labelStyle, marginBottom: 10 }}>Water and sleep (optional)</Text>
-        <Text style={{ color: COLORS.text, marginBottom: 10, fontVariant: ['tabular-nums'] }}>Water: {waterTotal.toLocaleString('en-US')} ml · Sleep: {sleepTotal} h</Text>
+        <Text style={{ color: COLORS.text, marginBottom: 10, fontVariant: ['tabular-nums'] }}>
+          Water: {waterTotal === null ? 'Not logged' : `${waterTotal.toLocaleString()} ml`} · Sleep: {sleepTotal === null ? 'Not logged' : `${sleepTotal.toLocaleString()} h`}
+        </Text>
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
           {[250, 500].map(preset => (
             <Pressable

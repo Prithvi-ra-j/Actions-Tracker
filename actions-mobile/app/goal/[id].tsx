@@ -18,6 +18,7 @@ import type { GoalRecord, HabitRecord } from '../../src/db/launchRepositories';
 import { AppText as Text } from '../../src/ui/AppText';
 import { Button } from '../../src/ui/Button';
 import { DimensionPicker } from '../../src/ui/DimensionPicker';
+import { CheckboxMark } from '../../src/ui/CheckboxMark';
 import { GoalLinkRow } from '../../src/ui/GoalLinkRow';
 import { ItemActionMenu } from '../../src/ui/ItemActionMenu';
 import { Pressable } from '../../src/ui/Pressable';
@@ -352,7 +353,7 @@ export default function GoalDetail() {
               <View style={styles.card}>
                 <Text accessibilityRole="header" style={styles.heading}>Linked actions</Text>
                 <Text style={styles.muted}>{snapshot?.planned
-                  ? `${snapshot.completed} of ${snapshot.planned} complete · ${snapshot.unrecorded} unrecorded · Last 7 days`
+                  ? `${snapshot.completed} of ${snapshot.planned} complete · ${snapshot.unrecorded} unrecorded · Last 7 days for currently linked actions`
                   : 'No linked check-ins in the last 7 days.'}</Text>
                 <View>
                   {actions.filter(action => links.has(action.id)).map((action, idx, list) => (
@@ -458,7 +459,12 @@ export default function GoalDetail() {
                       await goalsRepository.update(updated);
                       setGoal(updated);
                     })}
-                  ><Text style={styles.text}>{target.completed ? 'Complete · ' : ''}{target.text}</Text></Pressable>
+                  >
+                    <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <CheckboxMark checked={target.completed} />
+                      <Text style={[styles.text, { flex: 1 }]}>{target.text}</Text>
+                    </View>
+                  </Pressable>
                 ))}
                 <PlanningField label="New milestone" value={milestone} onChangeText={setMilestone} maxLength={120} />
                 <Button label="Add milestone" secondary disabled={busy || !milestone.trim()} onPress={() => void perform(async () => {

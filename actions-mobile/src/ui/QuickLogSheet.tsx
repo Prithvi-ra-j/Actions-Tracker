@@ -45,7 +45,7 @@ function contextChoices(contextTab?: string, bodySection?: BodySection) {
   if (contextTab === 'body' && bodySection === 'Train') return [ALL_CHOICES.workout, ALL_CHOICES.sleep, ALL_CHOICES.water, ALL_CHOICES.note];
   if (contextTab === 'body' && bodySection === 'Records') return [ALL_CHOICES.workout, ALL_CHOICES.note, ALL_CHOICES.meal, ALL_CHOICES.sleep];
   if (contextTab === 'goals' || contextTab === 'learn') return [ALL_CHOICES.reading, ALL_CHOICES.note, ALL_CHOICES.workout, ALL_CHOICES.meal];
-  return [ALL_CHOICES.workout, ALL_CHOICES.meal, ALL_CHOICES.sleep, ALL_CHOICES.note];
+  return [ALL_CHOICES.reading, ALL_CHOICES.note, ALL_CHOICES.workout, ALL_CHOICES.meal];
 }
 
 const reviewKinds: { kind: QuickLogKind; label: string }[] = [
@@ -455,7 +455,7 @@ export function QuickLogSheet({
                       value={input}
                       onChangeText={setInput}
                       accessibilityLabel="What did you do?"
-                      placeholder="e.g. walked 30 min or drank 500 ml"
+                      placeholder={contextTab === 'body' ? 'e.g. walked 30 min' : 'e.g. read 20 pages'}
                       placeholderTextColor={COLORS.muted}
                       returnKeyType="go"
                       onSubmitEditing={() => { if (!captureDisabled) { if (hasMulti) void saveAll(); else review(parsed.kind, true); } }}

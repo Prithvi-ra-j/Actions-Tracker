@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Share, View } from 'react-native';
 import * as Sharing from 'expo-sharing';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { logFunnelEvent } from '../../src/db/funnelLog';
 import { recordInvariantCheck } from '../../src/core/flightRecorder';
 import { getDatabase } from '../../src/db/sqlite';
@@ -132,6 +132,7 @@ export default function RecapsScreen() {
                 periodLabel={periodLabel}
                 completed={summary.completed} activeDays={summary.activeDays} restDays={summary.totalRestDays} />
             </View>
+            <Button label="Review your actions" secondary disabled={sharing} onPress={() => router.push('/(tabs)/habits')} />
             <Button label={sharing ? 'Preparing recap…' : 'Share recap'} busy={sharing} onPress={() => void share()} />
             {notice ? <Text variant="body" accessibilityRole="alert" style={{ color: COLORS.muted }}>{notice}</Text> : null}
           </>

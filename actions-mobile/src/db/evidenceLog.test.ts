@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   logsRepository: {
     getAll: vi.fn(),
     getById: vi.fn(),
+    read: vi.fn(),
   },
   db: {
     withExclusiveTransactionAsync: vi.fn(),
@@ -17,7 +18,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock('./launchRepositories', () => ({ logsRepository: state.logsRepository }));
-vi.mock('./sqlite', () => ({ getDatabase: async () => state.db }));
+vi.mock('./sqlite', () => ({ getDatabase: async () => state.db, markSnapshotDirty: vi.fn() }));
 
 describe('evidence log actions', () => {
   beforeEach(() => {
@@ -28,9 +29,11 @@ describe('evidence log actions', () => {
     state.statements = [];
     state.logsRepository.getAll.mockReset().mockResolvedValue([state.log, { id: 'meal', type: 'meal' }]);
     state.logsRepository.getById.mockReset().mockImplementation(async () => state.log);
+    state.logsRepository.read.mockReset().mockImplementation(async () => state.log);
     state.db.withExclusiveTransactionAsync.mockReset().mockImplementation(async (callback: (transaction: unknown) => Promise<void>) => {
       const transaction = {
-        runAsync: vi.fn(async (sql: string, ...args: unknown[]) => { state.statements.push({ sql, args }); }),
+        runAsync: vi.fn(async (sql: string, ...args: unknown[]) => { state.statements.push({ sql, args }); return { changes: 1 }; }),
+        getAllAsync: vi.fn(async () => []),
         getFirstAsync: vi.fn(async (sql: string) => {
           if (sql.includes('gymSessions')) return state.session ? { data: JSON.stringify(state.session) } : null;
           if (sql.includes('facts')) return state.fact ? { data: JSON.stringify(state.fact) } : null;

@@ -27,7 +27,7 @@ export default function DimensionsScreen() {
       setItems(await loadDimensions());
       setError('');
     } catch {
-      setError('Could not load dimensions.');
+      setError('Could not load aspects.');
     }
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
@@ -46,7 +46,7 @@ export default function DimensionsScreen() {
       if (operation === 'archive') setArchiveChange(item);
       if (operation === 'undo') setArchiveChange(null);
     } catch {
-      setError('Could not save this dimension. Try again.');
+      setError('Could not save this aspect. Try again.');
     } finally {
       pending.current = false;
       setBusy(false);
@@ -67,7 +67,7 @@ export default function DimensionsScreen() {
       <Screen>
         <View style={styles.stack}>
           <Button label="Back" secondary onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/goals')} />
-          <Text accessibilityRole="header" style={styles.display}>Dimensions</Text>
+          <Text accessibilityRole="header" style={styles.display}>Aspects</Text>
           {error ? <Text accessibilityRole="alert" style={styles.muted}>{error}</Text> : null}
           {!items && !error ? <Skeleton height={80} /> : null}
           {!items && error ? <Button label="Retry" onPress={() => void load()} /> : null}
@@ -114,8 +114,8 @@ export default function DimensionsScreen() {
             );
           })}
           {items ? <>
-            <PlanningField label="Dimension name" value={label} onChangeText={setLabel} maxLength={80} editable={!busy} />
-            <Button label="Add dimension" disabled={!label.trim() || busy} onPress={() => {
+            <PlanningField label="Aspect name" value={label} onChangeText={setLabel} maxLength={80} editable={!busy} />
+            <Button label="Add aspect" disabled={!label.trim() || busy} onPress={() => {
               void save({ id: newPlanningId('dimension'), label: label.trim() }, 'add');
             }} />
           </> : null}
@@ -124,7 +124,7 @@ export default function DimensionsScreen() {
       {archiveChange ? (
         <Toast
           toastKey={archiveChange.id}
-          message={archiveChange.archived ? 'Dimension archived' : 'Dimension restored'}
+          message={archiveChange.archived ? 'Aspect archived' : 'Aspect restored'}
           action="Undo"
           onAction={undoArchiveChange}
           onDismiss={() => setArchiveChange(null)}

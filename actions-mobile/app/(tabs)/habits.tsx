@@ -98,7 +98,7 @@ function HabitsContent() {
         const changes = await setActionsStatus(habit ? [habit.id] : selection ?? [], status);
         setStatusUndo(changes);
         setSelection(null);
-        setBulkMessage(changes.length ? `${changes.length} ${changes.length === 1 ? 'habit' : 'habits'} ${status}.` : 'The habit status has already changed.');
+        setBulkMessage(changes.length ? `${changes.length} ${changes.length === 1 ? 'action' : 'actions'} ${status}.` : 'The action status has already changed.');
       }
       void syncHabitReminders().catch(() => undefined);
       await load();
@@ -146,17 +146,17 @@ function HabitsContent() {
 
   return (
     <Screen>
-      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: 10 }}>Habits</Text>
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: 10 }}>Actions</Text>
       {habits.length ? <View style={{ gap: 8, marginBottom: 14 }}>
-        <PlanningField label="Search habits" value={query} onChangeText={value => {
+        <PlanningField label="Search actions" value={query} onChangeText={value => {
           closeSwipe();
           setOptionsId(null);
           setQuery(value);
-        }} returnKeyType="search" placeholder="Find a habit" />
+        }} returnKeyType="search" placeholder="Find an action" />
         {selection ? <>
           <Button label={`Pause selected (${selection.length})`} disabled={!selection.length || bulkBusy} onPress={() => void changeStatus('pause')} />
           <Button label="Cancel selection" secondary disabled={bulkBusy} onPress={() => setSelection(null)} />
-        </> : activeHabits.length > 0 ? <Button label="Select habits" secondary onPress={() => { closeSwipe(); setOptionsId(null); setSelection([]); }} /> : null}
+        </> : activeHabits.length > 0 ? <Button label="Select actions" secondary onPress={() => { closeSwipe(); setOptionsId(null); setSelection([]); }} /> : null}
         {bulkMessage ? <Text variant="body" accessibilityLiveRegion="polite" style={{ color: COLORS.text }}>{bulkMessage}</Text> : null}
         {statusUndo.length > 0 ? <Button label={statusUndo[0]?.after.status === 'archived' ? 'Undo archive' : 'Undo pause'} secondary disabled={bulkBusy} onPress={() => void changeStatus('undo')} /> : null}
       </View> : null}
@@ -179,8 +179,8 @@ function HabitsContent() {
       {loading ? <View style={{ height: 72, borderRadius: 18, backgroundColor: COLORS.surface, marginBottom: 8 }} /> : error ? <View style={{ marginBottom: 8 }}><Button label="Retry" onPress={() => void load()} /></View> : activeHabits.length === 0 ? (
         <View style={{ marginBottom: 12 }}>
           {search ? <Text variant="body" accessibilityLiveRegion="polite" style={{ color: COLORS.muted }}>
-            {matches.length ? 'Matches are in paused and archived habits.' : 'No habits match your search.'}
-          </Text> : <EmptyState title="No active habits yet." />}
+            {matches.length ? 'Matches are in paused and archived actions.' : 'No actions match your search.'}
+          </Text> : <EmptyState title="No active actions yet." />}
         </View>
       ) : activeHabits.map((habit, index) => {
         const mine = weekOccurrences.get(habit.id) ?? [];
@@ -304,15 +304,15 @@ function HabitsContent() {
         );
       })}
       <View style={{ marginTop: 8 }}>
-        <Pressable accessibilityLabel="New habit" onPress={() => router.push('/habit-create')} style={{ minHeight: 52, borderRadius: 26, backgroundColor: COLORS.cream, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <Pressable accessibilityLabel="New action" onPress={() => router.push('/habit-create')} style={{ minHeight: 52, borderRadius: 26, backgroundColor: COLORS.cream, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <PrototypeIcon name="add" size={20} color={COLORS.ink} />
-          <Text variant="itemTitle" style={{ color: COLORS.ink }}>New habit</Text>
+          <Text variant="itemTitle" style={{ color: COLORS.ink }}>New action</Text>
         </Pressable>
       </View>
       {inactiveHabits.length > 0 ? (
         <View style={{ marginTop: 22 }}>
           <Pressable
-            accessibilityLabel={`${showInactive ? 'Hide' : 'Show'} paused and archived habits`}
+            accessibilityLabel={`${showInactive ? 'Hide' : 'Show'} paused and archived actions`}
             accessibilityState={{ expanded: showInactive }}
             onPress={() => setShowInactive(value => !value)}
             style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 }}

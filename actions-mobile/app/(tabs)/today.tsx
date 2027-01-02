@@ -276,6 +276,7 @@ function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDem
   const { width, fontScale } = useWindowDimensions();
   const [rows, setRows] = useState<TodayRow[]>([]);
   const [routines, setRoutines] = useState<Routine[]>([]);
+  const [goalsByAction, setGoalsByAction] = useState<Map<string, string[]>>(() => new Map());
   const [routineWeek, setRoutineWeek] = useState<{ occurrences: OccurrenceRecord[]; restDates: ReadonlySet<string> } | null>(null);
   const [localTime, setLocalTime] = useState(() => new Date().toTimeString().slice(0, 5));
   const [recentOpenRows, setRecentOpenRows] = useState<{ habit: HabitRecord; occurrence: OccurrenceRecord; dayLabel: string }[]>([]);
@@ -321,12 +322,18 @@ function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDem
       const twoDaysAgo = subtractDays(today, 2);
       const db = await getDatabase(context.name);
       const { habits, occurrences: refreshed, restDates } = await syncAndSettleHabitOccurrences(today, db, true);
-      const [lastActive, arrival, reasonRecord, savedRoutines, lifetime] = await Promise.all([
+      const [lastActive, arrival, reasonRecord, savedRoutines, lifetime, goalLinks] = await Promise.all([
         settingsRepository.read(db, 'lastActiveDate'),
         settingsRepository.read(db, ONBOARDING_ARRIVAL_KEY),
         settingsRepository.read(db, `restReason:${today}`),
         routinesRepository.readAll(db),
         db.getFirstAsync<{ total: number }>("SELECT count(*) AS total FROM habitOccurrences WHERE status = 'completed'"),
+        db.getAllAsync<{ actionId: string; title: string }>(`
+          SELECT link.targetId AS actionId, json_extract(goal.data, '$.title') AS title
+          FROM relations link JOIN goals goal ON goal.id = link.sourceId
+          WHERE link.type = 'goal_action' AND (goal.status IS NULL OR goal.status <> 'archived')
+          ORDER BY goal.id
+        `).catch(() => []),
       ]);
       if (request !== loadRequest.current || context !== getDatabaseContext()) return;
       const returning = typeof lastActive?.value === 'string'
@@ -336,6 +343,14 @@ function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDem
       if (lastActive?.value !== today) await settingsRepository.write(db, { id: 'lastActiveDate', key: 'lastActiveDate', value: today });
       if (request !== loadRequest.current || context !== getDatabaseContext()) return;
       setRoutines(savedRoutines);
+      const goalTitles = new Map<string, string[]>();
+      for (const { actionId, title } of goalLinks) {
+        if (!title) continue;
+        const titles = goalTitles.get(actionId) ?? [];
+        titles.push(title);
+        goalTitles.set(actionId, titles);
+      }
+      setGoalsByAction(goalTitles);
       setRoutineWeek({ occurrences: refreshed.filter(item => item.scheduledFor.slice(0, 10) >= subtractDays(today, 6)), restDates });
       if (arrival?.value === 'logged' || arrival?.value === 'ready') {
         setArrivalNotice(arrival.value === 'logged' ? COPY.todayCopy.arrivedLogged : COPY.todayCopy.arrivedReady);
@@ -473,7 +488,7 @@ function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDem
       id: nextUndoId++,
       message: proofSummary
         ? `${proofSummary}`
-        : version === 'tiny' ? 'Tiny version logged.' : 'Habit completed.',
+        : version === 'tiny' ? 'Tiny version logged.' : 'Action completed.',
       change,
     });
     void logFunnelEvent(version === 'tiny' ? 'tiny_completed' : 'habit_completed');
@@ -640,6 +655,7 @@ function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDem
   const nextRoutineAction = openRoutineActions?.find(row => !selectedGroup?.routine.optionalActionIds?.includes(row.id)) ?? openRoutineActions?.[0];
   const nextHabit = restDay ? undefined : nextRoutineAction ?? prioritized;
   const nextOccurrence = nextHabit?.occurrence;
+  const nextGoals = nextHabit ? goalsByAction.get(nextHabit.id) : undefined;
   const scheduleUndo = latestScheduleUndo(rows.flatMap(row => row.occurrence ? [row.occurrence] : []), todayStr);
 
   async function undoSchedule() {
@@ -722,6 +738,12 @@ function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDem
         </View>
       </Animated.View>
       {!loading && !error && nextHabit && nextOccurrence ? (
+        <>
+        {nextGoals?.length ? (
+          <Text variant="bodySmall" style={{ color: COLORS.muted, marginBottom: SPACE.xs }}>
+            Goal: {nextGoals[0]}{nextGoals.length > 1 ? ` and ${nextGoals.length - 1} more` : ''}
+          </Text>
+        ) : null}
         <HabitRow
           row={nextHabit}
           onComplete={complete}
@@ -730,6 +752,7 @@ function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDem
           optionsDisabled={scheduleBusy}
           onOpenOptions={() => setPlanOptionsId(nextOccurrence.id)}
         />
+        </>
       ) : null}
       {!loading && !error && scheduleUndo.length ? <Button label="Undo schedule change" secondary disabled={scheduleBusy} onPress={() => void undoSchedule()} style={{ marginBottom: SPACE.sm }} /> : null}
       {!loading && !error && !restDay && !allDone && !nextHabit && todayOccurrences.length > 0 ? (

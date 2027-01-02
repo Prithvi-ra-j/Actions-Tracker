@@ -1,10 +1,11 @@
-import { Modal, ScrollView, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Keyboard, Modal, Platform, ScrollView, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { COLORS } from '../../theme/colors';
 import { DURATION, MOTION_EASING } from '../../theme/motion';
 import { RADII } from '../../theme/radii';
-import { SPACE } from '../../theme/spacing';
+import { dockHeight, SPACE } from '../../theme/spacing';
 import { AppText as Text } from '../AppText';
 import { addDays, localDateStr } from '../../core/dateHelpers';
 import { formatBodyDate, normalizeExerciseEntry } from '../../db/bodyTracking';
@@ -33,12 +34,23 @@ export default function VitalityScreen() {
 
 function VitalityContent({ tab, context }: { tab: BodySection; context: DatabaseContext }) {
   const { chrome, train, fuel, records } = useVitality(tab, context);
+  const { width, fontScale } = useWindowDimensions();
+  const [keyboardVisible, setKeyboardVisible] = useState(() => Keyboard.isVisible());
+  const [timerHeight, setTimerHeight] = useState(0);
   const {
     activeGuide, activeSince, clockNow, date, discardDialogOpen, discardWorkoutState, error,
     hasActiveWorkout, insets, load, loading, notice, reduceMotion, restPausedSeconds, restSecondsLeft,
     scrollRef, selectedLiftHistory, sessions, setActiveGuide, setDate, setDiscardDialogOpen, setNotice,
     setRestPausedSeconds, setRestUntil, setSelectedLiftHistory,
   } = chrome;
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardVisible(true));
+    const hide = Keyboard.addListener(Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardVisible(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  const showTimer = hasActiveWorkout && !keyboardVisible;
+  const timerBottom = insets.bottom + dockHeight(width, fontScale) + SPACE.md;
+  const timerClearance = showTimer ? timerHeight + SPACE.md : 0;
   const heading = <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginTop: 4, marginBottom: 14 }}>
     {tab}
   </Text>;
@@ -50,7 +62,7 @@ function VitalityContent({ tab, context }: { tab: BodySection; context: Database
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-    <Screen transitionKey={tab} scrollRef={scrollRef} scroll={tab !== 'Records'}>
+    <Screen transitionKey={tab} scrollRef={scrollRef} scroll={tab !== 'Records'} additionalBottomPadding={tab === 'Records' ? 0 : timerClearance}>
       {tab === 'Records' && !loading && !error ? null : heading}
 
       {tab !== 'Records' ? (
@@ -82,11 +94,11 @@ function VitalityContent({ tab, context }: { tab: BodySection; context: Database
 
       {tab === 'Fuel' ? <FuelView {...fuel} /> : null}
 
-      {tab === 'Records' && !loading && !error ? <RecordsView {...records} header={<>{heading}{feedback}</>} /> : null}
+      {tab === 'Records' && !loading && !error ? <RecordsView {...records} additionalBottomPadding={timerClearance} header={<>{heading}{feedback}</>} /> : null}
     </Screen>
-    {hasActiveWorkout ? (
+    {showTimer ? (
       <>
-        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: insets.bottom + 156 }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: timerBottom + timerHeight + SPACE.md }}>
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id="timerBarFade" x1="0" y1="0" x2="0" y2="1">
@@ -98,12 +110,12 @@ function VitalityContent({ tab, context }: { tab: BodySection; context: Database
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#timerBarFade)" />
           </Svg>
         </View>
-        <View
+        <View onLayout={event => setTimerHeight(event.nativeEvent.layout.height)}
           style={{
             position: 'absolute',
             left: 12,
             right: 12,
-            bottom: insets.bottom + 88,
+            bottom: timerBottom,
             borderRadius: 18,
             backgroundColor: COLORS.surface2,
             borderWidth: 1,

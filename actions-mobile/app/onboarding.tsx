@@ -8,6 +8,7 @@ import {
   commitOnboarding, loadOnboardingDraft, saveOnboardingDraft,
 } from '../src/db/onboardingCommit';
 import type { OnboardingDraft } from '../src/db/onboardingCommit';
+import { TimeWheelField } from '../src/ui/TimeWheelField';
 import { QA_PERSONAS, resetDemoToOnboarding, seedQaPersona, type QaPersonaMeta } from '../src/db/qaPersonas';
 import { isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase, subscribeToDatabaseChanges } from '../src/db/sqlite';
 import { prepareHabitReminders, syncHabitReminders } from '../src/native/notifications';
@@ -172,21 +173,37 @@ export default function OnboardingScreen() {
         {error ? <Text accessibilityRole="alert" style={styles.muted}>{error}</Text> : null}
         {draft ? (
           <>
-            <Button label={routineMode ? 'Set a goal' : 'Build a routine'} secondary disabled={busy} onPress={() => update({ mode: routineMode ? 'goal' : 'routine' })} />
+            {([
+              { mode: 'goal', label: 'Set a goal' },
+              { mode: 'routine', label: 'Build a routine' },
+              { mode: 'action', label: 'Add an action' },
+            ] as const).map(({ mode, label }) => (
+              <Button key={mode} label={label} secondary disabled={busy} accessibilityState={{ selected: draft.mode === mode }}
+                onPress={() => update({ mode })} />
+            ))}
             {routineMode ? (
               <PlanningField label="Routine name (optional)" value={draft.routine ?? ''} onChangeText={routine => update({ routine })} maxLength={120} editable={!busy} />
-            ) : (
+            ) : draft.mode !== 'action' ? (
               <>
                 <PlanningField label="What are you working toward?" value={draft.goal} onChangeText={goal => update({ goal })} maxLength={120} editable={!busy} />
               </>
-            )}
+            ) : null}
             <PlanningField label="Your first action (optional)" value={draft.action} onChangeText={action => update({ action })} maxLength={120} editable={!busy} />
             {draft.action.trim() ? <Button label={draft.repeat ? 'Schedule · Daily' : 'Schedule · Today only'} secondary disabled={busy} onPress={() => update({ repeat: !draft.repeat })} /> : null}
-            {draft.repeat && draft.action.trim() ? <Button label={`8:00 AM reminder · ${draft.reminder ? 'On' : 'Off'}`} secondary disabled={busy} onPress={() => update({ reminder: !draft.reminder })} /> : null}
+            {draft.repeat && draft.action.trim() ? (
+              <>
+                <Button label={draft.reminder ? 'Remove reminder' : 'Add a reminder'} secondary disabled={busy} onPress={() => update({ reminder: !draft.reminder })} />
+                {draft.reminder ? <TimeWheelField label="Reminder time" value={draft.reminderTime ?? '08:00'} disabled={busy} onChange={reminderTime => update({ reminderTime })} /> : null}
+              </>
+            ) : null}
+            <Text variant="fieldLabel" accessibilityRole="header">Your workspace</Text>
+            <Text variant="bodySmall">Today, Goals, Progress, and More{draft.pinVitality ? ' · Vitality pinned' : ''}.</Text>
+            <Button label={draft.pinVitality ? 'Unpin Vitality' : 'Pin Vitality'} secondary disabled={busy} onPress={() => update({ pinVitality: !draft.pinVitality })} />
+            <Text variant="bodySmall">Find Vitality in More. You can change your dock anytime.</Text>
             <Button label={busy ? 'Saving…' : 'Go to Today'} disabled={busy} onPress={() => void finish({
-              ...draft, goal: routineMode ? '' : draft.goal, routine: routineMode ? draft.routine : '',
+              ...draft, goal: draft.mode === 'action' || routineMode ? '' : draft.goal, routine: routineMode ? draft.routine : '',
             })} />
-            {draft.goal.trim() || draft.routine?.trim() || draft.action.trim() ? <Button label="Explore first" secondary disabled={busy} onPress={() => void finish(emptyDraft)} /> : null}
+            <Button label="Explore first" secondary disabled={busy} onPress={() => void finish({ ...emptyDraft, pinVitality: draft.pinVitality })} />
           </>
         ) : error ? <Button label="Retry" onPress={() => void load()} /> : <Skeleton height={160} />}
         {__DEV__ ? (

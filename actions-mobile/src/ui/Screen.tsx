@@ -29,7 +29,10 @@ function routeOrder(route: string, transitionKey: string) {
   return base + (transitionKey === 'Fuel' ? 0.1 : transitionKey === 'Records' ? 0.2 : 0);
 }
 
-export function Screen({ children, scroll = true, transitionKey = '', scrollRef }: { children: ReactNode; scroll?: boolean; transitionKey?: string; scrollRef?: RefObject<ScreenScrollRef | null> }) {
+export function Screen({ children, scroll = true, transitionKey = '', scrollRef, additionalBottomPadding = 0 }: {
+  children: ReactNode; scroll?: boolean; transitionKey?: string; scrollRef?: RefObject<ScreenScrollRef | null>;
+  additionalBottomPadding?: number;
+}) {
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? StatusBar.currentHeight ?? 0 : 0);
   const pathname = usePathname();
@@ -59,7 +62,7 @@ export function Screen({ children, scroll = true, transitionKey = '', scrollRef 
     opacity: opacity.value,
     transform: [{ translateX: translateX.value }],
   }));
-  const content = <Animated.View style={[styles.content, { paddingTop: SPACE.md, paddingBottom: bottomClearance }, transitionStyle]}>{children}</Animated.View>;
+  const content = <Animated.View style={[styles.content, { paddingTop: SPACE.md, paddingBottom: bottomClearance + additionalBottomPadding }, transitionStyle]}>{children}</Animated.View>;
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { paddingBottom: insets.bottom }]}

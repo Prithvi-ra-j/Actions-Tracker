@@ -3,6 +3,7 @@ import { goalActionRelation } from './goalPlanning';
 import { appMetaRepository, goalsRepository, habitsRepository, relationsRepository, settingsRepository } from './launchRepositories';
 import { routinesRepository } from './routinePlanning';
 import { getDatabase, markSnapshotDirty } from './sqlite';
+import { workspacePreferenceRecord } from './workspacePreferences';
 
 export type OnboardingDraft = {
   goal: string;
@@ -11,11 +12,17 @@ export type OnboardingDraft = {
   repeat: boolean;
   routine?: string;
   reminder?: boolean;
-  mode?: 'goal' | 'routine';
+  reminderTime?: string;
+  pinVitality?: boolean;
+  mode?: 'goal' | 'routine' | 'action';
 };
 
 const DRAFT_KEY = 'onboardingDraft';
 export const ONBOARDING_ARRIVAL_KEY = 'onboardingArrivalNotice';
+
+function reminderTimeOrDefault(value: unknown): string {
+  return typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : '08:00';
+}
 
 export async function loadOnboardingDraft(): Promise<OnboardingDraft> {
   const record = await settingsRepository.read(await getDatabase(), DRAFT_KEY);
@@ -30,7 +37,10 @@ export async function loadOnboardingDraft(): Promise<OnboardingDraft> {
     repeat: draft?.repeat === true,
     routine: typeof draft?.routine === 'string' ? draft.routine : '',
     reminder: draft?.reminder === true,
-    mode: draft?.mode === 'routine' || (draft?.mode === undefined && typeof draft?.routine === 'string' && draft.routine.trim()) ? 'routine' : 'goal',
+    ...(typeof draft?.reminderTime === 'string' ? { reminderTime: reminderTimeOrDefault(draft.reminderTime) } : {}),
+    ...(typeof draft?.pinVitality === 'boolean' ? { pinVitality: draft.pinVitality } : {}),
+    mode: draft?.mode === 'action' ? 'action' : draft?.mode === 'routine'
+      || (draft?.mode === undefined && typeof draft?.routine === 'string' && draft.routine.trim()) ? 'routine' : 'goal',
   };
 }
 
@@ -75,7 +85,7 @@ export async function commitOnboarding(draft: OnboardingDraft): Promise<void> {
         id: actionId, name: action, status: 'active', domain: '', createdAt: now, createdLocalDate: date,
         frequency: { type: 'daily' },
         reminderEnabled: reminder,
-        ...(reminder ? { reminderTime: '08:00' } : {}),
+        ...(reminder ? { reminderTime: reminderTimeOrDefault(draft.reminderTime) } : {}),
         ...(draft.repeat ? {} : { oneOffDate: date }),
       });
       if (hasGoal) await relationsRepository.write(transaction, goalActionRelation(goalId, actionId));
@@ -84,6 +94,7 @@ export async function commitOnboarding(draft: OnboardingDraft): Promise<void> {
         id: ONBOARDING_ARRIVAL_KEY, key: ONBOARDING_ARRIVAL_KEY, value: 'ready',
       });
     }
+    await settingsRepository.write(transaction, workspacePreferenceRecord(draft.pinVitality === true));
     await appMetaRepository.write(transaction, { id: 'onboarded', key: 'onboarded', value: true });
     await appMetaRepository.write(transaction, { id: 'onboardedAt', key: 'onboardedAt', value: now });
     await transaction.runAsync('DELETE FROM settings WHERE key = ?', DRAFT_KEY);

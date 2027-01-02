@@ -18,7 +18,9 @@ type RecordRow =
   | { key: string; kind: 'attempt'; record: Records['sessions'][number] }
   | { key: string; kind: 'manual'; record: Records['manualRecords'][number] };
 
-export function RecordsView({ autoRecords, bestLifts, manualRecords, sessions, setSelectedLiftHistory, header }: Records & { header: React.ReactElement }) {
+export function RecordsView({ autoRecords, bestLifts, manualRecords, sessions, setSelectedLiftHistory, header, additionalBottomPadding }: Records & {
+  header: React.ReactElement; additionalBottomPadding: number;
+}) {
   const { width, fontScale } = useWindowDimensions();
   const attempts = sessions.filter(session => session.isBenchmarkAttempt);
   const hasSummary = Object.values(autoRecords).some(Boolean);
@@ -43,7 +45,7 @@ export function RecordsView({ autoRecords, bestLifts, manualRecords, sessions, s
     ListHeaderComponent={header}
     ListEmptyComponent={<View style={cardStyle}><Text variant="itemTitle">No personal records yet.</Text><Text variant="body" style={{ color: COLORS.muted }}>Log workouts in Train and nutrition in Fuel to see your personal records.</Text></View>}
     showsVerticalScrollIndicator={false}
-    contentContainerStyle={{ paddingBottom: dockContentBottom(width, fontScale) }}
+    contentContainerStyle={{ paddingBottom: dockContentBottom(width, fontScale) + additionalBottomPadding }}
     ItemSeparatorComponent={() => <View style={{ height: SPACE.xs }} />}
     renderItem={({ item }) => {
       if (item.kind === 'heading') return <View style={{ paddingVertical: SPACE.xs }}>

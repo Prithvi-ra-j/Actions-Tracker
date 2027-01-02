@@ -1,7 +1,8 @@
-import { getDatabase } from './sqlite';
+import { getDatabase, markSnapshotDirty } from './sqlite';
 import { DocumentRecord } from './repositories';
 import { logsRepository } from './launchRepositories';
 import { notifyActivityChanged } from '../core/dataEvents';
+import { removeLearningPractice } from './learningPractice';
 
 export type EvidenceLogRecord = DocumentRecord & {
   date?: string;
@@ -59,16 +60,21 @@ export async function updateEvidenceLog(id: string, title: string) {
       }
     }
   });
-  void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty());
+  markSnapshotDirty(db);
   notifyActivityChanged();
   return updated;
 }
 
 export async function deleteEvidenceLog(id: string) {
-  const log = await logsRepository.getById(id) as EvidenceLogRecord | null;
-  if (!log) return;
   const db = await getDatabase();
+  let removed = false;
   await db.withExclusiveTransactionAsync(async transaction => {
+    const log = await logsRepository.read(transaction, id) as EvidenceLogRecord | null;
+    if (!log) return;
+    if (log.type === 'learning_practice' && log.learningId) {
+      removed = await removeLearningPractice(transaction, log.learningId, id);
+      return;
+    }
     await transaction.runAsync('DELETE FROM logs WHERE id = ?', id);
     const linkedFactIds = new Set([
       ...(log.meta?.factId ? [log.meta.factId] : []),
@@ -84,21 +90,10 @@ export async function deleteEvidenceLog(id: string) {
       await transaction.runAsync("DELETE FROM relations WHERE targetId = ? AND type = 'goal_workout'", log.sessionId);
     }
     for (const factId of linkedFactIds) await transaction.runAsync('DELETE FROM facts WHERE id = ?', factId);
-    if (log.learningId) {
-      const learningRow = await transaction.getFirstAsync<{ data: string }>('SELECT data FROM learnings WHERE id = ?', log.learningId);
-      if (learningRow) {
-        const learning = JSON.parse(learningRow.data) as DocumentRecord & { practiceCount?: number };
-        if (typeof learning.practiceCount === 'number') {
-          const practiceCount = Math.max(0, learning.practiceCount - 1);
-          await transaction.runAsync(
-            'UPDATE learnings SET data = ? WHERE id = ?',
-            JSON.stringify({ ...learning, practiceCount, ...(practiceCount === 0 ? { lastPracticedAt: undefined } : {}) }),
-            log.learningId,
-          );
-        }
-      }
-    }
+    removed = true;
   });
-  void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty());
-  notifyActivityChanged();
+  if (removed) {
+    markSnapshotDirty(db);
+    notifyActivityChanged();
+  }
 }

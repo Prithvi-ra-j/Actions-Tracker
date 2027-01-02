@@ -74,6 +74,7 @@ export function useVitality(tab: BodySection, context: DatabaseContext) {
   const [clockNow, setClockNow] = useState(() => Date.now());
   const restUntil = editingWorkoutId ? null : activeWorkout.restUntil;
   const setRestUntil = useCallback((updater: number | null | ((prev: number | null) => number | null)) => {
+    setClockNow(Date.now());
     setActiveWorkoutSnapshot(prev => ({
       ...prev,
       restUntil: typeof updater === 'function' ? updater(prev.restUntil) : updater,
@@ -301,8 +302,13 @@ export function useVitality(tab: BodySection, context: DatabaseContext) {
       .slice(0, 8);
     return getFoodSuggestions(foodSearch, recent, savedMeals);
   }, [foodSearch, logs, savedMeals]);
-  const waterTotal = logs.filter(entry => entry.date === date && entry.type === 'water').reduce((sum, entry) => sum + numeric(entry.amount), 0);
-  const sleepTotal = logs.filter(entry => entry.date === date && entry.type === 'sleep').reduce((sum, entry) => sum + numeric(entry.amount), 0);
+  function wellnessTotal(type: 'sleep' | 'water'): number | null {
+    const amounts = logs.flatMap(entry => entry.date === date && entry.type === type
+      && typeof entry.amount === 'number' && Number.isFinite(entry.amount) ? [entry.amount] : []);
+    return amounts.length ? amounts.reduce((sum, amount) => sum + amount, 0) : null;
+  }
+  const waterTotal = wellnessTotal('water');
+  const sleepTotal = wellnessTotal('sleep');
 
   const waterAmount = Number(waterDraft);
   const sleepAmount = Number(sleepDraft);

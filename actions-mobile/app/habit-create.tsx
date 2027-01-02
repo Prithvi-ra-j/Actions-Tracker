@@ -181,26 +181,26 @@ export default function HabitCreateScreen() {
     <Screen>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <Pressable
-          accessibilityLabel="Back to habits"
+          accessibilityLabel="Back to actions"
           hitSlop={4}
           onPress={dismiss}
           style={{ minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: 12 }}
         >
           <PrototypeIcon name="back" size={18} color={COLORS.muted} />
           <Text variant="caption" style={{ color: COLORS.muted }}>
-            {existing ? 'Habit' : 'Habits'}
+            {existing ? 'Action' : 'Actions'}
           </Text>
         </Pressable>
       </View>
-      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: 20 }}>{existing ? 'Edit habit' : 'New habit'}</Text>
+      <Text variant="screenTitle" accessibilityRole="header" style={{ color: COLORS.text, marginBottom: 20 }}>{existing ? 'Edit action' : 'New action'}</Text>
       {saveError ? <Text accessibilityRole="alert" style={{ color: COLORS.text }}>{saveError}</Text> : null}
-      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Habit name</Text>
+      <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Action name</Text>
       <TextInput
         value={name}
         onChangeText={setName}
         placeholder="What will you do?"
         placeholderTextColor={COLORS.muted}
-        accessibilityLabel="Habit name"
+        accessibilityLabel="Action name"
         style={{
           minHeight: 48,
           borderRadius: 16,
@@ -218,7 +218,7 @@ export default function HabitCreateScreen() {
         onChangeText={setCue}
         placeholder="After I…"
         placeholderTextColor={COLORS.muted}
-        accessibilityLabel="Habit cue"
+        accessibilityLabel="Action cue"
         style={{ minHeight: 48, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, backgroundColor: COLORS.bg, color: COLORS.text, paddingHorizontal: 14, marginBottom: 20 }}
       />
       <Text variant="fieldLabel" style={{ color: COLORS.muted, marginBottom: 8 }}>Tiny version (optional)</Text>
@@ -232,8 +232,8 @@ export default function HabitCreateScreen() {
       />
       {dimensionsError ? (
         <View>
-          <Text accessibilityRole="alert" style={{ color: COLORS.muted }}>Could not load dimensions.</Text>
-          <Button label="Retry dimensions" secondary onPress={() => void refreshDimensions()} />
+          <Text accessibilityRole="alert" style={{ color: COLORS.muted }}>Could not load aspects.</Text>
+          <Button label="Retry aspects" secondary onPress={() => void refreshDimensions()} />
         </View>
       ) : dimensions && !loading ? (
         <DimensionPicker items={dimensions} selectedIds={selectedDimensions} onToggle={value => {
@@ -334,7 +334,7 @@ export default function HabitCreateScreen() {
       </> : null}
       {loading ? <Text style={{ color: COLORS.muted, marginTop: 12 }}>Loading habit…</Text> : null}
       <View style={{ marginTop: 28 }}>
-        <Button label={saving ? 'Saving…' : existing ? 'Save changes' : 'Add habit'} onPress={save} disabled={saving || !name.trim() || loading || (scheduleMode === 'weekly' && selectedDays.length === 0)} />
+        <Button label={saving ? 'Saving…' : existing ? 'Save changes' : 'Add action'} onPress={save} disabled={saving || !name.trim() || loading || (scheduleMode === 'weekly' && selectedDays.length === 0)} />
       </View>
     </Screen>
   );

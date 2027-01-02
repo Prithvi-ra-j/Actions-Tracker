@@ -11,7 +11,9 @@ import { changePlannedActions, deleteAction, latestScheduleUndo, setActionRestDa
 import { changeMealBundle, loadBodyTrackingSettings, mealItems, repeatMealItems, saveFoodEntry, saveWorkoutEntry, updateWorkoutEntry } from './bodyTracking';
 import { createGoalAction, dimensionsRepository, goalActionRelation, linkedActions, loadDimensions, recentGoalWorkouts, setGoalAction, setGoalWorkout } from './goalPlanning';
 import { completeHabitCheckIn, completeReminderCheckIn, reopenHabitCheckIn, undoHabitCheckIn } from './habitProof';
-import { booksRepository, goalsRepository, habitsRepository, logsRepository, occurrencesRepository, settingsRepository } from './launchRepositories';
+import { booksRepository, goalsRepository, habitsRepository, learningsRepository, logsRepository, occurrencesRepository, settingsRepository } from './launchRepositories';
+import { recordLearningPractice, undoLearningPractice } from './learningPractice';
+import { deleteEvidenceLog } from './evidenceLog';
 import { migrateDatabase } from './migrations';
 import { commitOnboarding, loadOnboardingDraft, saveOnboardingDraft } from './onboardingCommit';
 import { countWorkoutEvidence, loadPlanReview, loadReviewDimensions } from './planReview';
@@ -324,6 +326,24 @@ describe('migration and backup recovery with SQLite', () => {
 });
 
 describe('planning commands with SQLite', () => {
+  it('removes a practice only from its own topic and recomputes the last practice from supported backups', async () => {
+    const { db } = await openCurrentDatabase();
+    await learningsRepository.write(db, { id: 'topic', title: 'Study', topic: 'Study', status: 'active', practiceCount: 1 });
+    await learningsRepository.write(db, { id: 'other', title: 'Other', topic: 'Other', status: 'active', practiceCount: 0 });
+    await logsRepository.write(db, {
+      id: 'learning_practice_topic_1767254400000_legacy', date: '2026-01-01', type: 'learning_practice', axis: 'knowledge', learningId: 'topic',
+    });
+    const first = await recordLearningPractice('topic');
+    const second = await recordLearningPractice('topic');
+    expect(await undoLearningPractice('other', first.logId)).toBe(false);
+    expect(await undoLearningPractice('topic', second.logId)).toBe(true);
+    expect(await undoLearningPractice('topic', second.logId)).toBe(false);
+    expect(await learningsRepository.read(db, 'topic')).toMatchObject({ practiceCount: 2 });
+    await deleteEvidenceLog(first.logId);
+    expect(await learningsRepository.read(db, 'topic')).toMatchObject({ practiceCount: 1, lastPracticedAt: new Date(1767254400000).toISOString() });
+    expect(await learningsRepository.read(db, 'other')).toMatchObject({ practiceCount: 0 });
+    expect((await captureDatabaseSnapshot(db)).stores.logs).toHaveLength(1);
+  });
   it('erases all stores atomically, keeps the database version and requires explicit restore', async () => {
     const { db, sqlite, adapter } = await openCurrentDatabase();
     const goal = { id: 'goal', title: 'Plan', domain: '', status: 'active' } as const;
@@ -381,6 +401,17 @@ describe('planning commands with SQLite', () => {
     expect(await goalsRepository.readAll(db)).toEqual([]);
     expect(await settingsRepository.read(db, 'onboardingDraft')).toBeNull();
     expect(await settingsRepository.read(db, 'remindersEnabled')).toBeNull();
+    expect(await settingsRepository.read(db, 'workspacePreferences')).toMatchObject({ value: { version: 1, pinVitality: false } });
+  });
+
+  it('commits a standalone action with the chosen reminder and Vitality pin', async () => {
+    const { db } = await openCurrentDatabase();
+    await commitOnboarding({ goal: '', why: '', action: 'Study', mode: 'action', repeat: true,
+      reminder: true, reminderTime: '19:30', pinVitality: true });
+    expect(await goalsRepository.readAll(db)).toEqual([]);
+    expect(await routinesRepository.readAll(db)).toEqual([]);
+    expect(await habitsRepository.read(db, 'onboarding_action')).toMatchObject({ name: 'Study', reminderEnabled: true, reminderTime: '19:30' });
+    expect(await settingsRepository.read(db, 'workspacePreferences')).toMatchObject({ value: { version: 1, pinVitality: true } });
   });
 
   it('schedules routine grouping separately and restores optional steps without duplicating actions', async () => {
