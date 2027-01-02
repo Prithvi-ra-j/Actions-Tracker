@@ -27,7 +27,7 @@ import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { TimeWheelField } from '../../src/ui/TimeWheelField';
 import { Toggle } from '../../src/ui/Toggle';
 import { LAST_CRASH_KEY } from '../../src/ui/ErrorBoundary';
-import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase, subscribeToDatabaseChanges } from '../../src/db/sqlite';
+import { getDatabase, getDatabaseContext, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase, subscribeToDatabaseChanges } from '../../src/db/sqlite';
 import {
   captureDatabaseSnapshot,
   createDatabaseBackup,
@@ -410,12 +410,13 @@ export default function SettingsScreen() {
 
   async function confirmImport() {
     if (!pendingImport || backupBusy || isUsingDemoDatabase()) return;
+    const context = getDatabaseContext();
     setBackupBusy(true);
     setImportError(null);
     setBackupMessage(null);
     try {
       const database = await getDatabase(MAIN_DB_NAME);
-      await replaceActiveWorkoutData(() => importBackupPayload(database, pendingImport.snapshot), 'restore');
+      await replaceActiveWorkoutData(() => importBackupPayload(database, pendingImport.snapshot), 'restore', context);
       await syncHabitReminders().catch(() => undefined);
       notifyActivityChanged();
       const snapshots = await listDatabaseSnapshots();
@@ -434,13 +435,16 @@ export default function SettingsScreen() {
 
   async function eraseEverything() {
     if (erasePending.current || backupBusy || exporting || isUsingDemoDatabase()) return;
+    const context = getDatabaseContext();
     erasePending.current = true;
     setBackupBusy(true);
     setBackupMessage(null);
     try {
-      await wipeFlightLog();
       const database = await getDatabase(MAIN_DB_NAME);
-      await replaceActiveWorkoutData(() => eraseSavedData(database), 'erase');
+      await replaceActiveWorkoutData(async () => {
+        await wipeFlightLog();
+        await eraseSavedData(database);
+      }, 'erase', context);
       await cancelHabitReminders();
       notifyActivityChanged();
       setSnapshotFiles([]);
@@ -726,7 +730,7 @@ export default function SettingsScreen() {
           <View style={{ marginTop: 14, paddingTop: 14, borderTopWidth: 1, borderTopColor: COLORS.border }}>
             <Text variant="itemTitle" style={{ color: COLORS.text }}>Onboarding & QA personas</Text>
             <Text variant="caption" style={{ color: COLORS.muted, marginTop: 4, marginBottom: 10 }}>
-              Switching personas replaces only the demo database.
+              Loading a persona or replaying onboarding discards the current demo data, including any unfinished workout.
             </Text>
             <Button label={seeding ? 'Preparing…' : 'Replay onboarding (demo DB)'} secondary onPress={() => void launchOnboardingInDemo()} disabled={seeding || backupBusy} />
             <View style={{ gap: 8, marginTop: 12 }}>

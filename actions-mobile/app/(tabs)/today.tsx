@@ -31,7 +31,8 @@ import {
 import { syncAndSettleHabitOccurrences } from '../../src/db/settleOccurrences';
 import { groupRoutineActions, Routine, routineScheduleMeta, routinesRepository, routineWeekProgress, routineWindowRank } from '../../src/db/routinePlanning';
 import { ActionScheduleError, changePlannedActions, setActionRestDay, latestScheduleUndo, undoPlannedActions } from '../../src/db/actionSchedule';
-import { getDatabase, isUsingDemoDatabase, MAIN_DB_NAME, setActiveDatabase, subscribeToDatabaseChanges } from '../../src/db/sqlite';
+import { type DatabaseContext, getDatabase, getDatabaseContext, DEMO_DB_NAME, MAIN_DB_NAME, setActiveDatabase } from '../../src/db/sqlite';
+import { useDatabaseContext } from '../../src/ui/useDatabaseContext';
 import { seedThirtyDaySampleData } from '../../src/db/sampleData';
 import { selectionHaptic, successHaptic } from '../../src/native/haptics';
 import { AnimatedCheck } from '../../src/ui/AnimatedCheck';
@@ -239,6 +240,39 @@ function HabitRow({ row, onComplete, onUncomplete, featured = false, showSwipeHi
 }
 
 export default function TodayScreen() {
+  const context = useDatabaseContext();
+  const [seedingDemo, setSeedingDemo] = useState(false);
+  const [demoToast, setDemoToast] = useState<string | null>(null);
+
+  async function loadDemoData() {
+    if (!__DEV__ || seedingDemo) return;
+    setSeedingDemo(true);
+    try {
+      if (context.name === DEMO_DB_NAME) {
+        await setActiveDatabase(MAIN_DB_NAME);
+        setDemoToast('Returned to your real data.');
+      } else {
+        await seedThirtyDaySampleData();
+        setDemoToast('Opened your demo database.');
+      }
+    } catch {
+      setDemoToast('Could not switch demo database.');
+    } finally {
+      setSeedingDemo(false);
+    }
+  }
+
+  return <TodayContent key={context.generation} context={context} seedingDemo={seedingDemo}
+    demoToast={demoToast} clearDemoToast={() => setDemoToast(null)} loadDemoData={loadDemoData} />;
+}
+
+function TodayContent({ context, seedingDemo, demoToast, clearDemoToast, loadDemoData }: {
+  context: DatabaseContext;
+  seedingDemo: boolean;
+  demoToast: string | null;
+  clearDemoToast: () => void;
+  loadDemoData: () => Promise<void>;
+}) {
   const { width, fontScale } = useWindowDimensions();
   const [rows, setRows] = useState<TodayRow[]>([]);
   const [routines, setRoutines] = useState<Routine[]>([]);
@@ -265,9 +299,7 @@ export default function TodayScreen() {
   const [welcomeBackDay, setWelcomeBackDay] = useState<string | null>(null);
   const [restDay, setRestDay] = useState(false);
   const [restReason, setRestReason] = useState<string | null>(null);
-  const [seedingDemo, setSeedingDemo] = useState(false);
-  const [demoToast, setDemoToast] = useState<string | null>(null);
-  const [inDemoDb, setInDemoDb] = useState(isUsingDemoDatabase());
+  const inDemoDb = context.name === DEMO_DB_NAME;
   const [pendingProof, setPendingProof] = useState<{
     habit: HabitRecord;
     occurrence: OccurrenceRecord;
@@ -279,6 +311,7 @@ export default function TodayScreen() {
   const seenMilestonesRef = useRef<Set<number>>(new Set());
 
   const load = useCallback(async () => {
+    if (context !== getDatabaseContext()) return;
     const request = ++loadRequest.current;
     setLoading(true);
     setError(null);
@@ -286,7 +319,7 @@ export default function TodayScreen() {
       const today = localDateStr();
       const yesterday = subtractDays(today, 1);
       const twoDaysAgo = subtractDays(today, 2);
-      const db = await getDatabase();
+      const db = await getDatabase(context.name);
       const { habits, occurrences: refreshed, restDates } = await syncAndSettleHabitOccurrences(today, db, true);
       const [lastActive, arrival, reasonRecord, savedRoutines, lifetime] = await Promise.all([
         settingsRepository.read(db, 'lastActiveDate'),
@@ -295,13 +328,13 @@ export default function TodayScreen() {
         routinesRepository.readAll(db),
         db.getFirstAsync<{ total: number }>("SELECT count(*) AS total FROM habitOccurrences WHERE status = 'completed'"),
       ]);
-      if (request !== loadRequest.current) return;
+      if (request !== loadRequest.current || context !== getDatabaseContext()) return;
       const returning = typeof lastActive?.value === 'string'
         && parseLocalDate(lastActive.value) !== null
         && daysBetween(lastActive.value, today) > 1;
       setWelcomeBackDay(current => returning || current === today ? today : null);
       if (lastActive?.value !== today) await settingsRepository.write(db, { id: 'lastActiveDate', key: 'lastActiveDate', value: today });
-      if (request !== loadRequest.current) return;
+      if (request !== loadRequest.current || context !== getDatabaseContext()) return;
       setRoutines(savedRoutines);
       setRoutineWeek({ occurrences: refreshed.filter(item => item.scheduledFor.slice(0, 10) >= subtractDays(today, 6)), restDates });
       if (arrival?.value === 'logged' || arrival?.value === 'ready') {
@@ -309,7 +342,6 @@ export default function TodayScreen() {
         void settingsRepository.remove(db, ONBOARDING_ARRIVAL_KEY).catch(() => undefined);
       }
       setRestReason(typeof reasonRecord?.value === 'string' ? reasonRecord.value : null);
-      setInDemoDb(isUsingDemoDatabase());
       setRestDay(restDates.has(today));
       setLifetimeCompleted(lifetime?.total ?? 0);
       const occurrencesByDate = new Map<string, Map<string, OccurrenceRecord>>();
@@ -357,7 +389,7 @@ export default function TodayScreen() {
     } finally {
       if (request === loadRequest.current) setLoading(false);
     }
-  }, []);
+  }, [context]);
 
   useFocusEffect(useCallback(() => {
     void load();
@@ -373,17 +405,6 @@ export default function TodayScreen() {
       void load();
     };
     const unsubscribe = subscribeToActivityChanges(() => { void load(); });
-    const unsubscribeDatabase = subscribeToDatabaseChanges(() => {
-      setInDemoDb(isUsingDemoDatabase());
-      setRows([]);
-      setRoutineWeek(null);
-      setArrivalNotice(null);
-      setUndo(null);
-      setPendingProof(null);
-      setPlanOptionsId(null);
-      setStartedRoutine(null);
-      void load();
-    });
     const resume = AppState.addEventListener('change', state => {
       if (state === 'active') checkDate();
     });
@@ -392,7 +413,6 @@ export default function TodayScreen() {
       clearInterval(timer);
       resume.remove();
       unsubscribe();
-      unsubscribeDatabase();
     };
   }, [load, setPendingProof, setPlanOptionsId, setUndo]));
 
@@ -531,26 +551,6 @@ export default function TodayScreen() {
       return;
     }
     await finalizeCompletion(entry.habit, entry.occurrence, 'full', undefined, entry.dayLabel);
-  }
-
-  async function loadDemoData() {
-    if (!__DEV__ || seedingDemo) return;
-    setSeedingDemo(true);
-    try {
-      if (inDemoDb) {
-        await setActiveDatabase(MAIN_DB_NAME);
-        setInDemoDb(false);
-        setDemoToast('Returned to your real data.');
-      } else {
-        await seedThirtyDaySampleData();
-        setInDemoDb(true);
-        setDemoToast('Opened your demo database.');
-      }
-    } catch {
-      setDemoToast('Could not switch demo database.');
-    } finally {
-      setSeedingDemo(false);
-    }
   }
 
   async function markRestDay() {
@@ -1002,7 +1002,7 @@ export default function TodayScreen() {
         <Toast
           toastKey={demoToast}
           message={demoToast}
-          onDismiss={() => setDemoToast(null)}
+          onDismiss={clearDemoToast}
         />
       ) : null}
       {milestone !== null ? (

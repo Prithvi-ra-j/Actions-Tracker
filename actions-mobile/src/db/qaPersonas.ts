@@ -1276,6 +1276,7 @@ export async function seedQaPersona(personaId: QaPersonaId, today = localDateStr
   const dataset = buildQaPersonaRecords(personaId, today);
   await setActiveDatabase(DEMO_DB_NAME, async db => {
     await writePersonaDataset(db, dataset);
+    return true;
   });
   notifyActivityChanged();
 }

@@ -22,14 +22,17 @@ import { TrainView } from './TrainView';
 import { FuelView } from './FuelView';
 import { RecordsView } from './RecordsView';
 import { useVitality } from './useVitality';
+import { type DatabaseContext } from '../../db/sqlite';
+import { useDatabaseContext } from '../useDatabaseContext';
 
 export default function VitalityScreen() {
   const tab = useBodySection();
-  return <VitalityContent key={tab} tab={tab} />;
+  const context = useDatabaseContext();
+  return <VitalityContent key={`${context.generation}:${tab}`} context={context} tab={tab} />;
 }
 
-function VitalityContent({ tab }: { tab: BodySection }) {
-  const { chrome, train, fuel, records } = useVitality(tab);
+function VitalityContent({ tab, context }: { tab: BodySection; context: DatabaseContext }) {
+  const { chrome, train, fuel, records } = useVitality(tab, context);
   const {
     activeGuide, activeSince, clockNow, date, discardDialogOpen, discardWorkoutState, error,
     hasActiveWorkout, insets, load, loading, notice, reduceMotion, restPausedSeconds, restSecondsLeft,

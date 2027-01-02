@@ -1,6 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { recordFlightEvent } from '../core/flightRecorder';
 import { settingsRepository } from '../db/launchRepositories';
+import {
+  type DatabaseContext, getDatabase, getDatabaseContext, invalidateDatabaseContext,
+  markSnapshotDirty, runInDatabaseContext, subscribeBeforeDatabaseSwitch, subscribeToDatabaseChanges,
+} from '../db/sqlite';
 
 export type PersistedSetDraft = { reps: string; weight: string; completed?: boolean };
 
@@ -46,7 +50,7 @@ let current: ActiveWorkoutSnapshot = EMPTY_SNAPSHOT;
 let hydrated = false;
 let revision = 0;
 let replacing = false;
-let persistence = Promise.resolve();
+let dirty = false;
 const listeners = new Set<() => void>();
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -54,20 +58,45 @@ function emit() {
   listeners.forEach(listener => listener());
 }
 
+async function flushDraft(db: Awaited<ReturnType<typeof getDatabase>>) {
+  while (dirty) {
+    const version = revision;
+    const snapshot = current;
+    if (snapshot.workoutDraft) {
+      await settingsRepository.write(db, { id: STORAGE_KEY, key: STORAGE_KEY, value: snapshot });
+    } else {
+      await settingsRepository.remove(db, STORAGE_KEY);
+    }
+    markSnapshotDirty(db);
+    if (version === revision) dirty = false;
+  }
+}
+
+subscribeBeforeDatabaseSwitch(flushDraft);
+subscribeToDatabaseChanges(() => {
+  revision++;
+  dirty = false;
+  hydrated = false;
+  resetWorkoutMemory();
+});
+
+function persistDraft() {
+  const context = getDatabaseContext();
+  const version = revision;
+  void runInDatabaseContext(context, async () => {
+    if (version !== revision || !dirty) return;
+    const db = await getDatabase(context.name);
+    if (version === revision) await flushDraft(db);
+  }).catch(() => {
+    if (context === getDatabaseContext()) recordFlightEvent('workout_state', 'draft_write_failed', { ok: false });
+  });
+}
+
 function schedulePersist() {
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    const snapshot = current;
-    const version = revision;
-    persistence = persistence.then(async () => {
-      if (replacing || version !== revision) return;
-      if (snapshot.workoutDraft) {
-        await settingsRepository.create({ id: STORAGE_KEY, key: STORAGE_KEY, value: snapshot });
-      } else {
-        await settingsRepository.delete(STORAGE_KEY);
-      }
-    }).catch(() => { recordFlightEvent('workout_state', 'draft_write_failed', { ok: false }); });
+    persistDraft();
   }, 150);
 }
 
@@ -77,26 +106,28 @@ export function getActiveWorkoutSnapshot(): ActiveWorkoutSnapshot {
 
 export function setActiveWorkoutSnapshot(
   updater: ActiveWorkoutSnapshot | ((prev: ActiveWorkoutSnapshot) => ActiveWorkoutSnapshot),
+  context = getDatabaseContext(),
 ) {
-  if (replacing) return;
+  if (replacing || context !== getDatabaseContext()) return;
   revision++;
   const next = typeof updater === 'function' ? updater(current) : updater;
   current = next;
+  hydrated = true;
+  dirty = true;
   emit();
   schedulePersist();
 }
 
-export function clearActiveWorkoutSnapshot() {
-  if (replacing) return;
+export function clearActiveWorkoutSnapshot(context = getDatabaseContext()) {
+  if (replacing || context !== getDatabaseContext()) return;
   if (current.workoutDraft) {
     recordFlightEvent('workout_state', 'clear', { ok: true });
   }
   revision++;
+  dirty = true;
+  hydrated = true;
   resetWorkoutMemory();
-  const version = revision;
-  persistence = persistence.then(async () => {
-    if (!replacing && version === revision) await settingsRepository.delete(STORAGE_KEY);
-  }).catch(() => { recordFlightEvent('workout_state', 'draft_delete_failed', { ok: false }); });
+  persistDraft();
 }
 
 function resetWorkoutMemory() {
@@ -108,31 +139,44 @@ function resetWorkoutMemory() {
   emit();
 }
 
-export async function replaceActiveWorkoutData<T>(operation: () => Promise<T>, mode: 'finish' | 'restore' | 'erase'): Promise<T> {
-  if (replacing) throw new Error('A workout data change is already in progress.');
-  replacing = true;
-  revision++;
-  if (persistTimer) clearTimeout(persistTimer);
-  persistTimer = null;
-  let committed = false;
-  try {
-    await persistence;
-    const result = await operation();
-    committed = true;
-    return result;
-  } finally {
-    if (committed || mode === 'erase') {
-      resetWorkoutMemory();
-      hydrated = mode !== 'restore';
-      if (mode === 'restore') await hydrateActiveWorkoutSnapshot();
-    } else if (current.workoutDraft) {
-      schedulePersist();
+export function replaceActiveWorkoutData<T>(
+  operation: () => Promise<T>,
+  mode: 'finish' | 'restore' | 'erase',
+  context: DatabaseContext = getDatabaseContext(),
+): Promise<T> {
+  // Remember the draft at tap time so a queued or repeated finish cannot log it twice.
+  const workout = current;
+  return runInDatabaseContext(context, async () => {
+    if (mode === 'finish' && (!current.workoutDraft || workout !== current)) {
+      throw new Error('The workout draft changed. Please try again.');
     }
-    replacing = false;
-  }
+    replacing = true;
+    revision++;
+    if (persistTimer) clearTimeout(persistTimer);
+    persistTimer = null;
+    let committed = false;
+    try {
+      if (mode === 'restore' && dirty) await flushDraft(await getDatabase(context.name));
+      const result = await operation();
+      committed = true;
+      return result;
+    } finally {
+      if (mode === 'erase' || (committed && mode === 'restore')) {
+        invalidateDatabaseContext();
+        if (mode === 'restore') await hydrateActiveWorkoutSnapshot();
+      } else if (committed) {
+        dirty = false;
+        hydrated = true;
+        resetWorkoutMemory();
+      } else if (dirty) {
+        schedulePersist();
+      }
+      replacing = false;
+    }
+  });
 }
 
-export function startActiveWorkout(draft: PersistedWorkoutDraft, date: string): number {
+export function startActiveWorkout(draft: PersistedWorkoutDraft, date: string, context = getDatabaseContext()): number {
   const startedAt = Date.now();
   recordFlightEvent('workout_state', 'start', { ok: true, meta: `${draft.exercises.length} exercises` });
   setActiveWorkoutSnapshot({
@@ -141,16 +185,18 @@ export function startActiveWorkout(draft: PersistedWorkoutDraft, date: string): 
     restUntil: null,
     restPausedSeconds: null,
     date,
-  });
+  }, context);
   return startedAt;
 }
 
-export async function hydrateActiveWorkoutSnapshot(): Promise<ActiveWorkoutSnapshot> {
+export async function hydrateActiveWorkoutSnapshot(context = getDatabaseContext()): Promise<ActiveWorkoutSnapshot> {
+  if (context !== getDatabaseContext()) return EMPTY_SNAPSHOT;
   if (hydrated) return current;
   hydrated = true;
   const version = revision;
   try {
-    const record = await settingsRepository.getById(STORAGE_KEY);
+    const record = await settingsRepository.read(await getDatabase(context.name), STORAGE_KEY);
+    if (context !== getDatabaseContext()) return EMPTY_SNAPSHOT;
     if (version !== revision) return current;
     const value = record?.value;
     if (value && typeof value === 'object' && 'workoutDraft' in value) {
@@ -175,7 +221,7 @@ export async function hydrateActiveWorkoutSnapshot(): Promise<ActiveWorkoutSnaps
       }
     }
   } catch {
-    hydrated = false;
+    if (context === getDatabaseContext() && version === revision) hydrated = false;
   }
   return current;
 }

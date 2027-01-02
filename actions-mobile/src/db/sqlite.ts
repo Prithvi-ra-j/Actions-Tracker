@@ -6,14 +6,25 @@ export const MAIN_DB_NAME = 'actions-tracker.db';
 export const DEMO_DB_NAME = 'actions-demo.db';
 
 type DatabaseName = typeof MAIN_DB_NAME | typeof DEMO_DB_NAME;
-let activeDbName: DatabaseName = MAIN_DB_NAME;
+export type DatabaseContext = Readonly<{ name: DatabaseName; generation: number }>;
+let activeContext: DatabaseContext = { name: MAIN_DB_NAME, generation: 0 };
 const databases = new Map<DatabaseName, Promise<SQLite.SQLiteDatabase>>();
 const databaseListeners = new Set<() => void>();
+const beforeDatabaseSwitchListeners = new Set<(db: SQLite.SQLiteDatabase) => Promise<void>>();
 const mainWriteListeners = new Set<() => void>();
 let switchQueue: Promise<unknown> = Promise.resolve();
 
 export function isUsingDemoDatabase(): boolean {
-  return activeDbName === DEMO_DB_NAME;
+  return activeContext.name === DEMO_DB_NAME;
+}
+
+export function getDatabaseContext(): DatabaseContext {
+  return activeContext;
+}
+
+export function subscribeBeforeDatabaseSwitch(listener: (db: SQLite.SQLiteDatabase) => Promise<void>) {
+  beforeDatabaseSwitchListeners.add(listener);
+  return () => { beforeDatabaseSwitchListeners.delete(listener); };
 }
 
 export function subscribeToDatabaseChanges(listener: () => void) {
@@ -26,18 +37,45 @@ export function subscribeToMainDatabaseWrites(listener: () => void) {
   return () => { mainWriteListeners.delete(listener); };
 }
 
-export function setActiveDatabase(name: DatabaseName, prepare?: (db: SQLite.SQLiteDatabase) => Promise<void>) {
-  const switching = switchQueue.then(async () => {
+function queueDatabaseOperation<T>(operation: () => Promise<T>): Promise<T> {
+  const pending = switchQueue.then(operation);
+  switchQueue = pending.catch(() => undefined);
+  return pending;
+}
+
+function publishDatabaseContext(name: DatabaseName) {
+  activeContext = { name, generation: activeContext.generation + 1 };
+  databaseListeners.forEach(listener => listener());
+}
+
+export function runInDatabaseContext<T>(context: DatabaseContext, operation: () => Promise<T>): Promise<T> {
+  return queueDatabaseOperation(async () => {
+    if (context !== activeContext) throw new Error('The active data changed. Please try again.');
+    return operation();
+  });
+}
+
+// Call within runInDatabaseContext after replacing the active database's contents.
+export function invalidateDatabaseContext() {
+  publishDatabaseContext(activeContext.name);
+}
+
+// A preparation that replaces the current dataset returns true, even when the filename stays the same.
+export function setActiveDatabase(name: DatabaseName, prepare?: (db: SQLite.SQLiteDatabase) => Promise<boolean | void>) {
+  return queueDatabaseOperation(async () => {
     const db = await getDatabase(name);
-    await prepare?.(db);
-    if (activeDbName !== name) {
-      activeDbName = name;
-      databaseListeners.forEach(listener => listener());
+    const replaced = await prepare?.(db);
+    if (activeContext.name !== name) {
+      if (beforeDatabaseSwitchListeners.size) {
+        const previousDb = await getDatabase(activeContext.name);
+        for (const listener of beforeDatabaseSwitchListeners) await listener(previousDb);
+      }
+      publishDatabaseContext(name);
+    } else if (replaced) {
+      publishDatabaseContext(name);
     }
     return db;
   });
-  switchQueue = switching.catch(() => undefined);
-  return switching;
 }
 
 export function markSnapshotDirty(db: SQLite.SQLiteDatabase) {
@@ -46,7 +84,7 @@ export function markSnapshotDirty(db: SQLite.SQLiteDatabase) {
   void import('./snapshots').then(({ markDatabaseDirty }) => markDatabaseDirty()).catch(() => undefined);
 }
 
-export async function getDatabase(dbName: DatabaseName = activeDbName): Promise<SQLite.SQLiteDatabase> {
+export async function getDatabase(dbName: DatabaseName = activeContext.name): Promise<SQLite.SQLiteDatabase> {
   let databasePromise = databases.get(dbName);
   if (!databasePromise) {
     const opening = SQLite.openDatabaseAsync(dbName).then(async db => {

@@ -1,4 +1,4 @@
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import Swipeable from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { router, useFocusEffect } from 'expo-router';
@@ -20,13 +20,18 @@ import { PrototypeIcon } from '../../src/ui/PrototypeIcon';
 import { Screen } from '../../src/ui/Screen';
 import { MotionItem } from '../../src/ui/MotionItem';
 import { scheduleLabel } from '../../src/core/habitPresentation';
-import { subscribeToDatabaseChanges } from '../../src/db/sqlite';
+import { useDatabaseContext } from '../../src/ui/useDatabaseContext';
 import { ItemActionMenu } from '../../src/ui/ItemActionMenu';
 import { SPACE } from '../../src/theme/spacing';
 import { RADII } from '../../src/theme/radii';
 import { PlanningField, PlanningItemOptions } from '../../src/ui/PlanningForm';
 
 export default function HabitsScreen() {
+  const { generation } = useDatabaseContext();
+  return <HabitsContent key={generation} />;
+}
+
+function HabitsContent() {
   const [habits, setHabits] = useState<HabitRecord[]>([]);
   const [occurrences, setOccurrences] = useState<OccurrenceRecord[]>([]);
   const [showInactive, setShowInactive] = useState(false);
@@ -61,17 +66,6 @@ export default function HabitsScreen() {
     const unsubscribe = subscribeToActivityChanges(() => { void load(); });
     return () => { unsubscribe(); closeSwipe(); setOptionsId(null); setBulkMessage(''); };
   }, [load, closeSwipe]));
-
-  useEffect(() => subscribeToDatabaseChanges(() => {
-    closeSwipe();
-    setOptionsId(null);
-    setStatusUndo([]);
-    setSelection(null);
-    setBulkMessage('');
-    setHabits([]);
-    setOccurrences([]);
-    setLoading(true);
-  }), [closeSwipe]);
 
   const today = localDateStr();
   const week = Array.from({ length: 7 }, (_, index) => subtractDays(today, 6 - index));

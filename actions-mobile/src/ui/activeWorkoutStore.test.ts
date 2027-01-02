@@ -8,10 +8,16 @@ import {
 } from './activeWorkoutStore';
 
 const mockSettings = vi.hoisted(() => ({
-  getById: vi.fn(),
-  create: vi.fn().mockResolvedValue({}),
-  delete: vi.fn().mockResolvedValue({}),
+  read: vi.fn(),
+  write: vi.fn().mockResolvedValue(undefined),
+  remove: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock('expo-sqlite', () => ({
+  openDatabaseAsync: vi.fn(async (name: string) => ({ databasePath: name, execAsync: vi.fn() })),
+}));
+vi.mock('../db/migrations', () => ({ migrateDatabase: vi.fn() }));
+vi.mock('../db/snapshots', () => ({ preserveLegacyDatabase: vi.fn(), markDatabaseDirty: vi.fn() }));
 
 vi.mock('../db/launchRepositories', () => ({
   settingsRepository: mockSettings,
@@ -63,11 +69,11 @@ describe('activeWorkoutStore', () => {
       const draft = { title: 'Push day', durationMinutes: '', notes: '', isBenchmarkAttempt: false, exercises: [] };
       startActiveWorkout(draft, '2026-12-24');
       await replaceActiveWorkoutData(async () => { await vi.advanceTimersByTimeAsync(200); }, 'erase');
-      expect(mockSettings.create).not.toHaveBeenCalled();
+      expect(mockSettings.write).not.toHaveBeenCalled();
       expect(getActiveWorkoutSnapshot().workoutDraft).toBeNull();
       startActiveWorkout(draft, '2026-12-25');
       await vi.advanceTimersByTimeAsync(200);
-      expect(mockSettings.create).toHaveBeenCalledOnce();
+      expect(mockSettings.write).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
     }
@@ -77,11 +83,11 @@ describe('activeWorkoutStore', () => {
     vi.useFakeTimers();
     try {
       let resolveWrite!: () => void;
-      mockSettings.create.mockImplementationOnce(() => new Promise(resolve => { resolveWrite = () => resolve({}); }));
+      mockSettings.write.mockImplementationOnce(() => new Promise<void>(resolve => { resolveWrite = resolve; }));
       const draft = { title: 'Pull day', durationMinutes: '', notes: '', isBenchmarkAttempt: false, exercises: [] };
       startActiveWorkout(draft, '2026-12-24');
       await vi.advanceTimersByTimeAsync(200);
-      expect(mockSettings.create).toHaveBeenCalledOnce();
+      expect(mockSettings.write).toHaveBeenCalledOnce();
 
       const operation = vi.fn().mockResolvedValue(undefined);
       const erasePromise = replaceActiveWorkoutData(operation, 'erase');
@@ -104,11 +110,11 @@ describe('activeWorkoutStore', () => {
     expect(getActiveWorkoutSnapshot().workoutDraft?.title).toBe('Current');
 
     const restoredDraft = { title: 'Restored', durationMinutes: '20', notes: '', isBenchmarkAttempt: false, exercises: [] };
-    mockSettings.getById.mockResolvedValueOnce({ value: { workoutDraft: restoredDraft, activeSince: 100, restUntil: null, date: '2026-12-20' } });
+    mockSettings.read.mockResolvedValueOnce({ value: { workoutDraft: restoredDraft, activeSince: 100, restUntil: null, date: '2026-12-20' } });
     await replaceActiveWorkoutData(async () => undefined, 'restore');
     expect(getActiveWorkoutSnapshot().workoutDraft?.title).toBe('Restored');
 
-    mockSettings.getById.mockResolvedValueOnce(null);
+    mockSettings.read.mockResolvedValueOnce(null);
     await replaceActiveWorkoutData(async () => undefined, 'restore');
     expect(getActiveWorkoutSnapshot().workoutDraft).toBeNull();
   });

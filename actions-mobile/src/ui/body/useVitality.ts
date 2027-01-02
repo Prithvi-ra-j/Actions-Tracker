@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { localDateStr, subtractDays } from '../../core/dateHelpers';
 import { subscribeToActivityChanges } from '../../core/dataEvents';
 import { DocumentRecord } from '../../db/repositories';
+import { type DatabaseContext, getDatabaseContext, runInDatabaseContext } from '../../db/sqlite';
 import { FoodEntry, MealName, NutritionKey, NutritionValues, NUTRITION_FIELDS, WorkoutEntry, WorkoutPlan, SavedMeal, MealBundle, SavedWorkoutTemplate, ExerciseKind, FoodSuggestion, getExerciseLibrary, getFoodSuggestions, formatBodyDate, getWeekday, inferExerciseKind, loadBodyTrackingSettings, loadSavedWorkouts, normalizeExerciseEntry, readVitalityHistory, removeFoodEntry, saveBodyWellnessEntry, saveFoodEntry, saveHideNutritionNumbers, saveMealTemplate, saveNutritionTargets, saveWorkoutEntry, saveWorkoutPlan, saveWorkoutTemplate, updateWorkoutEntry } from '../../db/bodyTracking';
 import { ScreenScrollRef } from '../Screen';
 import { BodySection } from '../bodySection';
@@ -17,7 +18,7 @@ import { recordNetworkOp } from '../../core/flightRecorder';
 import { successHaptic } from '../../native/haptics';
 import { DAYS, ExerciseDraft, FoodDraft, MEALS, SetDraft, WorkoutDraft, blankExercise, display, emptyFood, maxWeightRecords, numeric } from './shared';
 
-export function useVitality(tab: BodySection) {
+export function useVitality(tab: BodySection, context: DatabaseContext) {
   const [date, setDate] = useState(localDateStr());
   const [sessions, setSessions] = useState<WorkoutEntry[]>([]);
   const [logs, setLogs] = useState<DocumentRecord[]>([]);
@@ -50,8 +51,8 @@ export function useVitality(tab: BodySection) {
       return nextDraft
         ? { ...prev, workoutDraft: nextDraft, date: prev.date ?? date }
         : { workoutDraft: null, activeSince: null, restUntil: null, restPausedSeconds: null, date: null };
-    });
-  }, [date, editingWorkoutId]);
+    }, context);
+  }, [context, date, editingWorkoutId]);
   const [exercisePicker, setExercisePicker] = useState<number | null>(null);
   const [exerciseSearch, setExerciseSearch] = useState('');
   const [foodSearch, setFoodSearch] = useState('');
@@ -76,15 +77,15 @@ export function useVitality(tab: BodySection) {
     setActiveWorkoutSnapshot(prev => ({
       ...prev,
       restUntil: typeof updater === 'function' ? updater(prev.restUntil) : updater,
-    }));
-  }, []);
+    }), context);
+  }, [context]);
   const restPausedSeconds = editingWorkoutId ? null : activeWorkout.restPausedSeconds;
   const setRestPausedSeconds = useCallback((updater: number | null | ((prev: number | null) => number | null)) => {
     setActiveWorkoutSnapshot(prev => ({
       ...prev,
       restPausedSeconds: typeof updater === 'function' ? updater(prev.restPausedSeconds) : updater,
-    }));
-  }, []);
+    }), context);
+  }, [context]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -129,6 +130,7 @@ export function useVitality(tab: BodySection) {
 
   const loadRevision = useRef(0);
   const load = useCallback(async () => {
+    if (context !== getDatabaseContext()) return;
     const revision = ++loadRevision.current;
     setError(null);
     try {
@@ -137,7 +139,7 @@ export function useVitality(tab: BodySection) {
         loadBodyTrackingSettings(),
         loadSavedWorkouts(),
       ]);
-      if (revision !== loadRevision.current) return;
+      if (revision !== loadRevision.current || context !== getDatabaseContext()) return;
       setSessions(history.sessions
         .filter((record): record is WorkoutEntry => typeof record.date === 'string')
         .map(record => ({ ...record, title: display(record.title) || 'Workout', exercises: Array.isArray(record.exercises) ? record.exercises : [] }))
@@ -155,11 +157,11 @@ export function useVitality(tab: BodySection) {
     } finally {
       if (revision === loadRevision.current) setLoading(false);
     }
-  }, [date, tab]);
+  }, [context, date, tab]);
 
   useEffect(() => {
-    void hydrateActiveWorkoutSnapshot();
-  }, []);
+    void hydrateActiveWorkoutSnapshot(context);
+  }, [context]);
 
   useEffect(() => {
     if (!activeWorkout.activeSince && !activeWorkout.restUntil) return;
@@ -318,7 +320,7 @@ export function useVitality(tab: BodySection) {
       setEditWorkoutDraft(null);
       setEditingWorkoutId(null);
     } else {
-      clearActiveWorkoutSnapshot();
+      clearActiveWorkoutSnapshot(context);
     }
   }
 
@@ -524,7 +526,7 @@ export function useVitality(tab: BodySection) {
       notes: '',
       isBenchmarkAttempt: false,
       exercises: prefilledExercises,
-    }, date);
+    }, date, context);
     setClockNow(startedAt);
     setError(null);
     setNotice(null);
@@ -538,6 +540,7 @@ export function useVitality(tab: BodySection) {
     const startedAt = startActiveWorkout(
       { title, durationMinutes: '', notes: '', isBenchmarkAttempt: false, exercises: exercises.map(blankExercise) },
       date,
+      context,
     );
     setClockNow(startedAt);
     setError(null);
@@ -761,7 +764,7 @@ export function useVitality(tab: BodySection) {
     setSaving(true);
     setError(null);
     try {
-      await saveWorkoutPlan(plan);
+      await runInDatabaseContext(context, () => saveWorkoutPlan(plan));
       setEditingPlan(false);
       setNotice('Weekly routine saved.');
     } catch (saveError) {
@@ -776,10 +779,10 @@ export function useVitality(tab: BodySection) {
     setError(null);
     setNotice(null);
     try {
-      const next = await saveWorkoutTemplate({
+      const next = await runInDatabaseContext(context, () => saveWorkoutTemplate({
         title: workoutDraft.title,
         exercises: workoutDraft.exercises.map(ex => ex.name),
-      });
+      }));
       setSavedWorkouts(next);
       await successHaptic();
       setNotice(`Saved routine "${workoutDraft.title.trim()}".`);
@@ -834,11 +837,11 @@ export function useVitality(tab: BodySection) {
         })),
       };
       if (editingWorkoutId) {
-        await updateWorkoutEntry(editingWorkoutId, input);
+        await runInDatabaseContext(context, () => updateWorkoutEntry(editingWorkoutId, input));
         setEditWorkoutDraft(null);
         setEditingWorkoutId(null);
       } else {
-        await replaceActiveWorkoutData(() => saveWorkoutEntry(input, { finishActiveDraft: true }), 'finish');
+        await replaceActiveWorkoutData(() => saveWorkoutEntry(input, { finishActiveDraft: true }), 'finish', context);
       }
       await successHaptic();
       await load();

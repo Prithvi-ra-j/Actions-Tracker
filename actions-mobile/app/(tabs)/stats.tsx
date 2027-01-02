@@ -26,6 +26,7 @@ import { Pressable } from '../../src/ui/Pressable';
 import { Screen } from '../../src/ui/Screen';
 import { Skeleton } from '../../src/ui/Skeleton';
 import { planningStyles } from '../../src/ui/PlanningForm';
+import { useDatabaseContext } from '../../src/ui/useDatabaseContext';
 
 const kicker = { ...TYPOGRAPHY.dataLabel, color: COLORS.muted };
 const DAY_INITIALS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -58,6 +59,11 @@ function heatOpacity(count: number) {
 }
 
 export default function StatsScreen() {
+  const { generation } = useDatabaseContext();
+  return <StatsContent key={generation} />;
+}
+
+function StatsContent() {
   const [overview, setOverview] = useState<GrowthOverview | null>(null);
   const [error, setError] = useState(false);
   const [plan, setPlan] = useState<Awaited<ReturnType<typeof loadPlanReview>> | null>(null);

@@ -123,6 +123,7 @@ export async function seedThirtyDaySampleData(today = localDateStr()) {
   await setActiveDatabase(DEMO_DB_NAME, async db => {
     if (await appMetaRepository.read(db, 'onboarded')) return;
     await db.withExclusiveTransactionAsync(transaction => insertSampleRecords(transaction, today));
+    return true;
   });
 }
 
